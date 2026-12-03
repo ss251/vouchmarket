@@ -11,7 +11,7 @@ The fork reads historical state through the public Tenderly gateway by default; 
 
 ## What the numbers mean
 
-- `ENSv2ReaderHarness.readPayee`: one live read of a seller's `addr`, `payment-preference` and `vouch-status` (UniversalResolverV2 `findResolver`, then one `resolve(multicall)` on the resolver), cold. 91,005 gas for three records. The pre-kickoff plan quoted about 74k for two records (`addr` and `payment-preference`) measured outside this repo.
+- `ENSv2ReaderHarness.readPayee`: one live read of a seller's `addr`, `payment-preference` and `vouch-status` (UniversalResolverV2 `findResolver`, then one `resolve(multicall)` on the resolver), cold. 91,687 gas for three records. The pre-kickoff plan quoted about 74k for two records (`addr` and `payment-preference`) measured outside this repo.
 - `VouchSettlement.payByName`: the whole payment, including the settlement's own ENS read, the AddrTimelockGuard checks, the Permit2 witness transfer, the v4 exact-output swap, the hook's second ENS read and the refund. The minimum row is a refused retry (`InvoiceAlreadySettled`).
 - `payByNameUnderMandate`: the same with the principal's mandate checks and daily accounting.
 - The VouchHook row is missing because the fork test places the hook at a flagged address with `deployCodeTo`, which the gas report does not track; its ENS read is the `readPayee` figure above.
@@ -21,15 +21,16 @@ The fork reads historical state through the public Tenderly gateway by default; 
 ```
 | src/AddrTimelockGuard.sol:AddrTimelockGuard Contract |                 |        |        |        |         |
 | Function Name                                        | Min             | Avg    | Median | Max    | # Calls |
-| executeAddressChange                                 | 24644           | 108388 | 108388 | 192132 | 2       |
-| requestAddressChange                                 | 274134          | 274297 | 274297 | 274461 | 2       |
-| vetoAddressChange                                    | 31352           | 31352  | 31352  | 31352  | 1       |
+| enroll                                               | 137127          | 137127 | 137127 | 137127 | 9       |
+| executeAddressChange                                 | 24635           | 109699 | 109699 | 194764 | 2       |
+| requestAddressChange                                 | 299516          | 299576 | 299576 | 299637 | 2       |
+| vetoAddressChange                                    | 31390           | 31390  | 31390  | 31390  | 1       |
 | src/VouchSettlement.sol:VouchSettlement Contract |                 |        |        |        |         |
 | Function Name                                    | Min             | Avg    | Median | Max    | # Calls |
-| observePayee                                     | 136687          | 152077 | 153787 | 153787 | 10      |
-| payByName                                        | 31948           | 263737 | 300929 | 421142 | 4       |
-| payByNameUnderMandate                            | 380591          | 402632 | 402632 | 424673 | 2       |
+| observePayee                                     | 137237          | 152627 | 154337 | 154337 | 10      |
+| payByName                                        | 147616          | 289716 | 293171 | 424908 | 4       |
+| payByNameUnderMandate                            | 384221          | 406283 | 406283 | 428345 | 2       |
 | test/utils/ENSv2ReaderHarness.sol:ENSv2ReaderHarness Contract |                 |       |        |       |         |
 | Function Name                                                 | Min             | Avg   | Median | Max   | # Calls |
-| readPayee                                                     | 91005           | 91005 | 91005  | 91005 | 4       |
+| readPayee                                                     | 91687           | 91687 | 91687  | 91687 | 5       |
 ```
