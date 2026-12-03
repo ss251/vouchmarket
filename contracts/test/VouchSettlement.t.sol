@@ -14,6 +14,8 @@ import {VouchSettlement, IPayeeLockHook} from "../src/VouchSettlement.sol";
 import {IVenuePolicy, VenueEnforcement} from "../src/interfaces/IVenuePolicy.sol";
 import {ENSIP31ParserLib} from "../src/libraries/ENSIP31ParserLib.sol";
 import {VouchFixture} from "./utils/VouchFixture.t.sol";
+import {ContractAccount} from "./utils/ContractAccount.t.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /// @notice Test-only URC-5 token: allows exactly one canonical pool.
 contract VenueTokenForTest is MockERC20, IVenuePolicy, IERC165 {
@@ -67,7 +69,7 @@ contract VouchSettlementTest is VouchFixture {
         assertGt(amountIn, 1e15);
         assertEq(buyerToken.balanceOf(address(settlement)), 0);
         assertEq(sellerToken.balanceOf(address(settlement)), 0);
-        assertTrue(settlement.settledInvoices(buyer, "inv-1"));
+        assertTrue(settlement.settledInvoices(buyer, SELLER, "inv-1"));
     }
 
     function test_directPaymentWhenSellerAcceptsBuyerToken() public {
@@ -84,6 +86,14 @@ contract VouchSettlementTest is VouchFixture {
         bytes memory sig = signInvoice(permit, settlement.hashInvoice(inv), buyerKey);
         vm.expectRevert(abi.encodeWithSelector(VouchSettlement.InvoiceAlreadySettled.selector, bytes32("inv-1")));
         settlement.payByName(inv, hookPool, permit, buyer, sig);
+    }
+
+    /// Two sellers may issue the same invoice id; paying one does not block the other.
+    function test_sameInvoiceIdFromTwoSellers() public {
+        pay(swapInvoice(SELLER, "inv-7", 1e15), 1e16);
+        pay(directInvoice(OTHER_SELLER, "inv-7", 1e15), 1e15);
+        assertTrue(settlement.settledInvoices(buyer, SELLER, "inv-7"));
+        assertTrue(settlement.settledInvoices(buyer, OTHER_SELLER, "inv-7"));
     }
 
     // ------------------------------------------------------------------
@@ -121,6 +131,43 @@ contract VouchSettlementTest is VouchFixture {
         (address payee,) = pay(swapInvoice(SELLER, "inv-3", 1e15), 1e16);
         assertEq(payee, rotated);
         assertEq(sellerToken.balanceOf(rotated), 1e15);
+    }
+
+    function test_refusesZeroAmount() public {
+        _expectPayRevert(directInvoice(OTHER_SELLER, "zero", 0), 0, abi.encodeWithSelector(VouchSettlement.ZeroAmount.selector));
+    }
+
+    /// While the guard holds a pending change for the seller, nobody pays the seller.
+    function test_refusesWhileGuardChangeIsPending() public {
+        vm.prank(seller);
+        guard.requestAddressChange(dns(SELLER), makeAddr("next"));
+        _expectPayRevert(
+            swapInvoice(SELLER, "inv-p", 1e15),
+            1e16,
+            abi.encodeWithSelector(VouchSettlement.AddressChangePending.selector, ens.namehash(dns(SELLER)))
+        );
+    }
+
+    /// A guard change back to an address the settlement saw long ago still waits the cooldown.
+    function test_flipBackThroughGuardWaitsCooldown() public {
+        bytes32 node = ens.namehash(dns(SELLER));
+        // Seller rotates away and back through the guard; the settlement saw `seller` long ago.
+        vm.prank(seller);
+        bytes32 away = guard.requestAddressChange(dns(SELLER), makeAddr("away"));
+        vm.warp(block.timestamp + COOLDOWN);
+        guard.executeAddressChange(away);
+        vm.prank(org);
+        bytes32 back = guard.requestAddressChange(dns(SELLER), seller);
+        vm.warp(block.timestamp + COOLDOWN);
+        guard.executeAddressChange(back);
+        _expectPayRevert(
+            swapInvoice(SELLER, "inv-b", 1e15),
+            1e16,
+            abi.encodeWithSelector(VouchSettlement.AddressChangedRecently.selector, node, seller, uint64(block.timestamp))
+        );
+        vm.warp(block.timestamp + COOLDOWN);
+        (address payee,) = pay(swapInvoice(SELLER, "inv-b", 1e15), 1e16);
+        assertEq(payee, seller);
     }
 
     function test_refusesNameNeverObserved() public {
@@ -307,6 +354,62 @@ contract VouchSettlementTest is VouchFixture {
     }
 
     // ------------------------------------------------------------------
+    // Contract accounts
+    // ------------------------------------------------------------------
+
+    function _account() internal returns (ContractAccount acct, uint256 ownerKey) {
+        ownerKey = uint256(keccak256("account-owner"));
+        acct = new ContractAccount(vm.addr(ownerKey));
+        buyerToken.mint(address(acct), 100 ether);
+    }
+
+    function test_contractAccountPaysFromAllowance() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        address owner = vm.addr(ownerKey);
+        VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-1", 1e15);
+
+        vm.startPrank(owner);
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), 1e16)));
+        bytes memory ret = acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameReviewed, (inv, hookPool, address(buyerToken), 1e16))
+        );
+        vm.stopPrank();
+
+        (address payee, uint256 amountIn) = abi.decode(ret, (address, uint256));
+        assertEq(payee, seller);
+        assertEq(sellerToken.balanceOf(seller), 1e15);
+        assertEq(buyerToken.balanceOf(address(acct)), 100 ether - amountIn, "account refunded");
+        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-1"));
+        assertEq(buyerToken.balanceOf(address(settlement)), 0);
+    }
+
+    function test_callerPathNeedsAllowance() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-2", 1e15);
+        vm.prank(vm.addr(ownerKey));
+        vm.expectRevert();
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameReviewed, (inv, hookPool, address(buyerToken), 1e16))
+        );
+    }
+
+    /// Permit2 checks ERC-1271, so a contract account can also pay through the witness path.
+    function test_contractAccountPaysThroughPermit2With1271() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        vm.prank(vm.addr(ownerKey));
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(permit2), type(uint256).max)));
+
+        VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-3", 1e15);
+        ISignatureTransfer.PermitTransferFrom memory permit = permitFor(1e16);
+        bytes memory sig = signInvoice(permit, settlement.hashInvoice(inv), ownerKey);
+        (address payee,) = settlement.payByName(inv, hookPool, permit, address(acct), sig);
+        assertEq(payee, seller);
+        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-3"));
+    }
+
+    // ------------------------------------------------------------------
     // Mandates
     // ------------------------------------------------------------------
 
@@ -318,7 +421,7 @@ contract VouchSettlementTest is VouchFixture {
         assertEq(sellerToken.balanceOf(seller), 1e15);
         assertEq(buyerToken.balanceOf(principal), before - amountIn, "principal pays exactly the swap cost");
         assertEq(settlement.mandateSpent(settlement.hashMandate(m), block.timestamp / 1 days), amountIn);
-        assertTrue(settlement.settledInvoices(principal, "inv-m"));
+        assertTrue(settlement.settledInvoices(principal, SELLER, "inv-m"));
     }
 
     function test_mandateRefusesOverInvoiceCap() public {
@@ -392,6 +495,41 @@ contract VouchSettlementTest is VouchFixture {
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(VouchSettlement.MandateExpired.selector, old.expiry));
         settlement.payByNameUnderMandate(inv, k, old, oldSig, 1e15);
+    }
+
+    /// A mandate cannot name a third party's balance as payer.
+    function test_mandatePayerMustBePrincipalOrAgent() public {
+        VouchSettlement.Mandate memory m = mandate(1e16, 1e16, "");
+        m.payer = makeAddr("victimAccount");
+        bytes memory sig = signMandate(m, principalKey);
+        VouchSettlement.Invoice memory inv = directInvoice(OTHER_SELLER, "x", 1e15);
+        PoolKey memory k = keyFor(inv);
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.InvalidMandatePayer.selector, makeAddr("victimAccount")));
+        settlement.payByNameUnderMandate(inv, k, m, sig, 1e15);
+    }
+
+    /// An account that is both agent and payer spends its own balance within the mandate.
+    function test_accountPaysItselfUnderMandate() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        VouchSettlement.Mandate memory m = mandate(5e15, 1e16, "vouch.eth");
+        m.agent = address(acct);
+        m.payer = address(acct);
+        bytes memory sig = signMandate(m, principalKey);
+        uint256 principalBefore = buyerToken.balanceOf(principal);
+
+        vm.startPrank(vm.addr(ownerKey));
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
+        VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-m", 1e15);
+        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.payByNameUnderMandate, (inv, hookPool, m, sig, 5e15)));
+        VouchSettlement.Invoice memory big = directInvoice(OTHER_SELLER, "acct-big", 6e15);
+        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.OverInvoiceCap.selector, 6e15, 5e15));
+        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.payByNameUnderMandate, (big, keyFor(big), m, sig, 6e15)));
+        vm.stopPrank();
+
+        assertEq(sellerToken.balanceOf(seller), 1e15);
+        assertEq(buyerToken.balanceOf(principal), principalBefore, "principal's own balance untouched");
+        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-m"));
     }
 
     function test_onlyPrincipalRevokes() public {
