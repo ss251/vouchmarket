@@ -10,7 +10,7 @@ optimizer = true
 optimizer_runs = 800
 bytecode_hash = "none"
 fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./test/fixtures" }]
-gas_reports = ["VouchHook", "VouchSettlement", "AddrTimelockGuard", "ENSv2ReaderHarness"]
+gas_reports = ["VouchHook", "PayRunSettlement", "AddrTimelockGuard", "ENSv2ReaderHarness"]
 
 remappings = [
   "@uniswap/v4-core/=lib/uniswap-hooks/lib/v4-core/",

@@ -35,7 +35,7 @@ contract VouchHook is BaseHook {
     IUniversalResolverV2 public immutable universalResolver;
     /// @notice The only contract whose swaps settle payouts.
     address public immutable settlement;
-    /// @notice The v4 quoter, allowed to simulate swaps for quotes. Zero disables quoting.
+    /// @notice The v4 quoter, allowed to run swaps that always revert to report a quote. Zero disables quoting.
     address public immutable quoter;
 
     event NameBoundSwapAuthorized(

@@ -288,31 +288,40 @@ contract PayRunSettlement is IUnlockCallback, ReentrancyGuardTransient {
         address approver,
         bytes calldata signature
     ) external nonReentrant returns (uint256 spent, uint256 paid) {
-        Exec memory ex = Exec({
-            runHash: hashRun(run),
-            token: permit.permitted.token,
-            approver: approver,
-            budget: permit.permitted.amount
-        });
+        Exec memory ex = _begin(run, permit, approver);
+        if (poolKeys.length != run.payments.length) revert PoolKeysLength(poolKeys.length, run.payments.length);
+        bool anySwap = _validateRoutes(run.payments, poolKeys, ex.token);
+        _pull(permit, ex, signature);
+        (spent, paid) = _dispatch(ex, run.payments, poolKeys, anySwap);
+        _finish(ex, spent, paid, run.payments.length);
+    }
+
+    /// @dev Refund what the run did not spend to the approver.
+    function _finish(Exec memory ex, uint256 spent, uint256 paid, uint256 count) internal {
+        if (ex.budget > spent) IERC20(ex.token).safeTransfer(ex.approver, ex.budget - spent);
+        emit RunExecuted(ex.runHash, ex.approver, ex.token, spent, paid, count - paid);
+    }
+
+    /// @dev Mark the drafted run executed before any external call.
+    function _begin(PayRun calldata run, ISignatureTransfer.PermitTransferFrom calldata permit, address approver)
+        internal
+        returns (Exec memory ex)
+    {
+        ex = Exec({runHash: hashRun(run), token: permit.permitted.token, approver: approver, budget: permit.permitted.amount});
         Draft storage d = drafts[ex.runHash];
         if (d.draftedAt == 0) revert RunNotDrafted(ex.runHash);
         if (d.executed) revert RunAlreadyExecuted(ex.runHash);
         d.executed = true;
+    }
 
-        if (poolKeys.length != run.payments.length) revert PoolKeysLength(poolKeys.length, run.payments.length);
-        bool anySwap = _validateRoutes(run.payments, poolKeys, ex.token);
-
-        _pull(permit, ex, signature);
-
-        if (anySwap) {
-            bytes memory result = poolManager.unlock(abi.encode(ex, run.payments, poolKeys));
-            (spent, paid) = abi.decode(result, (uint256, uint256));
-        } else {
-            (spent, paid) = _payAll(ex, run.payments, poolKeys);
-        }
-
-        if (ex.budget > spent) IERC20(ex.token).safeTransfer(approver, ex.budget - spent);
-        emit RunExecuted(ex.runHash, approver, ex.token, spent, paid, run.payments.length - paid);
+    /// @dev Swaps need the PoolManager unlocked; a run of direct payments does not.
+    function _dispatch(Exec memory ex, Payment[] calldata payments, PoolKey[] calldata poolKeys, bool anySwap)
+        internal
+        returns (uint256 spent, uint256 paid)
+    {
+        if (!anySwap) return _payAll(ex, payments, poolKeys);
+        bytes memory result = poolManager.unlock(abi.encode(ex, payments, poolKeys));
+        return abi.decode(result, (uint256, uint256));
     }
 
     /// @dev Pull the whole budget under the approver's witness signature, and reject tokens that
@@ -392,30 +401,33 @@ contract PayRunSettlement is IUnlockCallback, ReentrancyGuardTransient {
         returns (uint256 spent, uint256 paid)
     {
         for (uint256 i; i < payments.length; ++i) {
-            (Refusal refusal, bytes32 node, address payee) = _screen(payments[i]);
-            if (refusal != Refusal.None) {
-                emit PaymentRefused(ex.runHash, node, i, refusal);
-                continue;
-            }
-            uint256 amountIn;
-            bool delivered;
-            if (payments[i].poolId == bytes32(0)) {
-                amountIn = payments[i].amountOut;
-                if (spent + amountIn > ex.budget) revert SlippageExceeded(spent + amountIn, ex.budget);
-                delivered = _tryTransfer(ex.token, payee, amountIn);
-                // Undelivered funds never left this contract and go back to the approver.
-                if (!delivered) amountIn = 0;
-            } else {
-                (amountIn, delivered) = _swapAndPay(ex, i, payments[i], poolKeys[i], payee, ex.budget - spent);
-            }
+            (uint256 amountIn, bool ok) = _payOne(ex, i, payments[i], poolKeys[i], ex.budget - spent);
             spent += amountIn;
-            if (!delivered) {
-                emit PaymentRefused(ex.runHash, node, i, Refusal.TransferFailed);
-                continue;
-            }
-            ++paid;
-            emit PaidByName(ex.runHash, node, payee, i, payments[i].tokenOut, payments[i].amountOut, amountIn);
+            if (ok) ++paid;
         }
+    }
+
+    /// @return amountIn Treasury tokens this payment consumed.
+    /// @return ok Whether the payee was paid.
+    function _payOne(Exec memory ex, uint256 i, Payment memory p, PoolKey memory key, uint256 remaining)
+        internal
+        returns (uint256 amountIn, bool ok)
+    {
+        (Refusal refusal, bytes32 node, address payee) = _screen(p);
+        if (refusal != Refusal.None) {
+            emit PaymentRefused(ex.runHash, node, i, refusal);
+            return (0, false);
+        }
+        if (p.poolId == bytes32(0)) {
+            if (p.amountOut > remaining) revert SlippageExceeded(p.amountOut, remaining);
+            ok = _tryTransfer(ex.token, payee, p.amountOut);
+            // Undelivered funds never left this contract and go back to the approver.
+            amountIn = ok ? p.amountOut : 0;
+        } else {
+            (amountIn, ok) = _swapAndPay(ex, i, p, key, payee, remaining);
+        }
+        if (ok) emit PaidByName(ex.runHash, node, payee, i, p.tokenOut, p.amountOut, amountIn);
+        else emit PaymentRefused(ex.runHash, node, i, Refusal.TransferFailed);
     }
 
     /// @dev ERC-20 transfer that reports failure instead of reverting, so one blocklisted or
