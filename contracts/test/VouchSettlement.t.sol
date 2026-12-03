@@ -372,7 +372,7 @@ contract VouchSettlementTest is VouchFixture {
         acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), 1e16)));
         bytes memory ret = acct.execute(
             address(settlement),
-            abi.encodeCall(VouchSettlement.payByNameReviewed, (inv, hookPool, address(buyerToken), 1e16))
+            abi.encodeCall(VouchSettlement.payByNameFromCaller, (inv, hookPool, address(buyerToken), 1e16))
         );
         vm.stopPrank();
 
@@ -391,7 +391,7 @@ contract VouchSettlementTest is VouchFixture {
         vm.expectRevert();
         acct.execute(
             address(settlement),
-            abi.encodeCall(VouchSettlement.payByNameReviewed, (inv, hookPool, address(buyerToken), 1e16))
+            abi.encodeCall(VouchSettlement.payByNameFromCaller, (inv, hookPool, address(buyerToken), 1e16))
         );
     }
 
@@ -497,16 +497,15 @@ contract VouchSettlementTest is VouchFixture {
         settlement.payByNameUnderMandate(inv, k, old, oldSig, 1e15);
     }
 
-    /// A mandate cannot name a third party's balance as payer.
-    function test_mandatePayerMustBePrincipalOrAgent() public {
+    /// Only the mandate's agent may spend under it from its own balance.
+    function test_fromCallerMandateOnlyForAgent() public {
         VouchSettlement.Mandate memory m = mandate(1e16, 1e16, "");
-        m.payer = makeAddr("victimAccount");
         bytes memory sig = signMandate(m, principalKey);
         VouchSettlement.Invoice memory inv = directInvoice(OTHER_SELLER, "x", 1e15);
         PoolKey memory k = keyFor(inv);
-        vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.InvalidMandatePayer.selector, makeAddr("victimAccount")));
-        settlement.payByNameUnderMandate(inv, k, m, sig, 1e15);
+        vm.prank(principal);
+        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.NotMandateAgent.selector, principal, buyer));
+        settlement.payByNameFromCallerUnderMandate(inv, k, m, sig, 1e15);
     }
 
     /// An account that is both agent and payer spends its own balance within the mandate.
@@ -514,17 +513,21 @@ contract VouchSettlementTest is VouchFixture {
         (ContractAccount acct, uint256 ownerKey) = _account();
         VouchSettlement.Mandate memory m = mandate(5e15, 1e16, "vouch.eth");
         m.agent = address(acct);
-        m.payer = address(acct);
         bytes memory sig = signMandate(m, principalKey);
         uint256 principalBefore = buyerToken.balanceOf(principal);
 
         vm.startPrank(vm.addr(ownerKey));
         acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
         VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-m", 1e15);
-        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.payByNameUnderMandate, (inv, hookPool, m, sig, 5e15)));
+        acct.execute(
+            address(settlement), abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (inv, hookPool, m, sig, 5e15))
+        );
         VouchSettlement.Invoice memory big = directInvoice(OTHER_SELLER, "acct-big", 6e15);
         vm.expectRevert(abi.encodeWithSelector(VouchSettlement.OverInvoiceCap.selector, 6e15, 5e15));
-        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.payByNameUnderMandate, (big, keyFor(big), m, sig, 6e15)));
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (big, keyFor(big), m, sig, 6e15))
+        );
         vm.stopPrank();
 
         assertEq(sellerToken.balanceOf(seller), 1e15);

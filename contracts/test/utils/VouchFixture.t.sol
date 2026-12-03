@@ -182,7 +182,6 @@ abstract contract VouchFixture is Deployers {
         return VouchSettlement.Mandate({
             principal: principal,
             agent: buyer,
-            payer: principal,
             token: address(buyerToken),
             perInvoiceCap: cap,
             dailyBudget: daily,
