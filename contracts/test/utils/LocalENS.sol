@@ -20,6 +20,8 @@ contract LocalENS {
     bool public findReverts;
     bool public resolveReverts;
     bool public resolveReturnsJunk;
+    /// When set, findResolver reports this address as every registered name's resolver.
+    address public resolverOverride;
 
     function namehash(bytes memory dnsName) public pure returns (bytes32 node) {
         return _namehash(dnsName, 0);
@@ -62,6 +64,10 @@ contract LocalENS {
         resolveReturnsJunk = resolveReturnsJunk_;
     }
 
+    function setResolverOverride(address r) external {
+        resolverOverride = r;
+    }
+
     function allowAddressSetter(address who, bool allowed) external {
         addressSetter[who] = allowed;
     }
@@ -79,7 +85,8 @@ contract LocalENS {
     function findResolver(bytes calldata dnsName) external view returns (address, bytes32, uint256) {
         require(!findReverts, "find");
         bytes32 node = namehash(dnsName);
-        return (registered[node] ? address(this) : address(0), node, 0);
+        if (!registered[node]) return (address(0), node, 0);
+        return (resolverOverride != address(0) ? resolverOverride : address(this), node, 0);
     }
 
     // ---- IExtendedResolver ----

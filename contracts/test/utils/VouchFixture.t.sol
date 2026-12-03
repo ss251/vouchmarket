@@ -91,6 +91,10 @@ abstract contract VouchFixture is Deployers {
         ens.register(dns(SELLER), seller);
         ens.setData(dns(SELLER), "payment-preference", ENSIP31ParserLib.encodeEvm(block.chainid, address(sellerToken)));
         ens.register(dns(OTHER_SELLER), otherSeller);
+        vm.prank(seller);
+        guard.enroll(dns(SELLER));
+        vm.prank(otherSeller);
+        guard.enroll(dns(OTHER_SELLER));
         settlement.observePayee(SELLER);
         settlement.observePayee(OTHER_SELLER);
         vm.warp(block.timestamp + COOLDOWN);
@@ -187,6 +191,7 @@ abstract contract VouchFixture is Deployers {
         return VouchSettlement.Mandate({
             principal: principal,
             agent: buyer,
+            payer: principal,
             token: address(buyerToken),
             perInvoiceCap: cap,
             dailyBudget: daily,
