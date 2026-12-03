@@ -1,6 +1,6 @@
 # C1 contract interfaces for C2: VouchHook.eth, agent pays agent by name
 
-First written 2026-12-03 22:47 IST for PayRun; rewritten 2026-12-03 23:05 IST after the owner moved the build back to the kit's agent-to-agent design; updated 2026-12-04 00:05 IST for the Bloxchain account entry points and the audit fixes (see `spec/audits/`). Source of truth is the Solidity in `contracts/src/`; this file is the summary C2 builds the signer, relayer, sentinel and ENS records against. C1 updates it whenever an interface changes. The PayRun types in the first version and in C2's spec s6.2 are superseded.
+First written 2026-12-03 22:47 IST for PayRun; rewritten 2026-12-03 23:05 IST after the owner moved the build back to the kit's agent-to-agent design; updated 2026-12-03 23:20 IST for the Bloxchain account entry points and the audit fixes (see `spec/audits/`). Source of truth is the Solidity in `contracts/src/`; this file is the summary C2 builds the signer, relayer, sentinel and ENS records against. C1 updates it whenever an interface changes. The PayRun types in the first version and in C2's spec s6.2 are superseded.
 
 ## Flow
 
