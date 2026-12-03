@@ -146,7 +146,10 @@ contract VouchSepoliaForkTest is Test {
         _createPool();
         _fundBuyers();
 
-        // Seller onboarding: the settlement starts the cooldown clock on the seller's address.
+        // Seller onboarding: the seller enrols in the guard, and the settlement starts the cooldown
+        // clock on the seller's address.
+        vm.prank(sellerKey);
+        guard.enroll(dns(sellerName));
         settlement.observePayee(sellerName);
         vm.warp(block.timestamp + COOLDOWN);
     }
@@ -324,6 +327,7 @@ contract VouchSepoliaForkTest is Test {
         VouchSettlement.Mandate memory m = VouchSettlement.Mandate({
             principal: principal,
             agent: buyer,
+            payer: principal,
             token: address(buyerToken),
             perInvoiceCap: 300 ether,
             dailyBudget: 500 ether,
@@ -366,7 +370,7 @@ contract VouchSepoliaForkTest is Test {
         assertEq(payee, sellerKey);
         assertEq(sellerToken.balanceOf(sellerKey), 100 ether);
         assertEq(buyerToken.balanceOf(address(acct)), 1_000 ether - amountIn);
-        assertTrue(settlement.settledInvoices(address(acct), sellerName, "inv-acct"));
+        assertTrue(settlement.settledInvoices(address(acct), _nodeOf(sellerName), "inv-acct"));
     }
 
     /// The Bloxchain shape: the buyer's account is the mandate's agent and pays from its own
@@ -380,6 +384,7 @@ contract VouchSepoliaForkTest is Test {
         VouchSettlement.Mandate memory m = VouchSettlement.Mandate({
             principal: principal,
             agent: address(acct),
+            payer: address(acct),
             token: address(buyerToken),
             perInvoiceCap: 150 ether,
             dailyBudget: 400 ether,
@@ -392,6 +397,7 @@ contract VouchSepoliaForkTest is Test {
 
         vm.startPrank(vm.addr(ownerKey));
         acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
+        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.setAccountPrincipal, (principal)));
 
         VouchSettlement.Invoice memory ok = _invoice("acct-m1", 100 ether);
         acct.execute(
@@ -473,6 +479,11 @@ contract VouchSepoliaForkTest is Test {
             keccak256(abi.encodePacked("\x19\x01", IEIP712(address(PERMIT2)).DOMAIN_SEPARATOR(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(buyerKey, digest);
         return abi.encodePacked(r, s, v);
+    }
+
+    function _nodeOf(string memory name) internal view returns (bytes32) {
+        (, ENSv2ReaderLib.Payee memory p) = reader.readPayee(dns(name));
+        return p.node;
     }
 
     function _addrOf(string memory name) internal view returns (address) {
