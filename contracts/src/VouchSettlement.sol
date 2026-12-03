@@ -28,6 +28,7 @@ interface IPayeeLockHook {
 
 /// @notice The parts of AddrTimelockGuard the settlement reads.
 interface IAddressChangeGuard {
+    function enrolled(bytes32 node) external view returns (bool);
     function hasPendingChange(bytes32 node) external view returns (bool);
     function lastExecutedAt(bytes32 node) external view returns (uint64);
 }
@@ -83,6 +84,9 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         address principal;
         /// The only caller that may use the mandate.
         address agent;
+        /// Whose tokens pay. `principal` for `payByNameUnderMandate`; the calling account itself for
+        /// `payByNameFromCallerUnderMandate`. Signed, so a mandate cannot switch funding source.
+        address payer;
         /// Token the payments are funded with.
         address token;
         /// Most `token` one invoice may consume.
@@ -122,7 +126,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     string public constant WITNESS_TYPE_STRING =
         "Invoice witness)Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)TokenPermissions(address token,uint256 amount)";
     bytes32 public constant MANDATE_TYPEHASH = keccak256(
-        "Mandate(address principal,address agent,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)"
+        "Mandate(address principal,address agent,address payer,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)"
     );
 
     // ------------------------------------------------------------------
@@ -133,9 +137,9 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     IPoolManager public immutable poolManager;
     IUniversalResolverV2 public immutable universalResolver;
     uint64 public immutable payeeCooldown;
-    /// @notice Optional AddrTimelockGuard. When set, a name with a pending address change is not
-    ///         paid, and neither is one whose address the guard changed less than `payeeCooldown`
-    ///         ago, even if this contract saw the new address earlier.
+    /// @notice Optional AddrTimelockGuard. When set, only names enrolled in it are paid; a name with
+    ///         a pending address change is not paid, and neither is one whose address the guard
+    ///         changed less than `payeeCooldown` ago, even if this contract saw it earlier.
     IAddressChangeGuard public immutable addrGuard;
     /// @notice Set once by the deployer right after the hook (mined over this address) exists.
     IPayeeLockHook public vouchHook;
@@ -150,6 +154,8 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     mapping(address payer => mapping(bytes32 invoiceKey => bool)) internal _settled;
     mapping(bytes32 node => Sighting) public sightings;
     mapping(bytes32 mandateHash => bool) public revokedMandates;
+    /// @notice The principal whose mandates may spend an account's own tokens, set by the account.
+    mapping(address account => address principal) public accountPrincipal;
     mapping(bytes32 mandateHash => mapping(uint256 day => uint256)) public mandateSpent;
 
     // ------------------------------------------------------------------
@@ -169,6 +175,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     event PayeeAddressObserved(bytes32 indexed node, address indexed addr);
     event MandateUsed(bytes32 indexed mandateHash, address indexed agent, uint256 amountIn, uint256 spentToday);
     event MandateRevoked(bytes32 indexed mandateHash);
+    event AccountPrincipalSet(address indexed account, address indexed principal);
 
     // Payee refusals (mirroring VouchHook so one decoder covers both).
     error NoEnsResolver(bytes dnsName);
@@ -181,6 +188,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     error AddressChangedRecently(bytes32 node, address addr, uint64 seenSince);
     error AddressChangePending(bytes32 node);
     error ZeroAmount();
+    error PayeeNotEnrolled(bytes32 node);
 
     // Payment structure.
     error InvoiceAlreadySettled(bytes32 invoiceId);
@@ -199,6 +207,9 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
 
     // Mandates.
     error NotMandateAgent(address caller, address agent);
+    error MandatePayerMismatch(address payer, address expected);
+    error PrincipalNotRegistered(address account, address principal);
+    error AmountTooLarge(uint256 amountOut);
     error InvalidMandateSignature();
     error MandateExpired(uint64 expiry);
     error MandateIsRevoked(bytes32 mandateHash);
@@ -248,6 +259,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
                     MANDATE_TYPEHASH,
                     m.principal,
                     m.agent,
+                    m.payer,
                     m.token,
                     m.perInvoiceCap,
                     m.dailyBudget,
@@ -259,14 +271,14 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         );
     }
 
-    /// @notice Replay key of an invoice: the seller's name and the id that seller issued.
-    function invoiceKey(string calldata seller, bytes32 invoiceId) public pure returns (bytes32) {
-        return keccak256(abi.encode(keccak256(bytes(seller)), invoiceId));
+    /// @notice Replay key of an invoice: the seller's ENS node and the id that seller issued.
+    function invoiceKey(bytes32 sellerNode, bytes32 invoiceId) public pure returns (bytes32) {
+        return keccak256(abi.encode(sellerNode, invoiceId));
     }
 
-    /// @notice Whether `payer` already settled `seller`'s invoice `invoiceId`.
-    function settledInvoices(address payer, string calldata seller, bytes32 invoiceId) external view returns (bool) {
-        return _settled[payer][invoiceKey(seller, invoiceId)];
+    /// @notice Whether `payer` already settled the invoice `invoiceId` of the seller at `sellerNode`.
+    function settledInvoices(address payer, bytes32 sellerNode, bytes32 invoiceId) external view returns (bool) {
+        return _settled[payer][invoiceKey(sellerNode, invoiceId)];
     }
 
     // ------------------------------------------------------------------
@@ -359,6 +371,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         bytes calldata mandateSig,
         uint256 maxAmountIn
     ) external nonReentrant returns (address payee, uint256 amountIn) {
+        if (m.payer != m.principal) revert MandatePayerMismatch(m.payer, m.principal);
         return _payUnderMandate(inv, poolKey, m, mandateSig, maxAmountIn, m.principal);
     }
 
@@ -372,7 +385,22 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         bytes calldata mandateSig,
         uint256 maxAmountIn
     ) external nonReentrant returns (address payee, uint256 amountIn) {
+        if (msg.sender != m.agent) revert NotMandateAgent(msg.sender, m.agent);
+        if (m.payer != msg.sender) revert MandatePayerMismatch(m.payer, msg.sender);
+        // Only the principal the account itself registered can limit the account's own tokens;
+        // otherwise whoever operates the account could sign an unlimited mandate.
+        address registered = accountPrincipal[msg.sender];
+        if (registered == address(0) || registered != m.principal) {
+            revert PrincipalNotRegistered(msg.sender, m.principal);
+        }
         return _payUnderMandate(inv, poolKey, m, mandateSig, maxAmountIn, msg.sender);
+    }
+
+    /// @notice An account names the principal whose mandates may spend its own tokens. Call it
+    ///         from the account under its owner's authority (for example a Bloxchain owner action).
+    function setAccountPrincipal(address principal) external {
+        accountPrincipal[msg.sender] = principal;
+        emit AccountPrincipalSet(msg.sender, principal);
     }
 
     function _payUnderMandate(
@@ -441,11 +469,15 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         internal
         returns (Job memory job)
     {
-        bytes32 key_ = invoiceKey(inv.seller, inv.invoiceId);
-        if (_settled[payer][key_]) revert InvoiceAlreadySettled(inv.invoiceId);
-        _settled[payer][key_] = true;
         if (inv.tokenOut == address(0) || tokenIn == address(0)) revert NativeAssetUnsupported();
         if (inv.amountOut == 0) revert ZeroAmount();
+        if (inv.amountOut > uint256(uint128(type(int128).max))) revert AmountTooLarge(inv.amountOut);
+        (job.dnsName, job.node, job.payee) = _screen(inv.seller, inv.tokenOut);
+
+        // Replay is keyed by the resolved node, so two spellings of one name share one key.
+        bytes32 key_ = invoiceKey(job.node, inv.invoiceId);
+        if (_settled[payer][key_]) revert InvoiceAlreadySettled(inv.invoiceId);
+        _settled[payer][key_] = true;
 
         if (inv.poolId == bytes32(0)) {
             if (tokenIn != inv.tokenOut) revert TokenMismatch(inv.tokenOut, tokenIn);
@@ -457,7 +489,6 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         job.payer = payer;
         job.tokenIn = tokenIn;
         job.maxIn = maxIn;
-        (job.dnsName, job.node, job.payee) = _screen(inv.seller, inv.tokenOut);
     }
 
     function _checkRoute(Invoice calldata inv, PoolKey calldata key, address tokenIn) internal view {
@@ -510,6 +541,8 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
             revert AddressChangedRecently(p.node, p.addr, s.addr == p.addr ? s.since : 0);
         }
         if (address(addrGuard) != address(0)) {
+            // Only names under the guard are paid, so every address change has a recorded time.
+            if (!addrGuard.enrolled(p.node)) revert PayeeNotEnrolled(p.node);
             if (addrGuard.hasPendingChange(p.node)) revert AddressChangePending(p.node);
             uint64 changedAt = addrGuard.lastExecutedAt(p.node);
             if (changedAt != 0 && block.timestamp < uint256(changedAt) + payeeCooldown) {
