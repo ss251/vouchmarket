@@ -9,5 +9,8 @@
   },
   "scripts": {
     "sync:ensv2": "bun scripts/sync-ensv2.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
   }
 }
