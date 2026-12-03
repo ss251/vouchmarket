@@ -1,0 +1,13 @@
+{
+  "name": "@agentic-markets/abis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ensv2": "./src/ensv2/index.ts"
+  },
+  "scripts": {
+    "sync:ensv2": "bun scripts/sync-ensv2.ts"
+  }
+}
