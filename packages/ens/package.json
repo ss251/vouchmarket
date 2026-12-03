@@ -1,0 +1,13 @@
+{
+  "name": "@agentic-markets/ens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@agentic-markets/abis": "workspace:*",
+    "viem": "2.58.8"
+  }
+}

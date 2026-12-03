@@ -16,11 +16,21 @@
         "viem": "2.58.8",
       },
     },
+    "packages/ens": {
+      "name": "@agentic-markets/ens",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agentic-markets/abis": "workspace:*",
+        "viem": "2.58.8",
+      },
+    },
   },
   "packages": {
     "@adraffy/ens-normalize": ["@adraffy/ens-normalize@1.11.1", "", {}, "sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ=="],
 
     "@agentic-markets/abis": ["@agentic-markets/abis@workspace:packages/abis"],
+
+    "@agentic-markets/ens": ["@agentic-markets/ens@workspace:packages/ens"],
 
     "@noble/ciphers": ["@noble/ciphers@1.3.0", "", {}, "sha512-2I0gnIVPtfnMw9ee9h1dJG7tp81+8Ob3OJb3Mv37rx5L40/b0i7djjCVvGOVqc9AEIQyvyu1i6ypKdFw8R8gQw=="],
 
