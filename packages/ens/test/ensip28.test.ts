@@ -16,8 +16,8 @@ describe("ENSIP-28", () => {
   test("domain separators match the ENSIP for Sepolia and mainnet", () => {
     const types = { EIP712Domain: [{ name: "name", type: "string" }, { name: "version", type: "string" }, { name: "chainId", type: "uint256" }] } as const;
     const sep = consentTypedData({ node: nodeOf("x.eth"), accountChainId: 1n, account: "0x0000000000000000000000000000000000000001", expiresAt: 1n }, 11155111).domain;
-    expect(hashDomain({ domain: sep, types })).toBe(SEPOLIA_DOMAIN_SEPARATOR);
-    expect(hashDomain({ domain: { ...sep, chainId: 1 }, types })).toBe(MAINNET_DOMAIN_SEPARATOR);
+    expect(hashDomain({ domain: { ...sep, chainId: BigInt(sep.chainId) }, types })).toBe(SEPOLIA_DOMAIN_SEPARATOR);
+    expect(hashDomain({ domain: { ...sep, chainId: 1n }, types })).toBe(MAINNET_DOMAIN_SEPARATOR);
   });
   test("keys follow the ENSIP's format", () => {
     expect(accountsKey(11155111)).toBe("accounts[11155111]");
