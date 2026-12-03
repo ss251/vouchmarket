@@ -1,4 +1,5 @@
-import { bytesToHex, labelhash, namehash, normalize, stringToBytes, type Hex } from "viem";
+import { bytesToHex, stringToBytes, type Hex } from "viem";
+import { labelhash, namehash, normalize } from "viem/ens";
 
 /**
  * DNS wire-format encoding of an ENS name (RFC 1035 section 3.1), as ENSv2 setters and the
