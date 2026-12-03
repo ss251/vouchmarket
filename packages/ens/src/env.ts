@@ -1,0 +1,70 @@
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import {
+  createPublicClient,
+  createWalletClient,
+  fallback,
+  http,
+  type Account,
+  type Hex,
+  type PublicClient,
+  type WalletClient,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { sepolia } from "viem/chains";
+
+/**
+ * Runtime environment for scripts. Nothing secret is read from source: keys come from
+ * `<AGENTIC_MARKETS_KEY_DIR>/<role>.json` (default `~/.config/agentic-markets`), files that must be
+ * readable by their owner only.
+ *
+ *   RPC_URL                one RPC (for example an anvil fork at http://127.0.0.1:8545)
+ *   SEPOLIA_RPC_URLS       comma-separated public RPCs tried in order when RPC_URL is unset
+ *   AGENTIC_MARKETS_KEY_DIR  where the role key files live
+ */
+
+const DEFAULT_RPCS = ["https://sepolia.gateway.tenderly.co", "https://ethereum-sepolia-rpc.publicnode.com"];
+
+export function rpcUrls(): string[] {
+  if (process.env.RPC_URL) return [process.env.RPC_URL];
+  const list = process.env.SEPOLIA_RPC_URLS?.split(",").map((s) => s.trim()).filter(Boolean);
+  return list?.length ? list : DEFAULT_RPCS;
+}
+
+function transport() {
+  const urls = rpcUrls();
+  const t = urls.map((u) => http(u, { retryCount: 3, retryDelay: 500, timeout: 30_000 }));
+  return t.length === 1 ? t[0]! : fallback(t);
+}
+
+export function publicClient(): PublicClient {
+  return createPublicClient({ chain: sepolia, transport: transport() }) as PublicClient;
+}
+
+export function keyDir(): string {
+  return process.env.AGENTIC_MARKETS_KEY_DIR ?? join(homedir(), ".config", "agentic-markets");
+}
+
+/** Loads a role's key from disk. Refuses a key file that group or others can read. */
+export async function loadAccount(role: string): Promise<Account> {
+  const path = join(keyDir(), `${role}.json`);
+  const mode = statSync(path).mode & 0o777;
+  if (mode & 0o077) throw new Error(`${path} has mode ${mode.toString(8)}; run chmod 600 on it`);
+  const parsed = (await Bun.file(path).json()) as { address: string; private_key: Hex }[];
+  const entry = parsed[0];
+  if (!entry?.private_key) throw new Error(`${path} holds no key`);
+  const account = privateKeyToAccount(entry.private_key);
+  if (account.address.toLowerCase() !== entry.address.toLowerCase())
+    throw new Error(`${path}: key does not match its recorded address`);
+  return account;
+}
+
+export function walletClient(account: Account): WalletClient {
+  return createWalletClient({ account, chain: sepolia, transport: transport() });
+}
+
+/** True when the scripts are pointed at a local node rather than public Sepolia. */
+export function isLocal(): boolean {
+  return rpcUrls().every((u) => /127\.0\.0\.1|localhost/.test(u));
+}
