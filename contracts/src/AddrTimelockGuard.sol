@@ -33,6 +33,9 @@ contract AddrTimelockGuard {
         bytes32 node;
         address newAddr;
         address requester;
+        uint64 requestedAt;
+        /// Number of changes executed for the node when this one was requested.
+        uint64 epoch;
         uint64 executeAfter;
         Status status;
     }
@@ -47,6 +50,11 @@ contract AddrTimelockGuard {
     uint256 public changeCount;
     mapping(bytes32 changeId => Change) internal _changes;
     mapping(bytes32 node => uint256) public pendingChanges;
+    /// @notice When a change for `node` was last executed (read by the settlement's cooldown).
+    mapping(bytes32 node => uint64) public lastExecutedAt;
+    /// @notice How many changes have executed for `node`. A change requested before the latest
+    ///         execution is stale and can no longer execute.
+    mapping(bytes32 node => uint64) public executedChanges;
 
     event AddressChangeRequested(
         bytes32 indexed changeId, bytes32 indexed node, address indexed newAddr, address requester, uint64 executeAfter
@@ -64,12 +72,17 @@ contract AddrTimelockGuard {
     error NameNotResolvable(bytes dnsName);
     error ZeroAddress();
     error SameKeyForOrgAndSentinel();
+    error ZeroDelay();
+    error ChangeAlreadyPending(bytes32 node);
+    error RequesterLostAuthority(address requester, address nameAddr);
+    error StaleChange(bytes32 changeId);
 
     constructor(IUniversalResolverV2 _universalResolver, address _org, address _sentinel, uint64 _delay) {
         if (address(_universalResolver) == address(0) || _org == address(0) || _sentinel == address(0)) {
             revert ZeroAddress();
         }
         if (_org == _sentinel) revert SameKeyForOrgAndSentinel();
+        if (_delay == 0) revert ZeroDelay();
         universalResolver = _universalResolver;
         org = _org;
         sentinel = _sentinel;
@@ -77,13 +90,17 @@ contract AddrTimelockGuard {
     }
 
     /// @notice Queue a change of `dnsName`'s ETH address to `newAddr`.
-    /// @dev Callable by the name's current address or the org key.
+    /// @dev Callable by the name's current address or the org key. The name itself may have one
+    ///      pending request at a time, so a stolen name key cannot flood the sentinel.
     function requestAddressChange(bytes calldata dnsName, address newAddr) external returns (bytes32 changeId) {
         if (newAddr == address(0)) revert ZeroAddress();
         (ENSv2ReaderLib.ReadStatus status, ENSv2ReaderLib.Payee memory p) =
             ENSv2ReaderLib.readPayee(universalResolver, dnsName);
         if (status != ENSv2ReaderLib.ReadStatus.Ok) revert NameNotResolvable(dnsName);
-        if (msg.sender != org && (msg.sender != p.addr || p.addr == address(0))) revert NotNameOrOrg(msg.sender, p.addr);
+        if (msg.sender != org) {
+            if (msg.sender != p.addr || p.addr == address(0)) revert NotNameOrOrg(msg.sender, p.addr);
+            if (pendingChanges[p.node] != 0) revert ChangeAlreadyPending(p.node);
+        }
 
         changeId = keccak256(abi.encode(address(this), ++changeCount, p.node, newAddr));
         uint64 executeAfter = uint64(block.timestamp) + delay;
@@ -92,6 +109,8 @@ contract AddrTimelockGuard {
             node: p.node,
             newAddr: newAddr,
             requester: msg.sender,
+            requestedAt: uint64(block.timestamp),
+            epoch: executedChanges[p.node],
             executeAfter: executeAfter,
             status: Status.Pending
         });
@@ -118,13 +137,22 @@ contract AddrTimelockGuard {
     }
 
     /// @notice Apply a change whose delay has passed without a veto. Anyone may call.
+    /// @dev Refuses a change requested before the name's last executed change, and a change whose
+    ///      requester (other than the org) no longer holds the name's address.
     function executeAddressChange(bytes32 changeId) external {
         Change storage c = _pending(changeId);
         if (block.timestamp < c.executeAfter) revert TimelockNotExpired(changeId, c.executeAfter);
+        if (c.epoch != executedChanges[c.node]) revert StaleChange(changeId);
+        (ENSv2ReaderLib.ReadStatus status, ENSv2ReaderLib.Payee memory p) =
+            ENSv2ReaderLib.readPayee(universalResolver, c.dnsName);
+        if (status != ENSv2ReaderLib.ReadStatus.Ok || p.node != c.node) revert NameNotResolvable(c.dnsName);
+        if (c.requester != org && c.requester != p.addr) revert RequesterLostAuthority(c.requester, p.addr);
+
         c.status = Status.Executed;
         --pendingChanges[c.node];
-        (address resolver,,) = universalResolver.findResolver(c.dnsName);
-        if (resolver == address(0)) revert NameNotResolvable(c.dnsName);
+        lastExecutedAt[c.node] = uint64(block.timestamp);
+        ++executedChanges[c.node];
+        address resolver = p.resolver;
         IAddressSetter(resolver).setAddress(c.dnsName, COIN_TYPE_ETH, abi.encodePacked(c.newAddr));
         emit AddressChangeExecuted(changeId, c.node, c.newAddr);
     }
