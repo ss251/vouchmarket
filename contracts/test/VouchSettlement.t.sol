@@ -15,6 +15,7 @@ import {IVenuePolicy, VenueEnforcement} from "../src/interfaces/IVenuePolicy.sol
 import {ENSIP31ParserLib} from "../src/libraries/ENSIP31ParserLib.sol";
 import {VouchFixture} from "./utils/VouchFixture.t.sol";
 import {ContractAccount} from "./utils/ContractAccount.t.sol";
+import {AddrTimelockGuard} from "../src/AddrTimelockGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /// @notice Test-only URC-5 token: allows exactly one canonical pool.
@@ -71,7 +72,7 @@ contract VouchSettlementTest is VouchFixture {
         assertGt(amountIn, 1e15);
         assertEq(buyerToken.balanceOf(address(settlement)), 0);
         assertEq(sellerToken.balanceOf(address(settlement)), 0);
-        assertTrue(settlement.settledInvoices(buyer, SELLER, "inv-1"));
+        assertTrue(settlement.settledInvoices(buyer, ens.namehash(dns(SELLER)), "inv-1"));
     }
 
     function test_directPaymentWhenSellerAcceptsBuyerToken() public {
@@ -94,8 +95,8 @@ contract VouchSettlementTest is VouchFixture {
     function test_sameInvoiceIdFromTwoSellers() public {
         pay(swapInvoice(SELLER, "inv-7", 1e15), 1e16);
         pay(directInvoice(OTHER_SELLER, "inv-7", 1e15), 1e15);
-        assertTrue(settlement.settledInvoices(buyer, SELLER, "inv-7"));
-        assertTrue(settlement.settledInvoices(buyer, OTHER_SELLER, "inv-7"));
+        assertTrue(settlement.settledInvoices(buyer, ens.namehash(dns(SELLER)), "inv-7"));
+        assertTrue(settlement.settledInvoices(buyer, ens.namehash(dns(OTHER_SELLER)), "inv-7"));
     }
 
     // ------------------------------------------------------------------
@@ -144,6 +145,8 @@ contract VouchSettlementTest is VouchFixture {
     /// While the guard holds a pending change for the seller, nobody pays the seller.
     function test_refusesWhileGuardChangeIsPending() public {
         vm.prank(seller);
+        guard.enroll(dns(SELLER));
+        vm.prank(seller);
         guard.requestAddressChange(dns(SELLER), makeAddr("next"));
         _expectPayRevert(
             swapInvoice(SELLER, "inv-p", 1e15),
@@ -156,6 +159,8 @@ contract VouchSettlementTest is VouchFixture {
     function test_flipBackThroughGuardWaitsCooldown() public {
         bytes32 node = ens.namehash(dns(SELLER));
         // Seller rotates away and back through the guard; the settlement saw `seller` long ago.
+        vm.prank(seller);
+        guard.enroll(dns(SELLER));
         vm.prank(seller);
         bytes32 away = guard.requestAddressChange(dns(SELLER), makeAddr("away"));
         vm.warp(block.timestamp + COOLDOWN);
@@ -388,7 +393,7 @@ contract VouchSettlementTest is VouchFixture {
         assertEq(payee, seller);
         assertEq(sellerToken.balanceOf(seller), 1e15);
         assertEq(buyerToken.balanceOf(address(acct)), 100 ether - amountIn, "account refunded");
-        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-1"));
+        assertTrue(settlement.settledInvoices(address(acct), ens.namehash(dns(SELLER)), "acct-1"));
         assertEq(buyerToken.balanceOf(address(settlement)), 0);
     }
 
@@ -414,7 +419,7 @@ contract VouchSettlementTest is VouchFixture {
         bytes memory sig = signInvoice(permit, settlement.hashInvoice(inv), ownerKey);
         (address payee,) = settlement.payByName(inv, hookPool, permit, address(acct), sig);
         assertEq(payee, seller);
-        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-3"));
+        assertTrue(settlement.settledInvoices(address(acct), ens.namehash(dns(SELLER)), "acct-3"));
     }
 
     // ------------------------------------------------------------------
@@ -429,7 +434,7 @@ contract VouchSettlementTest is VouchFixture {
         assertEq(sellerToken.balanceOf(seller), 1e15);
         assertEq(buyerToken.balanceOf(principal), before - amountIn, "principal pays exactly the swap cost");
         assertEq(settlement.mandateSpent(settlement.hashMandate(m), block.timestamp / 1 days), amountIn);
-        assertTrue(settlement.settledInvoices(principal, SELLER, "inv-m"));
+        assertTrue(settlement.settledInvoices(principal, ens.namehash(dns(SELLER)), "inv-m"));
     }
 
     function test_mandateRefusesOverInvoiceCap() public {
@@ -507,6 +512,73 @@ contract VouchSettlementTest is VouchFixture {
         settlement.payByNameUnderMandate(inv, k, old, oldSig, 1e15);
     }
 
+    /// A mandate signed for one funding source cannot pull from the other.
+    function test_mandatePayerIsBinding() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        VouchSettlement.Mandate memory m = mandate(5e15, 1e16, "");
+        m.agent = address(acct);
+        m.payer = address(acct); // meant for the account's own tokens
+        bytes memory sig = signMandate(m, principalKey);
+        VouchSettlement.Invoice memory inv = directInvoice(OTHER_SELLER, "pull", 1e15);
+        vm.prank(vm.addr(ownerKey));
+        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.MandatePayerMismatch.selector, address(acct), principal));
+        acct.execute(
+            address(settlement), abi.encodeCall(VouchSettlement.payByNameUnderMandate, (inv, keyFor(inv), m, sig, 1e15))
+        );
+    }
+
+    /// The account's operator cannot sign its own mandate: the account names its principal.
+    function test_accountMandateNeedsRegisteredPrincipal() public {
+        (ContractAccount acct, uint256 ownerKey) = _account();
+        uint256 rogueKey = uint256(keccak256("rogue-operator"));
+        VouchSettlement.Mandate memory m = mandate(type(uint128).max, type(uint128).max, "");
+        m.principal = vm.addr(rogueKey);
+        m.agent = address(acct);
+        m.payer = address(acct);
+        bytes memory sig = signMandate(m, rogueKey);
+        VouchSettlement.Invoice memory inv = directInvoice(OTHER_SELLER, "drain", 1e15);
+        vm.startPrank(vm.addr(ownerKey));
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
+        vm.expectRevert(
+            abi.encodeWithSelector(VouchSettlement.PrincipalNotRegistered.selector, address(acct), vm.addr(rogueKey))
+        );
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (inv, keyFor(inv), m, sig, 1e15))
+        );
+        vm.stopPrank();
+    }
+
+    function test_amountTooLargeRefused() public {
+        _expectPayRevert(
+            directInvoice(OTHER_SELLER, "huge", uint256(type(uint128).max)),
+            1,
+            abi.encodeWithSelector(VouchSettlement.AmountTooLarge.selector, uint256(type(uint128).max))
+        );
+    }
+
+    /// With a guard configured, a name that never enrolled in it is not paid.
+    function test_unenrolledNameRefused() public {
+        ens.register(dns("loose.vouch.eth"), makeAddr("loose"));
+        settlement.observePayee("loose.vouch.eth");
+        vm.warp(block.timestamp + COOLDOWN);
+        _expectPayRevert(
+            directInvoice("loose.vouch.eth", "x", 1e15),
+            1e15,
+            abi.encodeWithSelector(VouchSettlement.PayeeNotEnrolled.selector, ens.namehash(dns("loose.vouch.eth")))
+        );
+    }
+
+    /// A resolver with no code reads as ResolverReadFailed instead of reverting the read.
+    function test_codelessResolverRefusedCleanly() public {
+        ens.setResolverOverride(makeAddr("eoaResolver"));
+        _expectPayRevert(
+            directInvoice(OTHER_SELLER, "x", 1e15),
+            1e15,
+            abi.encodeWithSelector(VouchSettlement.ResolverReadFailed.selector, ens.namehash(dns(OTHER_SELLER)))
+        );
+    }
+
     /// Only the mandate's agent may spend under it from its own balance.
     function test_fromCallerMandateOnlyForAgent() public {
         VouchSettlement.Mandate memory m = mandate(1e16, 1e16, "");
@@ -523,11 +595,13 @@ contract VouchSettlementTest is VouchFixture {
         (ContractAccount acct, uint256 ownerKey) = _account();
         VouchSettlement.Mandate memory m = mandate(5e15, 1e16, "vouch.eth");
         m.agent = address(acct);
+        m.payer = address(acct);
         bytes memory sig = signMandate(m, principalKey);
         uint256 principalBefore = buyerToken.balanceOf(principal);
 
         vm.startPrank(vm.addr(ownerKey));
         acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
+        acct.execute(address(settlement), abi.encodeCall(VouchSettlement.setAccountPrincipal, (principal)));
         VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-m", 1e15);
         acct.execute(
             address(settlement),
@@ -543,7 +617,7 @@ contract VouchSettlementTest is VouchFixture {
 
         assertEq(sellerToken.balanceOf(seller), 1e15);
         assertEq(buyerToken.balanceOf(principal), principalBefore, "principal's own balance untouched");
-        assertTrue(settlement.settledInvoices(address(acct), SELLER, "acct-m"));
+        assertTrue(settlement.settledInvoices(address(acct), ens.namehash(dns(SELLER)), "acct-m"));
     }
 
     function test_onlyPrincipalRevokes() public {
