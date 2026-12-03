@@ -1,108 +1,124 @@
-# C1 contract interfaces for C2 (PayRun on the VouchHook core)
+# C1 contract interfaces for C2: VouchHook.eth, agent pays agent by name
 
-Written 2026-12-03 23:10 IST by lane C1. Source of truth is the Solidity in `contracts/src/`; this file is the summary C2 builds the signer, relayer and ENS records against. C1 changes this file whenever an interface changes.
+First written 2026-12-03 22:47 IST for PayRun; rewritten 2026-12-03 23:05 IST after the owner moved the build back to the kit's agent-to-agent design. Source of truth is the Solidity in `contracts/src/`; this file is the summary C2 builds the signer, relayer, sentinel and ENS records against. C1 updates it whenever an interface changes. The PayRun types in the first version and in C2's spec s6.2 are superseded.
 
 ## Flow
 
-1. **Draft.** The drafting agent calls `PayRunSettlement.draftRun(run)` from the address its own ENS name (`run.drafter`) resolves to. Drafting moves no money. It records `runHash` and starts the address cooldown clock for each payee.
-2. **Approve.** The approver signs one Permit2 `PermitWitnessTransferFrom` whose witness is `runHash` (the EIP-712 struct hash of the run). `spender` is the settlement contract. `permitted.token` is the treasury token; `permitted.amount` is the most the run may spend (the payouts plus the swap budget).
-3. **Execute.** Anyone (the relayer) calls `executeRun(run, poolKeys, permit, approver, signature)`. Each payment is resolved live; refused payments are logged and skipped; unspent budget returns to the approver in the same transaction.
+1. The buyer agent resolves the seller agent's ENS name, reads its ENSIP-26 `agent-endpoint[mcp]`, and gets an invoice: `(seller name, invoiceId, tokenOut, amountOut, poolId)`.
+2. It pays with `VouchSettlement.payByName` (its own funds, Permit2 witness) or `payByNameUnderMandate` (its principal's funds, within a mandate the principal signed once).
+3. The settlement resolves the seller's name live and refuses (reverts) unless the name has a resolver and an address, is not paused, accepts `tokenOut` in its ENSIP-31 record, and its address has been seen unchanged for `payeeCooldown`. It then swaps exact-output through the VouchHook pool (the hook re-resolves the name and attests the payee) and the output goes straight to that address. Unspent input is refunded in the same transaction.
 
-The approver needs a one-time `IERC20(treasuryToken).approve(PERMIT2, type(uint256).max)`.
-
-## EIP-712 types (witness)
+## Invoice (Permit2 witness for `payByName`)
 
 ```
-Payment(string payee,address tokenOut,uint256 amountOut,bytes32 poolId)
-PayRun(string drafter,bytes32 salt,Payment[] payments)
+Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)
 ```
 
-- `payee` and `drafter` are dotted ENS names as strings (`"alice.payrun.eth"`), never addresses. The contract DNS-encodes them itself. Pass names already normalized (lowercase).
-- `poolId` is `bytes32(0)` for a direct payment (payee is paid in the treasury token) or the v4 `PoolId` of the VouchHook pool to swap through.
-- `runHash = hashStruct(PayRun)`. The contract exposes `hashRun(run)`; check the viem digest against it.
+- `seller` is the dotted ENS name (`"seller.vouch.eth"`), never an address. Pass it normalized (lowercase).
+- `poolId` is the v4 `PoolId` of the VouchHook pool, or `bytes32(0)` for a direct payment when the buyer already holds `tokenOut`.
+- Witness = `hashInvoice(invoice)` (EIP-712 struct hash; the contract exposes `hashInvoice`).
 
-Permit2 `witnessTypeString` (exactly, also readable as `WITNESS_TYPE_STRING()`):
+Permit2 `witnessTypeString` (also `WITNESS_TYPE_STRING()`):
 
 ```
-PayRun witness)PayRun(string drafter,bytes32 salt,Payment[] payments)Payment(string payee,address tokenOut,uint256 amountOut,bytes32 poolId)TokenPermissions(address token,uint256 amount)
+Invoice witness)Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)TokenPermissions(address token,uint256 amount)
 ```
 
-In viem `signTypedData`, use Permit2's domain (`name: "Permit2"`, `chainId: 11155111`, `verifyingContract: 0x000000000022D473030F116dDEE9F6B43aC78BA3`), primary type `PermitWitnessTransferFrom` with fields `permitted (TokenPermissions), spender (address), nonce (uint256), deadline (uint256), witness (PayRun)`. Use a fresh random nonce per run.
-
-## Calls
+viem: domain `{ name: "Permit2", chainId: 11155111, verifyingContract: 0x000000000022D473030F116dDEE9F6B43aC78BA3 }`, primary type `PermitWitnessTransferFrom { permitted: TokenPermissions, spender: address, nonce: uint256, deadline: uint256, witness: Invoice }`. `spender` is the settlement. `permitted.amount` is the most the payment may consume (the quote plus slippage). Fresh random nonce per payment. The buyer approves Permit2 once for its input token.
 
 ```solidity
-function draftRun(PayRun calldata run) external returns (bytes32 runHash);
-function executeRun(
-    PayRun calldata run,
-    PoolKey[] calldata poolKeys,          // one per payment; zero PoolKey for direct payments
+function payByName(
+    Invoice calldata inv,
+    PoolKey calldata poolKey,        // the pool inv.poolId names; zero key for a direct payment
     ISignatureTransfer.PermitTransferFrom calldata permit,
-    address approver,
-    bytes calldata signature
-) external returns (uint256 spent, uint256 paid);
-function observePayee(string calldata name) external;   // anyone: start the cooldown clock now
-function hashRun(PayRun calldata run) external pure returns (bytes32);
-function drafts(bytes32 runHash) external view returns (address drafter, uint64 draftedAt, bool executed);
-function sightings(bytes32 node) external view returns (address addr, uint64 since);
-function payeeCooldown() external view returns (uint64);
+    address buyer,                   // Permit2 signer; any relayer may submit
+    bytes calldata permitSig
+) external returns (address payee, uint256 amountIn);
 ```
 
-Limits: 1 to 32 payments per run. ERC-20 only (no native ETH payouts). Fee-on-transfer treasury tokens are rejected.
+## Mandate (principal's EIP-712 signature for `payByNameUnderMandate`)
 
-## Refusals (per payment, the run continues)
+Domain: `{ name: "VouchSettlement", version: "1", chainId: 11155111, verifyingContract: <settlement> }`.
 
-`event PaymentRefused(bytes32 indexed runHash, bytes32 indexed node, uint256 index, Refusal reason)`
+```
+Mandate(address principal,address agent,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)
+```
 
-| code | Refusal | Meaning |
-|---|---|---|
-| 1 | NoEnsResolver | name has no resolver (unregistered, expired, unwired) |
-| 2 | ResolverReadFailed | resolver reverted, used CCIP-Read, or answered in an unexpected shape |
-| 3 | EmptyPayeeAddress | no ETH address (coin type 60) |
-| 4 | PayeePaused | `vouch-status` pauses the name |
-| 5 | MalformedPaymentPreference | `payment-preference` cannot be parsed |
-| 6 | PaymentPreferenceMismatch | `payment-preference` is set and does not list `tokenOut` on Sepolia |
-| 7 | InvalidName | the name string cannot be DNS-encoded (empty label) |
-| 8 | AddressChangedRecently | the address is not the one the contract last saw, or it was first seen less than `payeeCooldown` ago |
-| 9 | TransferFailed | the payee could not receive the token; a swap's output goes back to the approver |
+- `agent` is the buyer agent's address; only it may call `payByNameUnderMandate` with this mandate.
+- `token` is what the principal funds payments with. The principal approves the settlement (plain `IERC20.approve(settlement, ...)`) once.
+- `perInvoiceCap` and `dailyBudget` are in `token` units and apply to the amount actually spent (swap input included). The day is the UTC day (`block.timestamp / 1 days`).
+- `sellerScope`: `""` allows any seller; `"vouch.eth"` allows `vouch.eth` and any name below it (label boundary enforced, so `evilvouch.eth` fails).
+- The principal may sign with an EOA or a contract wallet (ERC-1271 via OpenZeppelin `SignatureChecker`).
+- `revokeMandate(mandate)` (principal only) ends it for good. `hashMandate(mandate)` returns the EIP-712 digest, which is also the key for `revokedMandates` and `mandateSpent(digest, day)`.
 
-Other events: `RunDrafted(runHash, drafterNode, drafter, payments)`, `PayeeAddressObserved(node, addr)`, `PaidByName(runHash, node, payee, index, tokenOut, amountOut, amountIn)`, `RunExecuted(runHash, approver, token, spent, paid, refused)`.
+```solidity
+function payByNameUnderMandate(
+    Invoice calldata inv,
+    PoolKey calldata poolKey,
+    Mandate calldata m,
+    bytes calldata mandateSig,
+    uint256 maxAmountIn              // slippage bound; also pulled from the principal and refunded
+) external returns (address payee, uint256 amountIn);   // msg.sender must be m.agent
+```
 
-Whole-call reverts (nothing moves): `RunNotDrafted`, `RunAlreadyExecuted`, `DrafterNotAuthorized`, `PoolKeysLength`, `PoolKeyMismatch`, `VenueNotAllowed` (URC-5 token refuses the pool), `InvalidHookPool`, `TokenMismatch`, `NativeAssetUnsupported`, `PartialFill`, `SlippageExceeded` (budget too small), `UnsupportedToken`, plus Permit2's own errors (`InvalidSigner`, `InvalidNonce`, `SignatureExpired`).
+## Other calls
 
-## Cooldown
+```solidity
+function observePayee(string calldata name) external;   // anyone: start the cooldown clock for the name's current address
+function sightings(bytes32 node) external view returns (address addr, uint64 since);
+function payeeCooldown() external view returns (uint64);
+function settledInvoices(address payer, bytes32 invoiceId) external view returns (bool);
+function inScope(string calldata name, string calldata scope) external pure returns (bool);
+```
 
-The settlement remembers, per ENS node, the address it last saw and since when. A payment is refused (code 8) unless the name's current address equals that address and has been seen for at least `payeeCooldown` seconds. Seeing a new address resets the clock. `draftRun` and `observePayee` record sightings, so a payee drafted at time T can be paid from `T + payeeCooldown`. Sepolia demo value: 60 s (C1 deploy default; tell C1 if the demo needs another value).
+**Cooldown.** The settlement pays a name only at the address it has seen, unchanged, for at least `payeeCooldown` seconds. A name it has never seen is refused until someone calls `observePayee(name)` and the cooldown passes. Seller onboarding (C2) should call `observePayee` once per seller after writing `addr`. Sepolia demo value: 60 s.
+
+## Errors (decode these in the UI and agents)
+
+Payee refusals, same names in VouchSettlement and VouchHook: `NoEnsResolver(bytes dnsName)`, `ResolverReadFailed(bytes32 node)`, `EmptyPayeeAddress(bytes32 node)`, `PayeePausedOrRevoked(bytes32 node)`, `MalformedPaymentPreference(bytes32 node)`, `PaymentPreferenceMismatch(bytes32 node, address outputToken)`. Settlement only: `InvalidName()`, `AddressChangedRecently(bytes32 node, address addr, uint64 seenSince)` (`seenSince = 0`: never seen at this address).
+
+Payment: `InvoiceAlreadySettled(bytes32)`, `VenueNotAllowed(address venue, PoolId poolId, bool inbound)` (URC-5 token refuses the pool; checked before the hook), `InvalidHookPool(address got, address expected)`, `PoolKeyMismatch()`, `TokenMismatch(address expected, address got)`, `NativeAssetUnsupported()`, `PartialFill(uint256 gotOut, uint256 expectedOut)`, `SlippageExceeded(uint256 requiredIn, uint256 maxIn)`, `UnsupportedToken(address, uint256 received, uint256 expected)` (fee-on-transfer), plus Permit2's `InvalidSigner`, `InvalidNonce`, `SignatureExpired`.
+
+Mandate: `NotMandateAgent(address caller, address agent)`, `InvalidMandateSignature()`, `MandateExpired(uint64)`, `MandateIsRevoked(bytes32)`, `SellerOutsideMandate(string seller, string scope)`, `OverInvoiceCap(uint256 amountIn, uint256 cap)`, `OverDailyBudget(uint256 spentToday, uint256 budget)`.
+
+Hook reverts arrive wrapped by PoolManager as `WrappedError(address target, bytes4 selector, bytes reason, bytes details)` (selector `0x90bfb865`); decode `reason`. Normally the settlement's own screen refuses first, so a wrapped hook error only appears for swaps that bypass the settlement.
+
+Events: `PaidByName(bytes32 indexed node, address indexed resolvedPayee, address indexed payer, address tokenIn, uint256 amountIn, address tokenOut, uint256 amountOut, bytes32 invoiceId)`, `PayeeAddressObserved(node, addr)`, `MandateUsed(mandateHash, agent, amountIn, spentToday)`, `MandateRevoked(mandateHash)`.
 
 ## ENS records the contracts read (C2 writes them)
 
-All reads go `UniversalResolverV2.findResolver(name)` then `resolver.resolve(name, multicall([addr(node), data(node, "payment-preference"), data(node, "vouch-status")]))`.
+Read path: `UniversalResolverV2.findResolver(name)` then `resolver.resolve(name, multicall([addr(node), data(node, "payment-preference"), data(node, "vouch-status")]))`. Measured on a Sepolia fork: 90.9k gas cold for all three records, including `findResolver`.
 
 | Record | Format | Meaning |
 |---|---|---|
-| `addr` (coin type 60) | 20 bytes | where the payee is paid |
-| `data("payment-preference")` | ENSIP-31: concatenated ERC-7930 v1 entries, e.g. Sepolia test USDC `0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa` | empty = accept anything; otherwise `tokenOut` must be listed for chain 11155111 |
-| `data("vouch-status")` | empty or `0x01` = active; `0x00` = paused; anything else is treated as paused | pause switch for the sentinel |
+| `addr` (coin type 60) | 20 bytes | where the seller is paid |
+| `data("payment-preference")` | ENSIP-31: concatenated ERC-7930 v1 entries, e.g. Sepolia test USDC `0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa` | empty accepts anything; otherwise `tokenOut` must be listed for chain 11155111 |
+| `data("vouch-status")` | empty or `0x01` active; `0x00` paused; anything else counts as paused | the sentinel's pause switch |
 
-The drafter's own name needs an `addr` equal to the drafting agent's address and must not be paused.
+## VouchHook
 
-## VouchHook (the payout guard)
+- `beforeSwap` only; address mined so that `uint160(hook) & 0x3FFF == 0x0080`.
+- Admits only exact-output swaps from the settlement (and the v4 quoter, for quotes) with `hookData = abi.encode(bytes dnsName, bytes32 paymentKey)`.
+- `previewPayee(bytes dnsName, address token) returns (Refusal, Payee)` lets the UI show what the hook would decide. `Refusal`: 0 none, 1 NoEnsResolver, 2 ResolverReadFailed, 3 EmptyPayeeAddress, 4 PayeePaused, 5 MalformedPaymentPreference, 6 PaymentPreferenceMismatch.
+- Event `NameBoundSwapAuthorized(bytes32 indexed node, address indexed resolvedPayee, address indexed outputToken, uint256 exactAmountOut, bytes32 paymentKey)`.
 
-- `beforeSwap` only. Address mined so that `uint160(hook) & 0x3FFF == 0x0080`.
-- Admits swaps only from the settlement (and the v4 quoter, for quotes), only exact-output, with `hookData = abi.encode(bytes dnsName, bytes32 paymentKey)`.
-- Re-resolves the payee and reverts with `NoEnsResolver`, `ResolverReadFailed`, `EmptyPayeeAddress`, `PayeePausedOrRevoked`, `MalformedPaymentPreference`, `PaymentPreferenceMismatch`, `UnauthorizedSettlement` or `ExactOutputRequired`. PoolManager wraps hook reverts in `WrappedError(address target, bytes4 selector, bytes reason, bytes details)` (selector `0x90bfb865`); decode `reason` for the inner error.
-- `previewPayee(bytes dnsName, address token)` is a view the UI can call to show what the hook would decide.
-- Event `NameBoundSwapAuthorized(node, resolvedPayee, outputToken, exactAmountOut, paymentKey)`.
+## AddrTimelockGuard (aligning with C2 spec s6.1)
 
-## AddrTimelockGuard
+C1 is generalising the guard to C2's s6.1 shape: one guard for any number of names, the resolver found through the Universal Resolver, and changes requested by the name itself.
 
-`constructor(IAddressSetter resolver, address owner, address sentinel, uint64 delay)`; owner and sentinel must differ.
+```solidity
+constructor(IUniversalResolverV2 universalResolver, address org, address sentinel, uint64 delay); // org != sentinel
+function requestAddressChange(bytes calldata dnsName, address newAddr) external returns (bytes32 changeId);
+    // caller: the name's current addr (the agent itself) or the org key
+function vetoAddressChange(bytes32 changeId) external;      // sentinel only, while pending
+function cancelAddressChange(bytes32 changeId) external;    // requester or org, while pending
+function executeAddressChange(bytes32 changeId) external;   // anyone, after delay, unless vetoed
+function hasPendingChange(bytes32 node) external view returns (bool);
+```
 
-- `proposeAddrRotation(bytes dnsName, uint256 coinType, address newAddr) returns (bytes32 rotationId)` (owner)
-- `vetoRotation(bytes32)` (sentinel), `cancelRotation(bytes32)` (owner), `executeAddrRotation(bytes32)` (anyone, after `delay`)
-- Events `AddrRotationProposed(rotationId, dnsName, coinType, newAddr, executeAfter)`, `AddrRotationVetoed`, `AddrRotationCancelled`, `AddrRotationExecuted`.
-- C2 grants the guard `setAddress` on the payees' resolver with `grantSetterRoles(abi.encodeCall(IAddressSetter.setAddress, ("", 60, "")), guard)` and removes every other holder of ROLE_SET_ADDRESS and its admin bit. Note: PermissionedResolver setter roles are per resolver and per argument (coin type or key), not per name, so one resolver per guarded name keeps the scope tight.
+Events: `AddressChangeRequested(bytes32 indexed changeId, bytes32 indexed node, address indexed newAddr, address requester, uint64 executeAfter)`, `AddressChangeVetoed(changeId)`, `AddressChangeCancelled(changeId)`, `AddressChangeExecuted(changeId, node, newAddr)`. C2 grants the guard `setAddress` for coin type 60 on each seller resolver (`grantSetterRoles(abi.encodeCall(setAddress, ("", 60, "")), guard)`) and removes every other holder of that role and its admin bit. Differences from s6.1: requesters are the name's current `addr` holder or the org key (the registry token owner is not checked on-chain).
 
-## Notes for C2 from the vendor skills
+## Notes
 
-- ERC-8004 registries on testnets (ethskills `standards`): IdentityRegistry `0x8004A818BFB912233c491871b3d84c89A494BD9e`, ReputationRegistry `0x8004B663056A597Dffe9eCcC1965A193B7388713`. Verify code on Sepolia before using them for ENSIP-25.
-- The pre-kickoff kit's `VouchVenueToken` and buyer-agent flow are dropped. The settlement still honours any URC-5 token's venue policy.
+- ERC-8004 IdentityRegistry on Sepolia: `0x8004A818BFB912233c491871b3d84c89A494BD9e` (proxy, code present, checked 23:00 IST). C1 deploys no registry.
+- Dropped from the kit: the PayRun batch, the Aave float. VouchVenueToken comes back after the gate if time allows; the settlement already honours any URC-5 token's venue policy.
