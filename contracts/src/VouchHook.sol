@@ -26,7 +26,10 @@ import {PayeeRulesLib} from "./libraries/PayeeRulesLib.sol";
 ///         address: the payee lock is hook-attested and settlement-enforced. `PoolManager.take`
 ///         itself does not read hook storage.
 ///
-///         LPs in a VouchHook pool therefore trade only against verified payroll flow.
+///         Only `poolCreator` can create VouchHook pools, and only with a static fee of at most 1%,
+///         so nobody can route payments through a pool built to overcharge them.
+///
+///         LPs in a VouchHook pool therefore trade only against verified, name-bound payments.
 contract VouchHook is BaseHook {
     bytes32 internal constant LOCKED_PAYEE_SLOT = bytes32(uint256(keccak256("vouchhook.transient.lockedPayee")) - 1);
     bytes32 internal constant LOCKED_KEY_SLOT = bytes32(uint256(keccak256("vouchhook.transient.lockedKey")) - 1);
@@ -37,6 +40,11 @@ contract VouchHook is BaseHook {
     address public immutable settlement;
     /// @notice The v4 quoter, allowed to run swaps that always revert to report a quote. Zero disables quoting.
     address public immutable quoter;
+    /// @notice The only account that may create VouchHook pools. Without this, anyone could create
+    ///         a VouchHook pool with an extreme fee or starting price and route payments through it.
+    address public immutable poolCreator;
+    /// @notice Highest LP fee a VouchHook pool may use (1%). Dynamic-fee pools are refused.
+    uint24 public constant MAX_POOL_FEE = 10_000;
 
     event NameBoundSwapAuthorized(
         bytes32 indexed node,
@@ -56,18 +64,25 @@ contract VouchHook is BaseHook {
     error PaymentPreferenceMismatch(bytes32 node, address outputToken);
     error LockedPayeeMismatch(bytes32 expectedKey, bytes32 actualKey);
     error LockNotConsumed(bytes32 pendingKey);
+    error UnauthorizedPoolCreator(address caller);
+    error PoolFeeTooHigh(uint24 fee);
 
-    constructor(IPoolManager _poolManager, IUniversalResolverV2 _universalResolver, address _settlement, address _quoter)
-        BaseHook(_poolManager)
-    {
+    constructor(
+        IPoolManager _poolManager,
+        IUniversalResolverV2 _universalResolver,
+        address _settlement,
+        address _quoter,
+        address _poolCreator
+    ) BaseHook(_poolManager) {
         universalResolver = _universalResolver;
         settlement = _settlement;
         quoter = _quoter;
+        poolCreator = _poolCreator;
     }
 
     function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
         return Hooks.Permissions({
-            beforeInitialize: false,
+            beforeInitialize: true,
             afterInitialize: false,
             beforeAddLiquidity: false,
             afterAddLiquidity: false,
@@ -82,6 +97,13 @@ contract VouchHook is BaseHook {
             afterAddLiquidityReturnDelta: false,
             afterRemoveLiquidityReturnDelta: false
         });
+    }
+
+    /// @dev Only `poolCreator` creates VouchHook pools, with a static fee of at most 1%.
+    function _beforeInitialize(address sender, PoolKey calldata key, uint160) internal view override returns (bytes4) {
+        if (sender != poolCreator) revert UnauthorizedPoolCreator(sender);
+        if (key.fee > MAX_POOL_FEE) revert PoolFeeTooHigh(key.fee);
+        return BaseHook.beforeInitialize.selector;
     }
 
     /// @param hookData `abi.encode(bytes dnsName, bytes32 paymentKey)`.
