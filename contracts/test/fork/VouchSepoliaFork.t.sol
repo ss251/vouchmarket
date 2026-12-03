@@ -14,7 +14,7 @@ import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiqui
 import {ISignatureTransfer} from "permit2/src/interfaces/ISignatureTransfer.sol";
 import {IEIP712} from "permit2/src/interfaces/IEIP712.sol";
 
-import {VouchSettlement, IPayeeLockHook} from "../../src/VouchSettlement.sol";
+import {VouchSettlement, IPayeeLockHook, IAddressChangeGuard} from "../../src/VouchSettlement.sol";
 import {VouchHook} from "../../src/VouchHook.sol";
 import {AddrTimelockGuard} from "../../src/AddrTimelockGuard.sol";
 import {IUniversalResolverV2} from "../../src/interfaces/IENSv2.sol";
@@ -22,6 +22,8 @@ import {ENSv2ReaderLib} from "../../src/libraries/ENSv2ReaderLib.sol";
 import {ENSIP31ParserLib} from "../../src/libraries/ENSIP31ParserLib.sol";
 import {PayeeRulesLib} from "../../src/libraries/PayeeRulesLib.sol";
 import {ENSv2ReaderHarness} from "../utils/ENSv2ReaderHarness.sol";
+import {ContractAccount} from "../utils/ContractAccount.t.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 // ENSv2 Sepolia surfaces used to set the scene, checked against contracts-v2@07e55a05 ABIs.
 struct Grant {
@@ -75,8 +77,8 @@ interface ITestUSDC {
 ///         (names, resolver, pool, tokens), so it depends on no other lane.
 ///
 ///         Run: forge test --match-path test/fork/VouchSepoliaFork.t.sol --gas-report
-///         Env: SEPOLIA_RPC_URL (defaults to publicnode), SEPOLIA_FORK_BLOCK (default below; the
-///         public node keeps about a day of state, so re-pin when the default ages out).
+///         Env: SEPOLIA_RPC_URL (defaults to the public Tenderly gateway, which serves historical
+///         state), SEPOLIA_FORK_BLOCK (default below).
 contract VouchSepoliaForkTest is Test {
     using PoolIdLibrary for PoolKey;
 
@@ -131,7 +133,7 @@ contract VouchSepoliaForkTest is Test {
 
     function setUp() public {
         vm.createSelectFork(
-            vm.envOr("SEPOLIA_RPC_URL", string("https://ethereum-sepolia-rpc.publicnode.com")),
+            vm.envOr("SEPOLIA_RPC_URL", string("https://sepolia.gateway.tenderly.co")),
             vm.envOr("SEPOLIA_FORK_BLOCK", DEFAULT_FORK_BLOCK)
         );
         buyer = vm.addr(buyerKey);
@@ -153,14 +155,16 @@ contract VouchSepoliaForkTest is Test {
     // ------------------------------------------------------------------
 
     function _deployContracts() internal {
-        settlement = new VouchSettlement(PERMIT2, POOL_MANAGER, UNIVERSAL_RESOLVER, COOLDOWN);
-        address hookAddr = address(uint160(Hooks.BEFORE_SWAP_FLAG) | (uint160(0xC1C1) << 144));
+        guard = new AddrTimelockGuard(UNIVERSAL_RESOLVER, org, sentinel, GUARD_DELAY);
+        settlement =
+            new VouchSettlement(PERMIT2, POOL_MANAGER, UNIVERSAL_RESOLVER, COOLDOWN, IAddressChangeGuard(address(guard)));
+        address hookAddr =
+            address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0xC1C1) << 144));
         deployCodeTo(
-            "VouchHook.sol:VouchHook", abi.encode(POOL_MANAGER, UNIVERSAL_RESOLVER, address(settlement), V4_QUOTER), hookAddr
+            "VouchHook.sol:VouchHook", abi.encode(POOL_MANAGER, UNIVERSAL_RESOLVER, address(settlement), V4_QUOTER, address(this)), hookAddr
         );
         hook = VouchHook(hookAddr);
         settlement.setVouchHook(IPayeeLockHook(hookAddr));
-        guard = new AddrTimelockGuard(UNIVERSAL_RESOLVER, org, sentinel, GUARD_DELAY);
         reader = new ENSv2ReaderHarness(UNIVERSAL_RESOLVER);
     }
 
@@ -336,6 +340,77 @@ contract VouchSepoliaForkTest is Test {
         vm.prank(buyer);
         vm.expectPartialRevert(VouchSettlement.OverInvoiceCap.selector);
         settlement.payByNameUnderMandate(big, pool, m, mandateSig, 1_000 ether);
+    }
+
+    /// A smart account (stand-in for the buyer's governed Bloxchain account) pays by name from its
+    /// own allowance: no EOA signature, no tx.origin.
+    function test_fork_contractAccountPaysByName() public {
+        uint256 ownerKey = uint256(keccak256("vouch-fork-account-owner"));
+        ContractAccount acct = new ContractAccount(vm.addr(ownerKey));
+        buyerToken.mint(address(acct), 1_000 ether);
+        VouchSettlement.Invoice memory inv = _invoice("inv-acct", 100 ether);
+
+        vm.startPrank(vm.addr(ownerKey));
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), 200 ether)));
+        bytes memory ret = acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCaller, (inv, pool, address(buyerToken), 200 ether))
+        );
+        vm.stopPrank();
+
+        (address payee, uint256 amountIn) = abi.decode(ret, (address, uint256));
+        assertEq(payee, sellerKey);
+        assertEq(sellerToken.balanceOf(sellerKey), 100 ether);
+        assertEq(buyerToken.balanceOf(address(acct)), 1_000 ether - amountIn);
+        assertTrue(settlement.settledInvoices(address(acct), sellerName, "inv-acct"));
+    }
+
+    /// The Bloxchain shape: the buyer's account is the mandate's agent and pays from its own
+    /// balance; the human principal signs the mandate once. A payment inside the mandate goes
+    /// through payByNameFromCallerUnderMandate; one over the cap reverts. A payment the account's
+    /// own review approved goes through payByNameFromCaller, past the cap.
+    function test_fork_accountUnderMandateAndFromCaller() public {
+        uint256 ownerKey = uint256(keccak256("vouch-fork-account-owner-2"));
+        ContractAccount acct = new ContractAccount(vm.addr(ownerKey));
+        buyerToken.mint(address(acct), 1_000 ether);
+        VouchSettlement.Mandate memory m = VouchSettlement.Mandate({
+            principal: principal,
+            agent: address(acct),
+            token: address(buyerToken),
+            perInvoiceCap: 150 ether,
+            dailyBudget: 400 ether,
+            sellerScope: fleet,
+            expiry: uint64(block.timestamp + 7 days),
+            salt: "account-mandate"
+        });
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(principalKey, settlement.hashMandate(m));
+        bytes memory mandateSig = abi.encodePacked(r, s, v);
+
+        vm.startPrank(vm.addr(ownerKey));
+        acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
+
+        VouchSettlement.Invoice memory ok = _invoice("acct-m1", 100 ether);
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (ok, pool, m, mandateSig, 150 ether))
+        );
+        assertEq(sellerToken.balanceOf(sellerKey), 100 ether);
+
+        VouchSettlement.Invoice memory big = _invoice("acct-m2", 300 ether);
+        vm.expectPartialRevert(VouchSettlement.OverInvoiceCap.selector);
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (big, pool, m, mandateSig, 400 ether))
+        );
+
+        // The principal approved the large invoice through the account's own review.
+        acct.execute(
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCaller, (big, pool, address(buyerToken), 400 ether))
+        );
+        vm.stopPrank();
+        assertEq(sellerToken.balanceOf(sellerKey), 400 ether);
+        assertEq(buyerToken.balanceOf(address(settlement)), 0);
     }
 
     /// One live ENSv2 read of the record set (addr + payment-preference + vouch-status).
