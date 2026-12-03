@@ -1,19 +1,23 @@
 import { parseAbi } from "viem";
 
 // VouchSettlement surface the ENS lane calls. Written from C1's contracts/src/VouchSettlement.sol
-// (branch fm/am-c1, 3ce0af7 and later) and C1's interface spec. payByNameFromCallerUnderMandate is
-// the entry point agreed on 2026-12-03 (firstmate 008) for a smart-account payer under a mandate;
-// regenerate this file from C1's build artifacts once the contract is deployed.
+// (branch fm/am-c1 at 4dc1682, after C1's audit pass 2) and C1's interface spec; regenerate it from
+// C1's build artifacts once the contract is deployed.
 export const vouchSettlementAbi = parseAbi([
   "struct Invoice { string seller; bytes32 invoiceId; address tokenOut; uint256 amountOut; bytes32 poolId; }",
   "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
-  "struct Mandate { address principal; address agent; address token; uint256 perInvoiceCap; uint256 dailyBudget; string sellerScope; uint64 expiry; bytes32 salt; }",
+  "struct Mandate { address principal; address agent; address payer; address token; uint256 perInvoiceCap; uint256 dailyBudget; string sellerScope; uint64 expiry; bytes32 salt; }",
   "function payByNameFromCaller(Invoice inv, PoolKey poolKey, address tokenIn, uint256 maxAmountIn) returns (address payee, uint256 amountIn)",
   "function payByNameFromCallerUnderMandate(Invoice inv, PoolKey poolKey, Mandate m, bytes mandateSig, uint256 maxAmountIn) returns (address payee, uint256 amountIn)",
   "function observePayee(string name)",
   "function sightings(bytes32 node) view returns (address addr, uint64 since)",
   "function payeeCooldown() view returns (uint64)",
-  "function settledInvoices(address payer, bytes32 invoiceId) view returns (bool)",
+  "function settledInvoices(address payer, bytes32 sellerNode, bytes32 invoiceId) view returns (bool)",
+  "function invoiceKey(bytes32 sellerNode, bytes32 invoiceId) pure returns (bytes32)",
+  "function setAccountPrincipal(address principal)",
+  "function accountPrincipal(address account) view returns (address)",
+  "function addrGuard() view returns (address)",
+  "function revokedMandates(bytes32 mandateHash) view returns (bool)",
   "function hashInvoice(Invoice inv) pure returns (bytes32)",
   "function hashMandate(Mandate m) view returns (bytes32)",
   "function mandateSpent(bytes32 mandateHash, uint256 day) view returns (uint256)",
@@ -30,6 +34,9 @@ export const vouchSettlementAbi = parseAbi([
   "error AddressChangedRecently(bytes32 node, address addr, uint64 seenSince)",
   "error AddressChangePending(bytes32 node)",
   "error ZeroAmount()",
+  "error PayeeNotEnrolled(bytes32 node)",
+  "error AmountTooLarge(uint256 amountOut)",
+  "error VenueNotAllowed(address venue, bytes32 poolId, bool inbound)",
   "error InvoiceAlreadySettled(bytes32 invoiceId)",
   "error InvalidHookPool(address got, address expected)",
   "error PoolKeyMismatch()",
@@ -40,6 +47,8 @@ export const vouchSettlementAbi = parseAbi([
   "error HookPayeeMismatch(address hookPayee, address resolvedPayee)",
   "error UnsupportedToken(address token, uint256 received, uint256 expected)",
   "error NotMandateAgent(address caller, address agent)",
+  "error MandatePayerMismatch(address payer, address expected)",
+  "error PrincipalNotRegistered(address account, address principal)",
   "error InvalidMandateSignature()",
   "error MandateExpired(uint64 expiry)",
   "error MandateIsRevoked(bytes32 mandateHash)",
