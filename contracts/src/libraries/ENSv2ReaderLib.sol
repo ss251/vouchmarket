@@ -127,17 +127,21 @@ library ENSv2ReaderLib {
         }
     }
 
+    /// @dev Copy `len` bytes of `src` starting at `start` (bounds already checked) with MCOPY.
+    function _copy(bytes memory src, uint256 start, uint256 len) private pure returns (bytes memory out) {
+        out = new bytes(len);
+        assembly ("memory-safe") {
+            mcopy(add(out, 32), add(add(src, 32), start), len)
+        }
+    }
+
     /// @dev Decode `abi.encode(bytes)`; false unless the layout is exactly that.
     function _decodeBytes(bytes memory enc) private pure returns (bool ok, bytes memory out) {
         if (enc.length < 64 || enc.length % 32 != 0) return (false, out);
         if (_word(enc, 0) != 32) return (false, out);
         uint256 len = _word(enc, 32);
         if (len > enc.length - 64) return (false, out);
-        out = new bytes(len);
-        for (uint256 i; i < len; ++i) {
-            out[i] = enc[64 + i];
-        }
-        return (true, out);
+        return (true, _copy(enc, 64, len));
     }
 
     /// @dev Decode `abi.encode(bytes[])` with exactly `expected` elements.
@@ -153,11 +157,7 @@ library ENSv2ReaderLib {
             if (pos + 32 > enc.length) return (false, out);
             uint256 len = _word(enc, pos);
             if (len > enc.length - pos - 32) return (false, out);
-            bytes memory el = new bytes(len);
-            for (uint256 k; k < len; ++k) {
-                el[k] = enc[pos + 32 + k];
-            }
-            out[i] = el;
+            out[i] = _copy(enc, pos + 32, len);
         }
         return (true, out);
     }
