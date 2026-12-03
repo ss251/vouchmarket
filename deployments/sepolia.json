@@ -5,298 +5,528 @@
     "ensv2Commit": "07e55a056f5b6a9c90119f501bdd05714e67dddd",
     "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
     "contracts": {
-      "OrgResolver": {
-        "address": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+      "MarketResolver": {
+        "address": "0xbd758F43636a5EE960e342c536717F478754C74A",
         "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
-        "salt": "15133713759905328201325555777928277995399154242853548615692313809885077255577"
+        "salt": "115481350593595895460136311343297363991215499330510841895361777728850009345440"
       },
-      "OrgRegistry": {
-        "address": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+      "MarketRegistry": {
+        "address": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "implementation": "0x9bd8a88719068d09ecee662f36c0e3856708366a",
-        "salt": "77022732692378795544249383208881943181438273963006058923078524196074977027393"
+        "salt": "76628907593288846206922545982840513117532180247911958773915412814346527986885"
       },
-      "PayeeRegistry": {
-        "address": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
-        "implementation": "0x9bd8a88719068d09ecee662f36c0e3856708366a",
-        "salt": "17729208535560074471048086095363093700589180955078245077501290497002766679191"
-      },
-      "DrafterResolver": {
-        "address": "0xbcFB89250Ab0141193BFED0bE6c2F4b02535f1E2",
+      "BuyerResolver": {
+        "address": "0x54C4AA13c1f2a3AB5C9054a7Bf79E185d21430eF",
         "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
-        "salt": "36890870479945273687353982034466110807194570678901662678788949752506174333215"
+        "salt": "40749534847621607623134189005572631082132511230973710772159351246159278398663"
       },
-      "PayeeResolver:alice": {
-        "address": "0xaa0b75Da15Ea2a7F2141947D6D7Ae28afcafDeef",
+      "SellerResolver:seller": {
+        "address": "0x461B686f3F589942C62400EACd1Bae79c098303E",
         "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
-        "salt": "101887319843702979958724007094683960593632520112456299128684477098846061893457"
-      },
-      "PayeeResolver:bob": {
-        "address": "0x73F3bA96EE35BD3748E127Db4f9B2B1d3bB01F6e",
-        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
-        "salt": "49301707882027505872044096492796430864792590914166312883161464244778237083877"
-      },
-      "PayeeResolver:carol": {
-        "address": "0xA74DB6b1023D1B403D223abE13e35CB6F5656a64",
-        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
-        "salt": "85276879500796201880440023319560738042871648069982043054396614892547537667168"
+        "salt": "70082049322876205717347332075809432606396412857532060410221158086603698297351"
       }
     },
     "names": {
-      "drafter.payrundao.eth": {
-        "node": "0x462f747f2bcc9c4745e97e3459bbf94e4bee00c1152a670ecd8c85366b98c419",
-        "owner": "0xF91dec7701cDfe70D9B8451BDb6d968366d531B7",
-        "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
-        "resolver": "0xbcFB89250Ab0141193BFED0bE6c2F4b02535f1E2",
-        "tokenId": "40780696166875279726742971840070342144908968657082122749395598097659719581696"
+      "principal.vouchmarket.eth": {
+        "node": "0xe0686be4aa1a3caea6e58e9817df0d1ada7ef196e11cb352061dc4d12862f235",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
+        "tokenId": "48199727399276850115827059581226681423595514991235861381191228952468363673600"
       },
-      "approver.payrundao.eth": {
-        "node": "0x38be704060ff246e8a091abc448aa20053bcba5a8643307bc879012b117a5ef9",
-        "owner": "0x2bDEf570c6008F8db5dEbe46fE77d9B9Ab135790",
-        "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
-        "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
-        "tokenId": "33748888600839496707056791988842736536403532782473366721843129046456162320384"
+      "buyer.vouchmarket.eth": {
+        "node": "0xc13f6b37a6506361e2298cd287ba5869ba81574e930cff5b885a67203cd4b1a1",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0x54C4AA13c1f2a3AB5C9054a7Bf79E185d21430eF",
+        "tokenId": "70610249916430166975309652238470544059621991469804518216946528403448190205952"
       },
-      "sentinel.payrundao.eth": {
-        "node": "0x3feb4591af10a2ad5337ebb207d59b927a714d2d3f53dd85e8f2bd42c57f8d62",
+      "pricing.vouchmarket.eth": {
+        "node": "0xc90d52643d67d99eec3374b93d968940e5192ae5cef4cb9eebe4f92ea7b82348",
+        "owner": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
+        "tokenId": "92517025986150416721544572725177436627413453715436406683220192117271503568896"
+      },
+      "sentinel.vouchmarket.eth": {
+        "node": "0x3f81f10a9198f8cbf73ee2ee7033289301a624b0f44dedc9ea892f8d2ed2979e",
         "owner": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf",
-        "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
-        "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
         "tokenId": "94281439953843767483001849514092260763885450690544025134760126535158103801856"
       },
-      "payees.payrundao.eth": {
-        "node": "0x98aa73e9a4a6989264eb2d04a5273c26a9f3e17a5ce948f7fa23b30d77c62ae0",
-        "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
-        "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
-        "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
-        "tokenId": "109440400815898762309819661664655512631052295116393735121001404498408116322304"
-      },
-      "alice.payees.payrundao.eth": {
-        "node": "0xfbf030431ebdcef1cb033c75d15d425eb6cc10a188b7919f5b7ae12017cc7f90",
-        "owner": "0x9F44d3cE20992F859a79Cab25bD57d0494F9b6Fc",
-        "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
-        "resolver": "0xaa0b75Da15Ea2a7F2141947D6D7Ae28afcafDeef",
-        "tokenId": "70564938991660933374592024341600875602376452319261984317470407481572850663424"
-      },
-      "bob.payees.payrundao.eth": {
-        "node": "0x8b7dcde0069a0ad1e0c50576b5e9642949f4576b342584611424173eced6dddd",
-        "owner": "0x8f2826DeCFB43f8964fd09cAaC5E648bcb5Af748",
-        "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
-        "resolver": "0x73F3bA96EE35BD3748E127Db4f9B2B1d3bB01F6e",
-        "tokenId": "25733205992525344549959058604562080613152606839721263039386232180581060313088"
-      },
-      "carol.payees.payrundao.eth": {
-        "node": "0xfa13577365d2106f3062b55962c49930b03b2c1772df83f90e5b6ec09b258326",
-        "owner": "0x4A1053C16fF28F8DdE3fD2FE75876c9B02559CDE",
-        "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
-        "resolver": "0xA74DB6b1023D1B403D223abE13e35CB6F5656a64",
-        "tokenId": "20046778210887091122393997403894044484021514954076855380656162745478507659264"
+      "seller.vouchmarket.eth": {
+        "node": "0x39a5e94ae6c71c96bb1b9d1fa73f3204a663d8edf8a2a8d3d44c15b521bc8be7",
+        "owner": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0x461B686f3F589942C62400EACd1Bae79c098303E",
+        "tokenId": "25179563140548676240314281566411099074038571880405362804634614033476548034560"
       }
     },
     "transactions": [
       {
-        "step": "deploy OrgResolver",
-        "hash": "0x6a7c27502a2eece5671764492af6ed84c65c7a23908cea45101c69dddd7ec0f8",
-        "block": "12264341",
-        "gasUsed": "2722628",
+        "step": "deploy MarketResolver",
+        "hash": "0xfa931fd671d34a429444099ec7a909890ebcc0501589e57250f84e0bcbe0c877",
+        "block": "12264397",
+        "gasUsed": "2954536",
         "status": "success"
       },
       {
-        "step": "deploy OrgRegistry",
-        "hash": "0x55e1faf0a2c620f6f18cd39923da95954000d19d7681f7146b3e59d2e8a57e19",
-        "block": "12264342",
+        "step": "deploy MarketRegistry",
+        "hash": "0xaf6c68332c57f8113c0372278d78e5113ba47390a38e0b8a202be2bc79934c49",
+        "block": "12264398",
         "gasUsed": "903070",
         "status": "success"
       },
       {
-        "step": "deploy PayeeRegistry",
-        "hash": "0xc3b7c044ffb76e7346c3d92b4ca70fc04116b9ab3bbc79ef4a6f5ba4b17ba1dc",
-        "block": "12264343",
-        "gasUsed": "903082",
+        "step": "deploy BuyerResolver",
+        "hash": "0x048ab74c44eb231f73c48b338d5f685d0a7c7d0357248216248a17acf533a760",
+        "block": "12264403",
+        "gasUsed": "1810405",
         "status": "success"
       },
       {
-        "step": "deploy DrafterResolver",
-        "hash": "0x4f32a59a8ccd3f9ac9d2076fb940ea830358dfa75b631df656a19f8ff168e852",
-        "block": "12264344",
-        "gasUsed": "1810297",
-        "status": "success"
-      },
-      {
-        "step": "deploy PayeeResolver:alice",
-        "hash": "0x516c10a8d0ff62df8a88bc6afcdf82e2ac0e92091a68fffcd11cce0a705ec650",
-        "block": "12264345",
-        "gasUsed": "1257790",
-        "status": "success"
-      },
-      {
-        "step": "deploy PayeeResolver:bob",
-        "hash": "0x1df4a059e85a894f493b4cbd3ced2f9bf109e6498817d215a4d4928d7c7c639a",
-        "block": "12264346",
-        "gasUsed": "1478710",
-        "status": "success"
-      },
-      {
-        "step": "deploy PayeeResolver:carol",
-        "hash": "0xf32e42b9adaab103910eb426598d5aa0112771fbd338177c106fe6f3eb06afcb",
-        "block": "12264347",
-        "gasUsed": "1478494",
+        "step": "deploy SellerResolver:seller",
+        "hash": "0xdc170f8d36a59cafa1c083e87154bd422e88af15ed97571376ead6d84940a97a",
+        "block": "12264404",
+        "gasUsed": "2508907",
         "status": "success"
       },
       {
         "step": "mint test USDC for registration",
-        "hash": "0x8a2d2b6dc7f672cc58716c4dbf4e545fec2dd59dfcc1b2c9d0aa62b93bf56281",
-        "block": "12264348",
+        "hash": "0x35a6463722eafcb3b6e01b60b582db99a4f4bb7146d3b302d902095e64740a5d",
+        "block": "12264405",
         "gasUsed": "140589",
         "status": "success"
       },
       {
         "step": "approve registrar",
-        "hash": "0xed56695c74f301b44e62afeff4ade50f9cfb32182dd5b266e22becdf0a1b08e9",
-        "block": "12264349",
+        "hash": "0x5902dfe5864078a38bc7dedc7ce61d35352bc1b882804a99ca6d1b771b41cea4",
+        "block": "12264406",
         "gasUsed": "128274",
         "status": "success"
       },
       {
-        "step": "commit payrundao.eth",
-        "hash": "0x76f8192a94ddc88c75c63bcb849a4a20b7b877deb238457dbcd4ef3d396fe1f3",
-        "block": "12264350",
+        "step": "commit vouchmarket.eth",
+        "hash": "0x32a8ae2db669e9ef648135e3127c2f101620a0ec0bc5c08781e2f61d8be1cb9e",
+        "block": "12264407",
         "gasUsed": "127458",
         "status": "success"
       },
       {
-        "step": "register payrundao.eth",
-        "hash": "0x3e3228facef1eabed43c42f2beacf9ff40505f686fb84474b82e3b8936877a93",
-        "block": "12264357",
-        "gasUsed": "765747",
+        "step": "register vouchmarket.eth",
+        "hash": "0xac4329b998b5a419f8e570731b8abf294a6978fcad2273a11528eef5abf02f68",
+        "block": "12264414",
+        "gasUsed": "766397",
         "status": "success"
       },
       {
-        "step": "register drafter.payrundao.eth",
-        "hash": "0xf4b40b79fedcab546540b8ca499cfeb9a35fa943b21687482cca48c32d99a174",
-        "block": "12264359",
+        "step": "register principal.vouchmarket.eth",
+        "hash": "0x27f57a4a71d234ead4a784bf513d944e6baca4c87fd0ec0b6918b9859f2abd3d",
+        "block": "12264415",
+        "gasUsed": "385261",
+        "status": "success"
+      },
+      {
+        "step": "register buyer.vouchmarket.eth",
+        "hash": "0x421d4e500a76c309801dee9b6960b409172fcfc23f2f518ae18b60774b62d10e",
+        "block": "12264416",
+        "gasUsed": "274554",
+        "status": "success"
+      },
+      {
+        "step": "register pricing.vouchmarket.eth",
+        "hash": "0x491151989cecc773ca06f6c9de60a4a685c47e906c41eba74f8d394d618dd222",
+        "block": "12264417",
         "gasUsed": "385237",
         "status": "success"
       },
       {
-        "step": "register approver.payrundao.eth",
-        "hash": "0x383ac002b734da23d516764e5a42c39bbafe59ad4d569173bbe29829fe203c5a",
-        "block": "12264360",
-        "gasUsed": "385225",
+        "step": "register sentinel.vouchmarket.eth",
+        "hash": "0xda732d51dc0d8bb3ca020372232f5baa266da1f6babc2ae7c3cb79837c0f7725",
+        "block": "12264418",
+        "gasUsed": "274590",
         "status": "success"
       },
       {
-        "step": "register sentinel.payrundao.eth",
-        "hash": "0x3058ad431a2306bead318a5aaea55980f62a40c4bb86b3207b9ec50bcafb195b",
-        "block": "12264361",
-        "gasUsed": "274578",
+        "step": "register seller.vouchmarket.eth",
+        "hash": "0xdce208d4c112f2e95ed3bd25d11a82e4c6c74cafa56045356a3c6e75c50b139b",
+        "block": "12264419",
+        "gasUsed": "274542",
         "status": "success"
       },
       {
-        "step": "register payees.payrundao.eth",
-        "hash": "0x6dc349177a1bfe349a93774dd53d08df09640a545eb03d73b1aea2d192838f8d",
-        "block": "12264362",
-        "gasUsed": "492400",
+        "step": "setParent vouchmarket",
+        "hash": "0xde512f7e75ea08e7f8db7153d6b10f4b5d7cb517e1a2cf80025ad3296c9a84f7",
+        "block": "12264420",
+        "gasUsed": "251647",
         "status": "success"
       },
       {
-        "step": "register alice.payees.payrundao.eth",
-        "hash": "0x9b33ab2c657163404e27f3bc8c3361bf33634e3b105fd9e1f14a9dbf438a2060",
-        "block": "12264365",
-        "gasUsed": "274554",
+        "step": "buyer may set text agent-context",
+        "hash": "0x97635a3737a0ecb947c8568df174224edd2f6b229734a10486d91f43b1a7f3bb",
+        "block": "12264421",
+        "gasUsed": "258280",
         "status": "success"
       },
       {
-        "step": "register bob.payees.payrundao.eth",
-        "hash": "0x93fcbbd25465485be1b2bdd0ba283f7e78d0d9f3f7a27c7495f5ae19c8d19e69",
-        "block": "12264367",
-        "gasUsed": "274530",
+        "step": "buyer may set text agent-endpoint[mcp]",
+        "hash": "0xb0d87d871bb46046fab157f097a1490420b0deb7449cdada904860fbea3602f8",
+        "block": "12264422",
+        "gasUsed": "258352",
         "status": "success"
       },
       {
-        "step": "register carol.payees.payrundao.eth",
-        "hash": "0x0c813fc26cf609ca1a520abb744fd60c39251354e2933582c7bd6bd721ccee6b",
-        "block": "12264368",
-        "gasUsed": "274554",
+        "step": "seller may set text agent-context",
+        "hash": "0x147e7f7b30755ab918156a32196629629f77382dc2986a645fe6fd19fe8346c2",
+        "block": "12264423",
+        "gasUsed": "258292",
         "status": "success"
       },
       {
-        "step": "setParent payrundao",
-        "hash": "0x5fb0bb164554a38521a7f5692227600bff59e77758b097f8393e92b099e0cf8e",
-        "block": "12264369",
-        "gasUsed": "251623",
+        "step": "seller may set text agent-endpoint[mcp]",
+        "hash": "0x3dd895209921d36c478afeffd960457faf7a7a52f9ddb1c69b7645a4b76effba",
+        "block": "12264424",
+        "gasUsed": "258364",
         "status": "success"
       },
       {
-        "step": "setParent payees",
-        "hash": "0xcc4a20b0e52f15427ca25c716fab8377b738a652e04f3c228429497dd0fec9d2",
-        "block": "12264370",
-        "gasUsed": "251587",
-        "status": "success"
-      },
-      {
-        "step": "drafter may set text agent-context",
-        "hash": "0x91ff1861a21bff158ae65fa5f98e91186dbcf0b42b6994f8090fb953bcc9a266",
-        "block": "12264371",
-        "gasUsed": "258304",
-        "status": "success"
-      },
-      {
-        "step": "drafter may set text agent-endpoint[mcp]",
-        "hash": "0x5e0cb0c88ec7f1cce43b09327722af2c881e255f15d31eb24243a5cd9df972ba",
-        "block": "12264373",
-        "gasUsed": "258376",
-        "status": "success"
-      },
-      {
-        "step": "alice may set payment-preference",
-        "hash": "0xfd533399131d040dce336e3a3d5196d4440a0d29ab4da3fd1f66286e35f80f9a",
-        "block": "12264374",
+        "step": "pricing may set seller payment-preference",
+        "hash": "0x8c86fd5796858dfd11043b1f290b5d20b5cb3831e2e0bc7faf8ac439360fa218",
+        "block": "12264425",
         "gasUsed": "258408",
         "status": "success"
       },
       {
-        "step": "bob may set payment-preference",
-        "hash": "0x892c0f2023049b6e49d7439f780abc4b555a93bf0b0af2ba366ec4b66a9a66af",
-        "block": "12264375",
-        "gasUsed": "258408",
+        "step": "pricing may set seller price",
+        "hash": "0x4274e39b52c8efcfb71312b09749fa65143ca90024c6e8568b0a6d3f33e4578e",
+        "block": "12264426",
+        "gasUsed": "258208",
         "status": "success"
       },
       {
-        "step": "carol may set payment-preference",
-        "hash": "0xd7da44eba8fd6608c6357ed99bb33df96ce344ed54b2570e4f3368837bbd6ccd",
-        "block": "12264376",
-        "gasUsed": "258408",
+        "step": "sentinel may set seller vouch-status",
+        "hash": "0xb761219a1ebacb548e02d42715166f1d9438232d22c390cc44d95e9145fc5857",
+        "block": "12264427",
+        "gasUsed": "258336",
         "status": "success"
       },
       {
-        "step": "sentinel may unregister alice",
-        "hash": "0x4cbda23220b4e5812076b4185d3877bd5f3f1d7e3de2039f4b3835774e4f281d",
-        "block": "12264378",
-        "gasUsed": "494354",
-        "status": "success"
-      },
-      {
-        "step": "sentinel may unregister bob",
-        "hash": "0xcfbd863f9becfbcb95a0826d275eb7a5e576a5fbc2f8319e98aa364f96525002",
-        "block": "12264379",
-        "gasUsed": "494366",
-        "status": "success"
-      },
-      {
-        "step": "sentinel may unregister carol",
-        "hash": "0xe410bd6852136a69bd02fc5be7800661f320de6821ee2e9eef97c824ee575ab7",
-        "block": "12264380",
+        "step": "sentinel may unregister seller",
+        "hash": "0x48e21eee19c8bccca3b005db6a035d9f869920773893757a4c3654fd0050f6f4",
+        "block": "12264428",
         "gasUsed": "494366",
         "status": "success"
       }
     ],
-    "org": {
-      "name": "payrundao.eth",
-      "label": "payrundao",
-      "node": "0x7cba684b6c33574eca6c32d25c72ca9422b35872364fcffe756552debb9db2d5",
-      "dnsName": "0x0970617972756e64616f0365746800",
-      "tokenId": "63931567819967469333921026119270763361253389645071081498863962410134609592320",
-      "expiry": "1827854772"
+    "parent": {
+      "name": "vouchmarket.eth",
+      "label": "vouchmarket",
+      "node": "0x6c665b164736693ab0170afef951fd985d9d22128e5d7ff9e34771f7361501a5",
+      "dnsName": "0x0b766f7563686d61726b65740365746800",
+      "tokenId": "102532503219370537406492428310594908451642987931928987954101322884035679092736",
+      "expiry": "1827855552"
+    }
+  },
+  "ensRetired": {
+    "payrundao.eth": {
+      "network": "sepolia",
+      "ensv2Commit": "07e55a056f5b6a9c90119f501bdd05714e67dddd",
+      "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+      "contracts": {
+        "OrgResolver": {
+          "address": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+          "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+          "salt": "15133713759905328201325555777928277995399154242853548615692313809885077255577"
+        },
+        "OrgRegistry": {
+          "address": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+          "implementation": "0x9bd8a88719068d09ecee662f36c0e3856708366a",
+          "salt": "77022732692378795544249383208881943181438273963006058923078524196074977027393"
+        },
+        "PayeeRegistry": {
+          "address": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
+          "implementation": "0x9bd8a88719068d09ecee662f36c0e3856708366a",
+          "salt": "17729208535560074471048086095363093700589180955078245077501290497002766679191"
+        },
+        "DrafterResolver": {
+          "address": "0xbcFB89250Ab0141193BFED0bE6c2F4b02535f1E2",
+          "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+          "salt": "36890870479945273687353982034466110807194570678901662678788949752506174333215"
+        },
+        "PayeeResolver:alice": {
+          "address": "0xaa0b75Da15Ea2a7F2141947D6D7Ae28afcafDeef",
+          "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+          "salt": "101887319843702979958724007094683960593632520112456299128684477098846061893457"
+        },
+        "PayeeResolver:bob": {
+          "address": "0x73F3bA96EE35BD3748E127Db4f9B2B1d3bB01F6e",
+          "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+          "salt": "49301707882027505872044096492796430864792590914166312883161464244778237083877"
+        },
+        "PayeeResolver:carol": {
+          "address": "0xA74DB6b1023D1B403D223abE13e35CB6F5656a64",
+          "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+          "salt": "85276879500796201880440023319560738042871648069982043054396614892547537667168"
+        }
+      },
+      "names": {
+        "drafter.payrundao.eth": {
+          "node": "0x462f747f2bcc9c4745e97e3459bbf94e4bee00c1152a670ecd8c85366b98c419",
+          "owner": "0xF91dec7701cDfe70D9B8451BDb6d968366d531B7",
+          "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+          "resolver": "0xbcFB89250Ab0141193BFED0bE6c2F4b02535f1E2",
+          "tokenId": "40780696166875279726742971840070342144908968657082122749395598097659719581696"
+        },
+        "approver.payrundao.eth": {
+          "node": "0x38be704060ff246e8a091abc448aa20053bcba5a8643307bc879012b117a5ef9",
+          "owner": "0x2bDEf570c6008F8db5dEbe46fE77d9B9Ab135790",
+          "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+          "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+          "tokenId": "33748888600839496707056791988842736536403532782473366721843129046456162320384"
+        },
+        "sentinel.payrundao.eth": {
+          "node": "0x3feb4591af10a2ad5337ebb207d59b927a714d2d3f53dd85e8f2bd42c57f8d62",
+          "owner": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf",
+          "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+          "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+          "tokenId": "94281439953843767483001849514092260763885450690544025134760126535158103801856"
+        },
+        "payees.payrundao.eth": {
+          "node": "0x98aa73e9a4a6989264eb2d04a5273c26a9f3e17a5ce948f7fa23b30d77c62ae0",
+          "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+          "registry": "0xc55bB5741203988A29F955DFdaA7c93684e2Acf7",
+          "resolver": "0x9c27e85600021f0Ce34C7a6D7b24c8401A6ca8bD",
+          "tokenId": "109440400815898762309819661664655512631052295116393735121001404498408116322304"
+        },
+        "alice.payees.payrundao.eth": {
+          "node": "0xfbf030431ebdcef1cb033c75d15d425eb6cc10a188b7919f5b7ae12017cc7f90",
+          "owner": "0x9F44d3cE20992F859a79Cab25bD57d0494F9b6Fc",
+          "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
+          "resolver": "0xaa0b75Da15Ea2a7F2141947D6D7Ae28afcafDeef",
+          "tokenId": "70564938991660933374592024341600875602376452319261984317470407481572850663424"
+        },
+        "bob.payees.payrundao.eth": {
+          "node": "0x8b7dcde0069a0ad1e0c50576b5e9642949f4576b342584611424173eced6dddd",
+          "owner": "0x8f2826DeCFB43f8964fd09cAaC5E648bcb5Af748",
+          "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
+          "resolver": "0x73F3bA96EE35BD3748E127Db4f9B2B1d3bB01F6e",
+          "tokenId": "25733205992525344549959058604562080613152606839721263039386232180581060313088"
+        },
+        "carol.payees.payrundao.eth": {
+          "node": "0xfa13577365d2106f3062b55962c49930b03b2c1772df83f90e5b6ec09b258326",
+          "owner": "0x4A1053C16fF28F8DdE3fD2FE75876c9B02559CDE",
+          "registry": "0x07893b79a6feC276E90bA3a00d1C3A9AaBC559CF",
+          "resolver": "0xA74DB6b1023D1B403D223abE13e35CB6F5656a64",
+          "tokenId": "20046778210887091122393997403894044484021514954076855380656162745478507659264"
+        }
+      },
+      "transactions": [
+        {
+          "step": "deploy OrgResolver",
+          "hash": "0x6a7c27502a2eece5671764492af6ed84c65c7a23908cea45101c69dddd7ec0f8",
+          "block": "12264341",
+          "gasUsed": "2722628",
+          "status": "success"
+        },
+        {
+          "step": "deploy OrgRegistry",
+          "hash": "0x55e1faf0a2c620f6f18cd39923da95954000d19d7681f7146b3e59d2e8a57e19",
+          "block": "12264342",
+          "gasUsed": "903070",
+          "status": "success"
+        },
+        {
+          "step": "deploy PayeeRegistry",
+          "hash": "0xc3b7c044ffb76e7346c3d92b4ca70fc04116b9ab3bbc79ef4a6f5ba4b17ba1dc",
+          "block": "12264343",
+          "gasUsed": "903082",
+          "status": "success"
+        },
+        {
+          "step": "deploy DrafterResolver",
+          "hash": "0x4f32a59a8ccd3f9ac9d2076fb940ea830358dfa75b631df656a19f8ff168e852",
+          "block": "12264344",
+          "gasUsed": "1810297",
+          "status": "success"
+        },
+        {
+          "step": "deploy PayeeResolver:alice",
+          "hash": "0x516c10a8d0ff62df8a88bc6afcdf82e2ac0e92091a68fffcd11cce0a705ec650",
+          "block": "12264345",
+          "gasUsed": "1257790",
+          "status": "success"
+        },
+        {
+          "step": "deploy PayeeResolver:bob",
+          "hash": "0x1df4a059e85a894f493b4cbd3ced2f9bf109e6498817d215a4d4928d7c7c639a",
+          "block": "12264346",
+          "gasUsed": "1478710",
+          "status": "success"
+        },
+        {
+          "step": "deploy PayeeResolver:carol",
+          "hash": "0xf32e42b9adaab103910eb426598d5aa0112771fbd338177c106fe6f3eb06afcb",
+          "block": "12264347",
+          "gasUsed": "1478494",
+          "status": "success"
+        },
+        {
+          "step": "mint test USDC for registration",
+          "hash": "0x8a2d2b6dc7f672cc58716c4dbf4e545fec2dd59dfcc1b2c9d0aa62b93bf56281",
+          "block": "12264348",
+          "gasUsed": "140589",
+          "status": "success"
+        },
+        {
+          "step": "approve registrar",
+          "hash": "0xed56695c74f301b44e62afeff4ade50f9cfb32182dd5b266e22becdf0a1b08e9",
+          "block": "12264349",
+          "gasUsed": "128274",
+          "status": "success"
+        },
+        {
+          "step": "commit payrundao.eth",
+          "hash": "0x76f8192a94ddc88c75c63bcb849a4a20b7b877deb238457dbcd4ef3d396fe1f3",
+          "block": "12264350",
+          "gasUsed": "127458",
+          "status": "success"
+        },
+        {
+          "step": "register payrundao.eth",
+          "hash": "0x3e3228facef1eabed43c42f2beacf9ff40505f686fb84474b82e3b8936877a93",
+          "block": "12264357",
+          "gasUsed": "765747",
+          "status": "success"
+        },
+        {
+          "step": "register drafter.payrundao.eth",
+          "hash": "0xf4b40b79fedcab546540b8ca499cfeb9a35fa943b21687482cca48c32d99a174",
+          "block": "12264359",
+          "gasUsed": "385237",
+          "status": "success"
+        },
+        {
+          "step": "register approver.payrundao.eth",
+          "hash": "0x383ac002b734da23d516764e5a42c39bbafe59ad4d569173bbe29829fe203c5a",
+          "block": "12264360",
+          "gasUsed": "385225",
+          "status": "success"
+        },
+        {
+          "step": "register sentinel.payrundao.eth",
+          "hash": "0x3058ad431a2306bead318a5aaea55980f62a40c4bb86b3207b9ec50bcafb195b",
+          "block": "12264361",
+          "gasUsed": "274578",
+          "status": "success"
+        },
+        {
+          "step": "register payees.payrundao.eth",
+          "hash": "0x6dc349177a1bfe349a93774dd53d08df09640a545eb03d73b1aea2d192838f8d",
+          "block": "12264362",
+          "gasUsed": "492400",
+          "status": "success"
+        },
+        {
+          "step": "register alice.payees.payrundao.eth",
+          "hash": "0x9b33ab2c657163404e27f3bc8c3361bf33634e3b105fd9e1f14a9dbf438a2060",
+          "block": "12264365",
+          "gasUsed": "274554",
+          "status": "success"
+        },
+        {
+          "step": "register bob.payees.payrundao.eth",
+          "hash": "0x93fcbbd25465485be1b2bdd0ba283f7e78d0d9f3f7a27c7495f5ae19c8d19e69",
+          "block": "12264367",
+          "gasUsed": "274530",
+          "status": "success"
+        },
+        {
+          "step": "register carol.payees.payrundao.eth",
+          "hash": "0x0c813fc26cf609ca1a520abb744fd60c39251354e2933582c7bd6bd721ccee6b",
+          "block": "12264368",
+          "gasUsed": "274554",
+          "status": "success"
+        },
+        {
+          "step": "setParent payrundao",
+          "hash": "0x5fb0bb164554a38521a7f5692227600bff59e77758b097f8393e92b099e0cf8e",
+          "block": "12264369",
+          "gasUsed": "251623",
+          "status": "success"
+        },
+        {
+          "step": "setParent payees",
+          "hash": "0xcc4a20b0e52f15427ca25c716fab8377b738a652e04f3c228429497dd0fec9d2",
+          "block": "12264370",
+          "gasUsed": "251587",
+          "status": "success"
+        },
+        {
+          "step": "drafter may set text agent-context",
+          "hash": "0x91ff1861a21bff158ae65fa5f98e91186dbcf0b42b6994f8090fb953bcc9a266",
+          "block": "12264371",
+          "gasUsed": "258304",
+          "status": "success"
+        },
+        {
+          "step": "drafter may set text agent-endpoint[mcp]",
+          "hash": "0x5e0cb0c88ec7f1cce43b09327722af2c881e255f15d31eb24243a5cd9df972ba",
+          "block": "12264373",
+          "gasUsed": "258376",
+          "status": "success"
+        },
+        {
+          "step": "alice may set payment-preference",
+          "hash": "0xfd533399131d040dce336e3a3d5196d4440a0d29ab4da3fd1f66286e35f80f9a",
+          "block": "12264374",
+          "gasUsed": "258408",
+          "status": "success"
+        },
+        {
+          "step": "bob may set payment-preference",
+          "hash": "0x892c0f2023049b6e49d7439f780abc4b555a93bf0b0af2ba366ec4b66a9a66af",
+          "block": "12264375",
+          "gasUsed": "258408",
+          "status": "success"
+        },
+        {
+          "step": "carol may set payment-preference",
+          "hash": "0xd7da44eba8fd6608c6357ed99bb33df96ce344ed54b2570e4f3368837bbd6ccd",
+          "block": "12264376",
+          "gasUsed": "258408",
+          "status": "success"
+        },
+        {
+          "step": "sentinel may unregister alice",
+          "hash": "0x4cbda23220b4e5812076b4185d3877bd5f3f1d7e3de2039f4b3835774e4f281d",
+          "block": "12264378",
+          "gasUsed": "494354",
+          "status": "success"
+        },
+        {
+          "step": "sentinel may unregister bob",
+          "hash": "0xcfbd863f9becfbcb95a0826d275eb7a5e576a5fbc2f8319e98aa364f96525002",
+          "block": "12264379",
+          "gasUsed": "494366",
+          "status": "success"
+        },
+        {
+          "step": "sentinel may unregister carol",
+          "hash": "0xe410bd6852136a69bd02fc5be7800661f320de6821ee2e9eef97c824ee575ab7",
+          "block": "12264380",
+          "gasUsed": "494366",
+          "status": "success"
+        }
+      ],
+      "org": {
+        "name": "payrundao.eth",
+        "label": "payrundao",
+        "node": "0x7cba684b6c33574eca6c32d25c72ca9422b35872364fcffe756552debb9db2d5",
+        "dnsName": "0x0970617972756e64616f0365746800",
+        "tokenId": "63931567819967469333921026119270763361253389645071081498863962410134609592320",
+        "expiry": "1827854772"
+      }
     }
   }
 }
