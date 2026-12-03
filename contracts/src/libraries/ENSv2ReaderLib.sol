@@ -65,16 +65,19 @@ library ENSv2ReaderLib {
         calls[1] = abi.encodeCall(IDataResolver.data, (p.node, PAYMENT_PREFERENCE_KEY));
         calls[2] = abi.encodeCall(IDataResolver.data, (p.node, STATUS_KEY));
 
-        bytes memory raw;
-        try IExtendedResolver(p.resolver).resolve(dnsName, abi.encodeCall(IMulticallable.multicall, (calls))) returns (
-            bytes memory r
-        ) {
-            raw = r;
-        } catch {
-            return (ReadStatus.ResolverFailed, p);
-        }
+        // Low-level call: a resolver with no code, or one that returns malformed data, must give
+        // ResolverFailed rather than a revert while decoding the return value.
+        (bool success, bytes memory ret) = p.resolver
+            .staticcall(
+                abi.encodeCall(IExtendedResolver.resolve, (dnsName, abi.encodeCall(IMulticallable.multicall, (calls))))
+            );
+        if (!success || p.resolver.code.length == 0) return (ReadStatus.ResolverFailed, p);
+        // `resolve` returns `bytes`, so `ret` is abi.encode(bytes raw); raw is abi.encode(bytes[]).
+        (bool ok, bytes memory raw) = _decodeBytesPadded(ret);
+        if (!ok) return (ReadStatus.ResolverFailed, p);
 
-        (bool ok, bytes[] memory out) = _decodeBytesArray(raw, 3);
+        bytes[] memory out;
+        (ok, out) = _decodeBytesArray(raw, 3);
         if (!ok) return (ReadStatus.ResolverFailed, p);
 
         // addr(node) -> abi.encode(address): exactly one clean word.
@@ -133,6 +136,15 @@ library ENSv2ReaderLib {
         assembly ("memory-safe") {
             mcopy(add(out, 32), add(add(src, 32), start), len)
         }
+    }
+
+    /// @dev Decode `abi.encode(bytes)` where the payload may be followed by padding.
+    function _decodeBytesPadded(bytes memory enc) private pure returns (bool ok, bytes memory out) {
+        if (enc.length < 64) return (false, out);
+        if (_word(enc, 0) != 32) return (false, out);
+        uint256 len = _word(enc, 32);
+        if (len > enc.length - 64) return (false, out);
+        return (true, _copy(enc, 64, len));
     }
 
     /// @dev Decode `abi.encode(bytes)`; false unless the layout is exactly that.
