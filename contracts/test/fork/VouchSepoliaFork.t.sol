@@ -90,7 +90,8 @@ contract VouchSepoliaForkTest is Test {
     address constant ENS_TEST_USDC = 0x240b0316Df57887DBBE58b586508b19e633a14aa;
     IPoolManager constant POOL_MANAGER = IPoolManager(0xE03A1074c86CFeDd5C142C4F04F1a1536e203543);
     ISignatureTransfer constant PERMIT2 = ISignatureTransfer(0x000000000022D473030F116dDEE9F6B43aC78BA3);
-    PoolModifyLiquidityTest constant LIQUIDITY_ROUTER = PoolModifyLiquidityTest(0x0C478023803a644c94c4CE1C1e7b9A087e411B0A);
+    PoolModifyLiquidityTest constant LIQUIDITY_ROUTER =
+        PoolModifyLiquidityTest(0x0C478023803a644c94c4CE1C1e7b9A087e411B0A);
     address constant V4_QUOTER = 0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244;
 
     uint256 constant DEFAULT_FORK_BLOCK = 12_264_300;
@@ -156,12 +157,15 @@ contract VouchSepoliaForkTest is Test {
 
     function _deployContracts() internal {
         guard = new AddrTimelockGuard(UNIVERSAL_RESOLVER, org, sentinel, GUARD_DELAY);
-        settlement =
-            new VouchSettlement(PERMIT2, POOL_MANAGER, UNIVERSAL_RESOLVER, COOLDOWN, IAddressChangeGuard(address(guard)));
+        settlement = new VouchSettlement(
+            PERMIT2, POOL_MANAGER, UNIVERSAL_RESOLVER, COOLDOWN, IAddressChangeGuard(address(guard))
+        );
         address hookAddr =
             address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0xC1C1) << 144));
         deployCodeTo(
-            "VouchHook.sol:VouchHook", abi.encode(POOL_MANAGER, UNIVERSAL_RESOLVER, address(settlement), V4_QUOTER, address(this)), hookAddr
+            "VouchHook.sol:VouchHook",
+            abi.encode(POOL_MANAGER, UNIVERSAL_RESOLVER, address(settlement), V4_QUOTER, address(this)),
+            hookAddr
         );
         hook = VouchHook(hookAddr);
         settlement.setVouchHook(IPayeeLockHook(hookAddr));
@@ -465,7 +469,8 @@ contract VouchSepoliaForkTest is Test {
                 witness
             )
         );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", IEIP712(address(PERMIT2)).DOMAIN_SEPARATOR(), structHash));
+        bytes32 digest =
+            keccak256(abi.encodePacked("\x19\x01", IEIP712(address(PERMIT2)).DOMAIN_SEPARATOR(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(buyerKey, digest);
         return abi.encodePacked(r, s, v);
     }

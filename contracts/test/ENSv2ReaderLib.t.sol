@@ -11,7 +11,8 @@ contract ENSv2ReaderLibTest is Test {
     LocalENS ens;
     ENSv2ReaderHarness reader;
 
-    bytes constant ALICE = hex"05616c69636503657468" hex"00"; // alice.eth
+    bytes constant ALICE = hex"05616c69636503657468" // alice.eth
+        hex"00";
     address constant ALICE_ADDR = address(0xA11CE);
 
     function setUp() public {
@@ -98,8 +99,12 @@ contract ENSv2ReaderLibTest is Test {
         b = uint8(bound(b, 1, 40));
         bytes memory la = new bytes(a);
         bytes memory lb = new bytes(b);
-        for (uint256 i; i < a; ++i) la[i] = "x";
-        for (uint256 i; i < b; ++i) lb[i] = "y";
+        for (uint256 i; i < a; ++i) {
+            la[i] = "x";
+        }
+        for (uint256 i; i < b; ++i) {
+            lb[i] = "y";
+        }
         (bool ok, bytes memory out) = reader.dnsEncode(string(bytes.concat(la, ".", lb)));
         assertTrue(ok);
         assertEq(out, bytes.concat(bytes1(a), la, bytes1(b), lb, hex"00"));

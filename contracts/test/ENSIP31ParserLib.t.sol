@@ -86,13 +86,18 @@ contract ENSIP31ParserLibTest is Test {
         // Too short for a header.
         _eq(h.check(hex"0001", 1, address(0)), ENSIP31ParserLib.Verdict.Malformed);
         // A valid entry followed by trailing junk makes the whole record malformed.
-        _eq(h.check(bytes.concat(V_SEPOLIA_USDC, hex"00"), 11155111, SEPOLIA_TEST_USDC), ENSIP31ParserLib.Verdict.Malformed);
+        _eq(
+            h.check(bytes.concat(V_SEPOLIA_USDC, hex"00"), 11155111, SEPOLIA_TEST_USDC),
+            ENSIP31ParserLib.Verdict.Malformed
+        );
     }
 
     function test_nonEvmEntriesAreSkipped() public view {
         // chainType 0x0002 (some other namespace) with a 4-byte reference and a 3-byte address.
         bytes memory other = hex"0001000204deadbeef03abcdef";
-        _eq(h.check(bytes.concat(other, V_SEPOLIA_USDC), 11155111, SEPOLIA_TEST_USDC), ENSIP31ParserLib.Verdict.Accepted);
+        _eq(
+            h.check(bytes.concat(other, V_SEPOLIA_USDC), 11155111, SEPOLIA_TEST_USDC), ENSIP31ParserLib.Verdict.Accepted
+        );
         _eq(h.check(other, 11155111, SEPOLIA_TEST_USDC), ENSIP31ParserLib.Verdict.NotListed);
     }
 

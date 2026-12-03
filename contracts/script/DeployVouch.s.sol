@@ -41,7 +41,8 @@ contract DeployVouch is Script {
     ISignatureTransfer constant PERMIT2 = ISignatureTransfer(0x000000000022D473030F116dDEE9F6B43aC78BA3);
     IUniversalResolverV2 constant UNIVERSAL_RESOLVER = IUniversalResolverV2(0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe);
     address constant V4_QUOTER = 0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244;
-    PoolModifyLiquidityTest constant LIQUIDITY_ROUTER = PoolModifyLiquidityTest(0x0C478023803a644c94c4CE1C1e7b9A087e411B0A);
+    PoolModifyLiquidityTest constant LIQUIDITY_ROUTER =
+        PoolModifyLiquidityTest(0x0C478023803a644c94c4CE1C1e7b9A087e411B0A);
     address constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
     /// ENS's freely mintable Sepolia test tokens (contracts-v2 deployments): USDC has 6 decimals,
     /// DAI has 18.
@@ -87,8 +88,7 @@ contract DeployVouch is Script {
         );
 
         bytes memory args = abi.encode(POOL_MANAGER, UNIVERSAL_RESOLVER, address(settlement), V4_QUOTER, cfg.deployer);
-        (address hookAddr, bytes32 salt) =
-            HookMiner.find(
+        (address hookAddr, bytes32 salt) = HookMiner.find(
             CREATE2_DEPLOYER,
             uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG),
             type(VouchHook).creationCode,
@@ -116,7 +116,8 @@ contract DeployVouch is Script {
     }
 
     function _canonicalPool(address hook) internal pure returns (PoolKey memory) {
-        (address c0, address c1) = ENS_TEST_USDC < ENS_TEST_DAI ? (ENS_TEST_USDC, ENS_TEST_DAI) : (ENS_TEST_DAI, ENS_TEST_USDC);
+        (address c0, address c1) =
+            ENS_TEST_USDC < ENS_TEST_DAI ? (ENS_TEST_USDC, ENS_TEST_DAI) : (ENS_TEST_DAI, ENS_TEST_USDC);
         return PoolKey({
             currency0: Currency.wrap(c0),
             currency1: Currency.wrap(c1),

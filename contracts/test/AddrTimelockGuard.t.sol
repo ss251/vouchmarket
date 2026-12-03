@@ -15,7 +15,8 @@ contract AddrTimelockGuardTest is Test {
     address rogue = makeAddr("rogue");
     uint64 constant DELAY = 60;
 
-    bytes constant SELLER = hex"0673656c6c657205766f75636803657468" hex"00"; // seller.vouch.eth
+    bytes constant SELLER = hex"0673656c6c657205766f75636803657468" // seller.vouch.eth
+        hex"00";
     bytes32 node;
 
     function setUp() public {
@@ -34,7 +35,9 @@ contract AddrTimelockGuardTest is Test {
         address next = makeAddr("next");
         bytes32 id = _request(sellerKey, next);
         assertTrue(guard.hasPendingChange(node));
-        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.TimelockNotExpired.selector, id, uint64(block.timestamp + DELAY)));
+        vm.expectRevert(
+            abi.encodeWithSelector(AddrTimelockGuard.TimelockNotExpired.selector, id, uint64(block.timestamp + DELAY))
+        );
         guard.executeAddressChange(id);
 
         vm.warp(block.timestamp + DELAY);
@@ -70,7 +73,9 @@ contract AddrTimelockGuardTest is Test {
         assertFalse(guard.hasPendingChange(node));
         vm.warp(block.timestamp + DELAY * 100);
         vm.expectRevert(
-            abi.encodeWithSelector(AddrTimelockGuard.ChangeAlreadyFinalized.selector, id, AddrTimelockGuard.Status.Vetoed)
+            abi.encodeWithSelector(
+                AddrTimelockGuard.ChangeAlreadyFinalized.selector, id, AddrTimelockGuard.Status.Vetoed
+            )
         );
         guard.executeAddressChange(id);
         assertEq(ens.addrOf(node), sellerKey, "address untouched");
@@ -102,7 +107,9 @@ contract AddrTimelockGuardTest is Test {
         guard.executeAddressChange(id);
         vm.prank(sentinel);
         vm.expectRevert(
-            abi.encodeWithSelector(AddrTimelockGuard.ChangeAlreadyFinalized.selector, id, AddrTimelockGuard.Status.Executed)
+            abi.encodeWithSelector(
+                AddrTimelockGuard.ChangeAlreadyFinalized.selector, id, AddrTimelockGuard.Status.Executed
+            )
         );
         guard.vetoAddressChange(id);
     }
@@ -154,7 +161,9 @@ contract AddrTimelockGuardTest is Test {
         ens.setAddr(SELLER, makeAddr("movedOutsideGuard"));
         vm.warp(block.timestamp + DELAY);
         vm.expectRevert(
-            abi.encodeWithSelector(AddrTimelockGuard.RequesterLostAuthority.selector, sellerKey, makeAddr("movedOutsideGuard"))
+            abi.encodeWithSelector(
+                AddrTimelockGuard.RequesterLostAuthority.selector, sellerKey, makeAddr("movedOutsideGuard")
+            )
         );
         guard.executeAddressChange(id);
     }

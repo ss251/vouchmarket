@@ -26,8 +26,11 @@ contract VouchHookTest is VouchFixture {
 
     function setUp() public {
         setUpVouch();
-        address addr = address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0x5555) << 144));
-        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(swapRouter), quoter, address(this)), addr);
+        address addr =
+            address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0x5555) << 144));
+        deployCodeTo(
+            "VouchHook.sol:VouchHook", abi.encode(manager, ens, address(swapRouter), quoter, address(this)), addr
+        );
         routerHook = VouchHook(addr);
         (routerPool,) = initPoolAndAddLiquidity(currency0, currency1, IHooks(addr), 3000, SQRT_PRICE_1_1);
     }
@@ -103,12 +106,15 @@ contract VouchHookTest is VouchFixture {
     }
 
     function test_swapFromAnyOtherRouterIsRejected() public {
-        _expectWrapped(address(hook), abi.encodeWithSelector(VouchHook.UnauthorizedSettlement.selector, address(swapRouter)));
+        _expectWrapped(
+            address(hook), abi.encodeWithSelector(VouchHook.UnauthorizedSettlement.selector, address(swapRouter))
+        );
         _swap(hookPool, _exactOut(true, 1e15), _sellerData());
     }
 
     function test_exactInputIsRejected() public {
-        SwapParams memory params = SwapParams({zeroForOne: true, amountSpecified: -1e15, sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1});
+        SwapParams memory params =
+            SwapParams({zeroForOne: true, amountSpecified: -1e15, sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1});
         _expectWrapped(address(routerHook), abi.encodeWithSelector(VouchHook.ExactOutputRequired.selector));
         _swap(routerPool, params, _sellerData());
     }
@@ -121,7 +127,9 @@ contract VouchHookTest is VouchFixture {
 
     function lockFlow() external {
         vm.expectEmit(true, true, true, true, address(routerHook));
-        emit VouchHook.NameBoundSwapAuthorized(ens.namehash(dns(SELLER)), seller, address(sellerToken), 1e15, bytes32("k1"));
+        emit VouchHook.NameBoundSwapAuthorized(
+            ens.namehash(dns(SELLER)), seller, address(sellerToken), 1e15, bytes32("k1")
+        );
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
 
         // Only the trusted settlement can read the lock, and only with the matching key.
@@ -166,7 +174,10 @@ contract VouchHookTest is VouchFixture {
 
     function test_rejectsPausedName() public {
         ens.setData(dns(SELLER), "vouch-status", hex"00");
-        _expectWrapped(address(routerHook), abi.encodeWithSelector(VouchHook.PayeePausedOrRevoked.selector, ens.namehash(dns(SELLER))));
+        _expectWrapped(
+            address(routerHook),
+            abi.encodeWithSelector(VouchHook.PayeePausedOrRevoked.selector, ens.namehash(dns(SELLER)))
+        );
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
     }
 
@@ -178,21 +189,27 @@ contract VouchHookTest is VouchFixture {
 
     function test_rejectsEmptyAddress() public {
         ens.setAddr(dns(SELLER), address(0));
-        _expectWrapped(address(routerHook), abi.encodeWithSelector(VouchHook.EmptyPayeeAddress.selector, ens.namehash(dns(SELLER))));
+        _expectWrapped(
+            address(routerHook), abi.encodeWithSelector(VouchHook.EmptyPayeeAddress.selector, ens.namehash(dns(SELLER)))
+        );
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
     }
 
     function test_rejectsMalformedPreference() public {
         ens.setData(dns(SELLER), "payment-preference", hex"00010000");
         _expectWrapped(
-            address(routerHook), abi.encodeWithSelector(VouchHook.MalformedPaymentPreference.selector, ens.namehash(dns(SELLER)))
+            address(routerHook),
+            abi.encodeWithSelector(VouchHook.MalformedPaymentPreference.selector, ens.namehash(dns(SELLER)))
         );
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
     }
 
     function test_rejectsBrokenResolver() public {
         ens.setFlags(false, true, false);
-        _expectWrapped(address(routerHook), abi.encodeWithSelector(VouchHook.ResolverReadFailed.selector, ens.namehash(dns(SELLER))));
+        _expectWrapped(
+            address(routerHook),
+            abi.encodeWithSelector(VouchHook.ResolverReadFailed.selector, ens.namehash(dns(SELLER)))
+        );
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
     }
 

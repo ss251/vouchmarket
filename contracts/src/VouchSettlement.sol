@@ -235,7 +235,9 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
 
     function hashInvoice(Invoice calldata inv) public pure returns (bytes32) {
         return keccak256(
-            abi.encode(INVOICE_TYPEHASH, keccak256(bytes(inv.seller)), inv.invoiceId, inv.tokenOut, inv.amountOut, inv.poolId)
+            abi.encode(
+                INVOICE_TYPEHASH, keccak256(bytes(inv.seller)), inv.invoiceId, inv.tokenOut, inv.amountOut, inv.poolId
+            )
         );
     }
 
@@ -531,7 +533,9 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
             amountIn = abi.decode(poolManager.unlock(abi.encode(job, inv.tokenOut, inv.amountOut, key)), (uint256));
         }
         if (job.maxIn > amountIn) IERC20(job.tokenIn).safeTransfer(job.payer, job.maxIn - amountIn);
-        emit PaidByName(job.node, job.payee, job.payer, job.tokenIn, amountIn, inv.tokenOut, inv.amountOut, inv.invoiceId);
+        emit PaidByName(
+            job.node, job.payee, job.payer, job.tokenIn, amountIn, inv.tokenOut, inv.amountOut, inv.invoiceId
+        );
     }
 
     /// @inheritdoc IUnlockCallback

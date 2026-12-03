@@ -71,7 +71,9 @@ abstract contract VouchFixture is Deployers {
 
         address hookAddr =
             address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0x4444) << 144));
-        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(settlement), quoter, address(this)), hookAddr);
+        deployCodeTo(
+            "VouchHook.sol:VouchHook", abi.encode(manager, ens, address(settlement), quoter, address(this)), hookAddr
+        );
         hook = VouchHook(hookAddr);
         settlement.setVouchHook(IPayeeLockHook(hookAddr));
 
@@ -132,7 +134,9 @@ abstract contract VouchFixture is Deployers {
         view
         returns (VouchSettlement.Invoice memory)
     {
-        return VouchSettlement.Invoice({seller: name, invoiceId: id, tokenOut: address(buyerToken), amountOut: amount, poolId: 0});
+        return VouchSettlement.Invoice({
+            seller: name, invoiceId: id, tokenOut: address(buyerToken), amountOut: amount, poolId: 0
+        });
     }
 
     function keyFor(VouchSettlement.Invoice memory inv) internal view returns (PoolKey memory k) {
@@ -163,7 +167,8 @@ abstract contract VouchFixture is Deployers {
                 witness
             )
         );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", IEIP712(address(permit2)).DOMAIN_SEPARATOR(), structHash));
+        bytes32 digest =
+            keccak256(abi.encodePacked("\x19\x01", IEIP712(address(permit2)).DOMAIN_SEPARATOR(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
         return abi.encodePacked(r, s, v);
     }

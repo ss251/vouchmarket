@@ -60,7 +60,9 @@ contract VouchSettlementTest is VouchFixture {
         uint256 before = buyerToken.balanceOf(buyer);
 
         vm.expectEmit(true, true, true, false, address(settlement));
-        emit VouchSettlement.PaidByName(ens.namehash(dns(SELLER)), seller, buyer, address(buyerToken), 0, address(sellerToken), 1e15, "inv-1");
+        emit VouchSettlement.PaidByName(
+            ens.namehash(dns(SELLER)), seller, buyer, address(buyerToken), 0, address(sellerToken), 1e15, "inv-1"
+        );
         (address payee, uint256 amountIn) = pay(inv, 1e16);
 
         assertEq(payee, seller);
@@ -134,7 +136,9 @@ contract VouchSettlementTest is VouchFixture {
     }
 
     function test_refusesZeroAmount() public {
-        _expectPayRevert(directInvoice(OTHER_SELLER, "zero", 0), 0, abi.encodeWithSelector(VouchSettlement.ZeroAmount.selector));
+        _expectPayRevert(
+            directInvoice(OTHER_SELLER, "zero", 0), 0, abi.encodeWithSelector(VouchSettlement.ZeroAmount.selector)
+        );
     }
 
     /// While the guard holds a pending change for the seller, nobody pays the seller.
@@ -163,7 +167,9 @@ contract VouchSettlementTest is VouchFixture {
         _expectPayRevert(
             swapInvoice(SELLER, "inv-b", 1e15),
             1e16,
-            abi.encodeWithSelector(VouchSettlement.AddressChangedRecently.selector, node, seller, uint64(block.timestamp))
+            abi.encodeWithSelector(
+                VouchSettlement.AddressChangedRecently.selector, node, seller, uint64(block.timestamp)
+            )
         );
         vm.warp(block.timestamp + COOLDOWN);
         (address payee,) = pay(swapInvoice(SELLER, "inv-b", 1e15), 1e16);
@@ -236,7 +242,9 @@ contract VouchSettlementTest is VouchFixture {
 
     function test_refusesInvalidName() public {
         _expectPayRevert(
-            directInvoice("bad..vouch.eth", "inv", 1e15), 1e15, abi.encodeWithSelector(VouchSettlement.InvalidName.selector)
+            directInvoice("bad..vouch.eth", "inv", 1e15),
+            1e15,
+            abi.encodeWithSelector(VouchSettlement.InvalidName.selector)
         );
     }
 
@@ -455,7 +463,9 @@ contract VouchSettlementTest is VouchFixture {
         bytes memory sig = signMandate(m, principalKey);
         VouchSettlement.Invoice memory inv = directInvoice("seller.evil.eth", "x", 1e15);
         vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(VouchSettlement.SellerOutsideMandate.selector, "seller.evil.eth", "vouch.eth"));
+        vm.expectRevert(
+            abi.encodeWithSelector(VouchSettlement.SellerOutsideMandate.selector, "seller.evil.eth", "vouch.eth")
+        );
         settlement.payByNameUnderMandate(inv, keyFor(inv), m, sig, 1e15);
     }
 
@@ -520,7 +530,8 @@ contract VouchSettlementTest is VouchFixture {
         acct.execute(address(buyerToken), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
         VouchSettlement.Invoice memory inv = swapInvoice(SELLER, "acct-m", 1e15);
         acct.execute(
-            address(settlement), abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (inv, hookPool, m, sig, 5e15))
+            address(settlement),
+            abi.encodeCall(VouchSettlement.payByNameFromCallerUnderMandate, (inv, hookPool, m, sig, 5e15))
         );
         VouchSettlement.Invoice memory big = directInvoice(OTHER_SELLER, "acct-big", 6e15);
         vm.expectRevert(abi.encodeWithSelector(VouchSettlement.OverInvoiceCap.selector, 6e15, 5e15));
@@ -583,7 +594,9 @@ contract VouchSettlementTest is VouchFixture {
         for (uint256 i; i < 2; ++i) {
             VouchSettlement.Invoice memory inv = directInvoice(OTHER_SELLER, bytes32(i + 1), amounts[i]);
             vm.prank(buyer);
-            try settlement.payByNameUnderMandate(inv, keyFor(inv), m, sig, amounts[i]) returns (address, uint256 amountIn) {
+            try settlement.payByNameUnderMandate(inv, keyFor(inv), m, sig, amounts[i]) returns (
+                address, uint256 amountIn
+            ) {
                 spent += amountIn;
                 assertLe(amountIn, cap);
             } catch {}
@@ -595,7 +608,9 @@ contract VouchSettlementTest is VouchFixture {
     function testFuzz_inScopeLabelBoundary(uint8 prefixLen) public view {
         prefixLen = uint8(bound(prefixLen, 1, 30));
         bytes memory prefix = new bytes(prefixLen);
-        for (uint256 i; i < prefixLen; ++i) prefix[i] = "a";
+        for (uint256 i; i < prefixLen; ++i) {
+            prefix[i] = "a";
+        }
         assertTrue(settlement.inScope(string(bytes.concat(prefix, ".vouch.eth")), "vouch.eth"));
         assertFalse(settlement.inScope(string(bytes.concat(prefix, "vouch.eth")), "vouch.eth"));
     }
