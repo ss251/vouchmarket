@@ -226,6 +226,24 @@
       "dnsName": "0x0b766f7563686d61726b65740365746800",
       "tokenId": "102532503219370537406492428310594908451642987931928987954101322884035679092736",
       "expiry": "1827855552"
+    },
+    "agents": {
+      "buyer.vouchmarket.eth": {
+        "agentId": "11524",
+        "owner": "0xacCF14FD21Bf422f39006B5700FD581Cd45F5f31",
+        "registerTx": "0xcd4437823c09aadb4ca0c07e035f46f167a133eb3c8586a13ea5e511af11ca42",
+        "uriTx": "0x59d743de85217dccf13d02854ba580838bc4bd250eef5b42dd99c21702d6b777",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJidXllci52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IkJ1eWVyIGFnZW50IGZvciBwcmluY2lwYWwudm91Y2htYXJrZXQuZXRoLiBGaW5kcyBzZWxsZXJzIGJ5IEVOUyBuYW1lLCByZXF1ZXN0cyBpbnZvaWNlcyBvdmVyIE1DUCwgYW5kIHBheXMgYnkgbmFtZSB3aXRoaW4gYSBtYW5kYXRlIGl0cyBwcmluY2lwYWwgc2lnbmVkLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJidXllci52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjp0cnVlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTUyNCwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV19",
+        "textTx": "0xd0060d08c4ed371a67064757cbd1ac86b7fac6b7087437d568c235902afca900"
+      },
+      "seller.vouchmarket.eth": {
+        "agentId": "11525",
+        "owner": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
+        "registerTx": "0x64a910b0d61367984ecca8e3a61b84ba9997eb5bb1e58bfe6c472abce93af95f",
+        "uriTx": "0x274741a921c9dd132d304823ae1f07f7063423cb3e581fb8e3ca81d609bf9cec",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJzZWxsZXIudm91Y2htYXJrZXQuZXRoIiwiZGVzY3JpcHRpb24iOiJTZWxsZXIgYWdlbnQgb24gdm91Y2htYXJrZXQuZXRoLiBTZWxscyBhbnN3ZXJzIHBlciByZXF1ZXN0OyBxdW90ZXMgYW4gaW52b2ljZSBvdmVyIE1DUCBhbmQgaXMgcGFpZCBieSBuYW1lLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJzZWxsZXIudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn1dLCJ4NDAyU3VwcG9ydCI6ZmFsc2UsImFjdGl2ZSI6dHJ1ZSwicmVnaXN0cmF0aW9ucyI6W3siYWdlbnRJZCI6MTE1MjUsImFnZW50UmVnaXN0cnkiOiJlaXAxNTU6MTExNTUxMTE6MHg4MDA0QTgxOEJGQjkxMjIzM2M0OTE4NzFiM2Q4NGM4OUE0OTRCRDllIn1dfQ==",
+        "textTx": "0x9859eed9ead2fd601163cd54724b622f97128adfe2a882807cf777ee0b7dfd79"
+      }
     }
   },
   "ensRetired": {
