@@ -36,9 +36,12 @@ interface IPayeeLockHook {
 ///         exact-output through a Uniswap v4 pool guarded by VouchHook, which re-resolves the name
 ///         and attests the payee; the output goes straight to that address.
 ///
-///         Two ways to fund a payment:
+///         Three ways to fund a payment:
 ///         - `payByName`: the buyer agent's own tokens, under a Permit2 witness signature that
-///           binds the seller name, invoice, asset, amount and pool.
+///           binds the seller name, invoice, asset, amount and pool. Permit2 accepts ERC-1271
+///           signatures, so the buyer may be a contract account.
+///         - `payByNameFromCaller`: the caller's own tokens by ERC-20 allowance, for smart
+///           accounts that call the settlement directly.
 ///         - `payByNameUnderMandate`: the principal's tokens, within a spending mandate the
 ///           principal signed once (per-invoice cap, daily budget, allowed seller names, expiry).
 ///
@@ -279,6 +282,28 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
             WITNESS_TYPE_STRING,
             permitSig
         );
+        _checkReceived(job, before);
+        amountIn = _execute(job, inv, poolKey);
+        payee = job.payee;
+    }
+
+    // ------------------------------------------------------------------
+    // Pay from the caller's own allowance (smart accounts)
+    // ------------------------------------------------------------------
+
+    /// @notice The caller pays `inv` from its own tokens, pulled by ERC-20 allowance. Built for
+    ///         smart accounts (for example a governed Bloxchain account) that approve this contract
+    ///         and call it directly; no signature is involved and the caller is the payer.
+    /// @param tokenIn Token the caller pays with.
+    /// @param maxAmountIn Most the caller is willing to spend on this invoice.
+    function payByNameFromCaller(Invoice calldata inv, PoolKey calldata poolKey, address tokenIn, uint256 maxAmountIn)
+        external
+        nonReentrant
+        returns (address payee, uint256 amountIn)
+    {
+        Job memory job = _prepare(inv, poolKey, msg.sender, tokenIn, maxAmountIn);
+        uint256 before = IERC20(job.tokenIn).balanceOf(address(this));
+        IERC20(job.tokenIn).safeTransferFrom(msg.sender, address(this), job.maxIn);
         _checkReceived(job, before);
         amountIn = _execute(job, inv, poolKey);
         payee = job.payee;
