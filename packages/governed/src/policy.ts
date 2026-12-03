@@ -9,18 +9,21 @@ import { selectorOf } from "./blox.ts";
 
 const INVOICE = "(string,bytes32,address,uint256,bytes32)";
 const POOL_KEY = "(address,address,uint24,int24,address)";
-const MANDATE = "(address,address,address,uint256,uint256,string,uint64,bytes32)";
+const MANDATE = "(address,address,address,address,uint256,uint256,string,uint64,bytes32)";
 
 /** Path (a): pays within the principal's signed mandate and settles at once. */
 export const PAY_UNDER_MANDATE_SIG = `payByNameFromCallerUnderMandate(${INVOICE},${POOL_KEY},${MANDATE},bytes,uint256)`;
 /** Path (b): no mandate, so the request waits for the principal's approval. */
 export const PAY_REVIEWED_SIG = `payByNameFromCaller(${INVOICE},${POOL_KEY},address,uint256)`;
+/** Names the account's mandate principal on the settlement, once, under the owner's authority. */
+export const SET_PRINCIPAL_SIG = "setAccountPrincipal(address)";
 export const APPROVE_SIG = "approve(address,uint256)";
 export const TRANSFER_SIG = "transfer(address,uint256)";
 
 export const SEL = {
   payUnderMandate: selectorOf(PAY_UNDER_MANDATE_SIG),
   payReviewed: selectorOf(PAY_REVIEWED_SIG),
+  setPrincipal: selectorOf(SET_PRINCIPAL_SIG),
   approve: selectorOf(APPROVE_SIG),
   transfer: selectorOf(TRANSFER_SIG),
   executeWithTimeLock: GC.EXECUTE_WITH_TIMELOCK_SELECTOR,
@@ -63,6 +66,13 @@ export const FUNCTIONS: FunctionSpec[] = [
       A.EXECUTE_META_APPROVE,
       A.EXECUTE_META_CANCEL,
     ],
+    target: "settlement",
+  },
+  {
+    key: "setPrincipal",
+    signature: SET_PRINCIPAL_SIG,
+    operationName: "VOUCH_SET_PRINCIPAL",
+    supported: [A.SIGN_META_REQUEST_AND_APPROVE, A.EXECUTE_META_REQUEST_AND_APPROVE],
     target: "settlement",
   },
   {
@@ -116,6 +126,7 @@ export const ROLES: RoleSpec[] = [
     protected: true,
     grants: [
       { selector: SEL.approve, actions: [A.SIGN_META_REQUEST_AND_APPROVE], why: "one-time allowance for the settlement" },
+      { selector: SEL.setPrincipal, actions: [A.SIGN_META_REQUEST_AND_APPROVE], needs: "settlement", why: "name the principal whose mandates bind this account" },
       {
         selector: SEL.payReviewed,
         actions: [A.EXECUTE_TIME_DELAY_APPROVE, A.EXECUTE_TIME_DELAY_CANCEL, A.SIGN_META_APPROVE, A.SIGN_META_CANCEL],
@@ -129,6 +140,7 @@ export const ROLES: RoleSpec[] = [
     protected: true,
     grants: [
       { selector: SEL.approve, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit the owner's signed allowance" },
+      { selector: SEL.setPrincipal, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], needs: "settlement", why: "submit the owner's signed principal registration" },
       // Execute step only: no role may sign a transfer, so this lets a refused transfer name the
       // signer that lacks permission (the agent) rather than stopping at the relayer.
       { selector: SEL.transfer, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit only; nobody may sign a transfer" },
