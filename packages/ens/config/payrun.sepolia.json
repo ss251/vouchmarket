@@ -1,0 +1,37 @@
+{
+  "org": "payrundao",
+  "description": "PayRun demo organisation: payout runs drafted by an agent, approved once by a human, paid to ENS names.",
+  "registrationSeconds": 31536000,
+  "roles": {
+    "drafter": "0xF91dec7701cDfe70D9B8451BDb6d968366d531B7",
+    "approver": "0x2bDEf570c6008F8db5dEbe46fE77d9B9Ab135790",
+    "sentinel": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+  },
+  "drafter": {
+    "agentContext": "PayRun drafter agent for payrundao.eth. Drafts payout runs (payee ENS names, amounts, assets) for a human approver to sign. Cannot move funds.",
+    "mcpEndpoint": ""
+  },
+  "payees": [
+    {
+      "label": "alice",
+      "owner": "0x9F44d3cE20992F859a79Cab25bD57d0494F9b6Fc",
+      "paymentPreference": [{ "chainId": 11155111, "token": "0x240b0316df57887dbbe58b586508b19e633a14aa" }]
+    },
+    {
+      "label": "bob",
+      "owner": "0x8f2826DeCFB43f8964fd09cAaC5E648bcb5Af748",
+      "paymentPreference": [
+        { "chainId": 11155111, "token": "0xf6fac8a58a0be13b9197f27c41b73162fe32572b" },
+        { "chainId": 11155111, "token": "0x240b0316df57887dbbe58b586508b19e633a14aa" }
+      ]
+    },
+    {
+      "label": "carol",
+      "owner": "0x4A1053C16fF28F8DdE3fD2FE75876c9B02559CDE",
+      "paymentPreference": [
+        { "chainId": 11155111, "token": null },
+        { "chainId": 11155111, "token": "0x240b0316df57887dbbe58b586508b19e633a14aa" }
+      ]
+    }
+  ]
+}
