@@ -9,6 +9,7 @@ describe("policy selectors", () => {
   test("payment selectors match the settlement ABI", () => {
     expect(SEL.payReviewed).toBe(toFunctionSelector(getAbiItem({ abi: vouchSettlementAbi, name: "payByNameFromCaller" })));
     expect(SEL.payUnderMandate).toBe(toFunctionSelector(getAbiItem({ abi: vouchSettlementAbi, name: "payByNameFromCallerUnderMandate" })));
+    expect(SEL.setPrincipal).toBe(toFunctionSelector(getAbiItem({ abi: vouchSettlementAbi, name: "setAccountPrincipal" })));
   });
   test("ERC-20 selectors are the standard ones", () => {
     expect(SEL.approve).toBe("0x095ea7b3");
@@ -33,6 +34,13 @@ describe("policy grants", () => {
       const a = grantOn(r.name, SEL.approve);
       if (a?.actions.includes(TxAction.SIGN_META_REQUEST_AND_APPROVE)) expect(r.name).toBe("OWNER_ROLE");
     }
+  });
+  test("only the owner may sign the account's principal registration", () => {
+    for (const r of ROLES) {
+      const g = grantOn(r.name, SEL.setPrincipal);
+      if (g?.actions.includes(TxAction.SIGN_META_REQUEST_AND_APPROVE)) expect(r.name).toBe("OWNER_ROLE");
+    }
+    expect(grantOn("BUYER_AGENT", SEL.setPrincipal)).toBeUndefined();
   });
   test("only the owner approves a held payment", () => {
     for (const r of ROLES) {
