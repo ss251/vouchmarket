@@ -122,6 +122,43 @@ contract AddrTimelockGuardTest is Test {
         guard.requestAddressChange(SELLER, address(0));
     }
 
+    function test_zeroDelayRejected() public {
+        vm.expectRevert(AddrTimelockGuard.ZeroDelay.selector);
+        new AddrTimelockGuard(IUniversalResolverV2(address(ens)), org, sentinel, 0);
+    }
+
+    /// The name's own key may hold one pending request at a time, so a stolen key cannot flood
+    /// the sentinel with requests.
+    function test_nameKeyHoldsOnePendingRequest() public {
+        _request(sellerKey, rogue);
+        vm.prank(sellerKey);
+        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.ChangeAlreadyPending.selector, node));
+        guard.requestAddressChange(SELLER, makeAddr("other"));
+    }
+
+    /// A change queued by an old key cannot execute after the org rotated the name away from it.
+    function test_staleChangeFromRotatedKeyCannotExecute() public {
+        bytes32 oldReq = _request(sellerKey, sellerKey); // the stolen key queues a no-op change
+        address safe = makeAddr("safe");
+        bytes32 rotation = _request(org, safe);
+        vm.warp(block.timestamp + DELAY);
+        guard.executeAddressChange(rotation);
+        assertEq(ens.addrOf(node), safe);
+        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.StaleChange.selector, oldReq));
+        guard.executeAddressChange(oldReq);
+        assertEq(ens.addrOf(node), safe);
+    }
+
+    function test_requesterMustStillHoldTheName() public {
+        bytes32 id = _request(sellerKey, rogue);
+        ens.setAddr(SELLER, makeAddr("movedOutsideGuard"));
+        vm.warp(block.timestamp + DELAY);
+        vm.expectRevert(
+            abi.encodeWithSelector(AddrTimelockGuard.RequesterLostAuthority.selector, sellerKey, makeAddr("movedOutsideGuard"))
+        );
+        guard.executeAddressChange(id);
+    }
+
     function test_pendingCountTracksMultipleRequests() public {
         bytes32 a = _request(sellerKey, rogue);
         bytes32 b = _request(org, makeAddr("next"));
