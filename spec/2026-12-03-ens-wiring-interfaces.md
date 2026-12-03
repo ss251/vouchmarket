@@ -32,6 +32,7 @@ Read live on 3 Dec 2026 at block 12,264,255; the code size of each was non-zero.
 | PermissionedResolverImpl | `0x115eb53f0c60696633855f90b138178fb40b2b2c` |
 | ENS test USDC (6 decimals, open `mint`) | `0x240b0316df57887dbbe58b586508b19e633a14aa` |
 | Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
+| ERC-8004 IdentityRegistry (testnets) | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
 
 ABIs come from `ensdomains/contracts-v2` at commit `07e55a056f5b6a9c90119f501bdd05714e67dddd`,
 `contracts/deployments/sepolia/`. A `.eth` name costs 8 test-USDC per year at that registrar.
@@ -54,71 +55,100 @@ ABIs come from `ensdomains/contracts-v2` at commit `07e55a056f5b6a9c90119f501bdd
 5. Never call `addr(bytes32)` or `data(bytes32,string)` directly on a resolver proxy: it returns
    success with empty bytes. Read through `findResolver` and then `resolver.resolve(name, multicall)`.
 
-## 4. Name tree (shared by both customer options)
+## 4. Name tree for PayRun
+
+Product decision, Thu 3 Dec 2026 about 22:40 IST: PayRun. A drafter agent proposes a payout run,
+an approver signs it once over names and amounts, and the settlement contract resolves each payee
+name at execution and pays in the asset the payee's ENSIP-31 record prefers.
 
 ```
-<parent>.eth                 ETHRegistry, owner = deployer, resolver = OpsResolver,
-                             subregistry = FleetRegistry (UserRegistry proxy)
-  seller.<parent>.eth        FleetRegistry, resolver = SellerResolver (one name, delegated keys)
-  pricing.<parent>.eth       FleetRegistry, resolver = OpsResolver
-  sentinel.<parent>.eth      FleetRegistry, resolver = OpsResolver
+<org>.eth                        ETHRegistry. Owner: organisation key. Resolver: OrgResolver.
+                                 Subregistry: OrgRegistry (UserRegistry proxy).
+  drafter.<org>.eth              OrgRegistry. Resolver: DrafterResolver (the agent edits its own
+                                 ENSIP-26 texts there). addr = drafter key.
+  approver.<org>.eth             OrgRegistry. Resolver: OrgResolver. addr = approver key.
+  sentinel.<org>.eth             OrgRegistry. Resolver: OrgResolver. addr = sentinel key.
+  payees.<org>.eth               OrgRegistry. Resolver: OrgResolver.
+                                 Subregistry: PayeeRegistry (UserRegistry proxy).
+    <payee>.payees.<org>.eth     PayeeRegistry. Owner: the payee's key. Resolver: that payee's own
+                                 PayeeResolver (one PermissionedResolver proxy per payee).
 ```
 
-The wiring scripts take the subname list from a config file, so a PayRun payee subtree is the
-same code path with a different list: each payee whose records it edits itself gets its own
-resolver; payees whose records only the organisation edits share one resolver.
+Why one resolver per payee: section 3, item 1. A payee may edit its own `payment-preference`, and a
+role on that key would otherwise cover every payee on a shared resolver. Sepolia gas makes the
+extra proxies cost nothing that matters.
+
+The wiring script reads the payee list from a config file, so adding a payee is one entry plus one
+script run.
 
 ### Roles granted by the ENS lane
 
 | Contract | Account | Roles | Why |
 |---|---|---|---|
-| SellerResolver | `seller` key | `ROLE_SET_TEXT` on key `agent-endpoint[mcp]` | Seller edits its own endpoint |
-| SellerResolver | `pricing` key | `ROLE_SET_DATA` on key `payment-preference` | Pricing agent edits ENSIP-31 only |
-| SellerResolver | `sentinel` key | `ROLE_SET_DATA` on key `vouch-status` | Sentinel can pause payouts |
-| SellerResolver | AddrTimelockGuard | root `ROLE_SET_ADDRESS`, `ROLE_SET_ADDRESS_ADMIN`, `ROLE_UPGRADE`, `ROLE_UPGRADE_ADMIN` | Only path to change `addr` is the delayed one |
-| SellerResolver | deployer | the same four roles **revoked** after the guard holds them | Closes the bypass the critic review found |
-| FleetRegistry | `sentinel` key | `ROLE_UNREGISTER` on the `seller` token | Sentinel can prune a compromised name |
+| each PayeeResolver | that payee's key | `ROLE_SET_DATA` on key `payment-preference` | Payee chooses the asset it is paid in |
+| each PayeeResolver | AddrTimelockGuard | root `ROLE_SET_ADDRESS`, `ROLE_SET_ADDRESS_ADMIN`, `ROLE_UPGRADE`, `ROLE_UPGRADE_ADMIN` | The only way to change a payout address is the delayed one |
+| each PayeeResolver | organisation key | the same four roles **revoked** once the guard holds them | Closes the bypass the critic review found |
+| DrafterResolver | drafter key | `ROLE_SET_TEXT` on `agent-endpoint[mcp]` and `agent-context` | The agent publishes how to reach it |
+| PayeeRegistry | sentinel key | `ROLE_UNREGISTER` on each payee token | Sentinel can prune a compromised payee |
 
-What still trusts the deployer key (to be stated in the README's limits section): `ROLE_SET_RESOLVER`
-for `seller` on FleetRegistry (it could point `seller` at a fresh resolver) and the parent's
-`ROLE_SET_SUBREGISTRY` on the ETH registry. Moving those to the guard as well is optional and
-cheap; C2 does it if C1's guard can call `setResolver`.
+Trust that remains with the organisation key, for the README's limits section: `ROLE_SET_RESOLVER`
+and `ROLE_SET_SUBREGISTRY` on the `payees` token in OrgRegistry and on the parent in the ETH
+registry. With them the key could repoint the whole payee subtree. Handing those to the guard too is
+possible if the guard can call `setResolver` / `setSubregistry`; that is a C1 decision.
 
 ## 5. Records written by the ENS lane
 
-On `seller.<parent>.eth` (SellerResolver):
+| Name | Record | Value |
+|---|---|---|
+| each payee | `addr(60)` | payout address (initially the payee's own key) |
+| each payee | `data("payment-preference")` | ENSIP-31: ERC-7930 v1 entries in preference order, Sepolia (`0xaa36a7`) |
+| drafter | `addr(60)` | drafter key, which the settlement accepts as the run proposer |
+| drafter | `text("agent-context")`, `text("agent-endpoint[mcp]")` | ENSIP-26 |
+| drafter | `text("agent-registration[<erc7930 registry>][<agentId>]")` | `"1"`, ENSIP-25, pointing at the live ERC-8004 IdentityRegistry below |
+| approver | `addr(60)` | approver key, whose EIP-712 signature the settlement accepts |
+| sentinel | `addr(60)` | sentinel key |
+| `<org>.eth` | `text("description")`, `text("url")` | what the organisation's payout tree is |
 
-| Record | Value |
-|---|---|
-| `addr(60)` | treasury address (initially the `seller` key's address) |
-| `data("payment-preference")` | ENSIP-31: concatenated ERC-7930 v1 entries, for example the venue token then test-USDC on Sepolia |
-| `data("vouch-status")` | `0x01` active, `0x00` paused; empty means active |
-| `text("agent-context")` | one-line description plus a link to the repository |
-| `text("agent-endpoint[mcp]")` | the MCP invoice endpoint URL |
-| `text("agent-registration[<erc7930 registry>][<id>]")` | `"1"` once C1's ERC-8004 registry exists |
-| `data("accounts[11155111]")` and `data("accounts[11155111][0x<lower>]")` | ENSIP-28 operated accounts with EIP-712 consent signatures |
+**ERC-8004 on Sepolia.** The testnet IdentityRegistry is live at
+`0x8004A818BFB912233c491871b3d84c89A494BD9e` (ERC-1967 proxy, `name()` = `AgentIdentity`,
+implementation `0x7274e874ca62410a93bd8bf61c69d8045e399c02`, checked 3 Dec 2026). The drafter registers
+there and the ENSIP-25 record points at it, so C1 does not need to deploy its own registry.
 
-## 6. What the ENS lane needs from the contracts lane
+## 6. What the ENS lane needs from the contracts lane (proposals until C1 confirms)
 
-1. **AddrTimelockGuard ABI and constructor.** The wiring script grants the guard its roles, so it needs
-   the deployed address in `deployments/sepolia.json` under `contracts.AddrTimelockGuard`. The guard must
-   call `IPermissionedResolver.setAddress(bytes name, uint256 coinType, bytes addressBytes)` with a
-   DNS-encoded name, as in the build spec.
-2. **PayRun fit (proposal, only if PayRun is chosen).** PayRun needs a delayed address change for many
-   payees. If the guard authorises a rotation by the payee's current registry owner
-   (`UserRegistry.ownerOf(tokenId)`) instead of a single owner, one guard and one shared payee resolver
-   cover the whole subtree, and the sentinel veto keeps working unchanged.
-3. **Witness typehash.** The signer in `packages/witness` builds `VouchWitness` exactly as build spec
-   section 2.2 states:
-   `VouchWitness(bytes32 payeeDnsNameHash,bytes32 invoiceId,address tokenOut,uint256 exactAmountOut,bytes32 poolId,address poolHooks)`,
-   with Permit2's witness type string
-   `VouchWitness witness)TokenPermissions(address token,uint256 amount)VouchWitness(...)`.
-   A test vector (inputs and the resulting EIP-712 digest) lands in `spec/` so C1's Foundry test can assert
-   the same digest.
+1. **AddrTimelockGuard, generalised for a payee subtree.**
+   - `requestAddressChange(bytes dnsName, address newAddr)`: callable by the name's registry owner
+     (the payee) or the organisation key. Records `executeAfter = now + delay`.
+   - `vetoAddressChange(bytes32 changeId)`: sentinel only, while pending.
+   - `executeAddressChange(bytes32 changeId)`: anyone, after the delay, if not vetoed; finds the
+     name's resolver with `findResolver(dnsName)` and calls
+     `IPermissionedResolver(resolver).setAddress(dnsName, 60, abi.encodePacked(newAddr))`.
+   - The change applies only after the delay, so every reader of the ENS record (not only our
+     settlement) sees an address that survived the veto window. The settlement can also refuse to pay
+     a name with a pending change, using `hasPendingChange(node)`.
+   - The ENS lane grants the guard its roles on each PayeeResolver once its address is in
+     `deployments/sepolia.json` under `contracts.AddrTimelockGuard`.
+2. **Run approval typed data.** The ENS lane's signer (`packages/witness`) produces:
+
+   ```
+   domain  = { name: "PayRun", version: "1", chainId: 11155111, verifyingContract: <settlement> }
+   PayRun(bytes32 orgNode,bytes32 runId,address fundingToken,uint256 deadline,Payout[] payouts)
+   Payout(string name,uint256 amount)
+   ```
+
+   `name` is the payee's full ENS name as a string, so the approver's wallet shows names; `amount` is
+   in `fundingToken` units. No address appears anywhere in what the approver signs. If C1 prefers
+   `bytes32 node` over `string name`, say so here; the wallet prompt would then show hashes, which is
+   worse for the human approver.
+   A test vector (inputs and the resulting digest) goes in `spec/` so C1's Foundry test asserts the
+   same digest.
+3. **Permit2.** Only needed if the treasury is an EOA that pulls funds per run. If idle funds sit in a
+   settlement-owned Aave position, the approver's signature above is enough and Permit2 drops out.
+   The signer supports both.
 
 ## 7. Read path C1's library should reproduce
 
 `UniversalResolverProxy.findResolver(dnsName)` returns `(resolver, node, offset)`; then
-`IExtendedResolver(resolver).resolve(dnsName, abi.encodeCall(multicall, ([addr(node), data(node,"payment-preference"), data(node,"vouch-status")])))`.
-The pre-kickoff measurement for the two-record version was 74,135 gas; the three-record version is
-expected to cost about 20k more.
+`IExtendedResolver(resolver).resolve(dnsName, abi.encodeCall(multicall, ([addr(node), data(node, "payment-preference")])))`.
+The pre-kickoff measurement of exactly this pair was 74,135 gas per payee. A run of N payees costs
+about N times that for the reads alone.
