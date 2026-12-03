@@ -81,7 +81,13 @@ contract VouchHookTest is VouchFixture {
         _swap(routerPool, params, _sellerData());
     }
 
+    /// Transient storage lives for one transaction, so each lock flow runs inside one external
+    /// call (forge's isolated gas-report mode makes every top-level call its own transaction).
     function test_authorizedSwapLocksResolvedPayee() public {
+        this.lockFlow();
+    }
+
+    function lockFlow() external {
         vm.expectEmit(true, true, true, true, address(routerHook));
         emit VouchHook.NameBoundSwapAuthorized(ens.namehash(dns(SELLER)), seller, address(sellerToken), 1e15, bytes32("k1"));
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
@@ -106,6 +112,10 @@ contract VouchHookTest is VouchFixture {
     }
 
     function test_unconsumedLockBlocksTheNextSwap() public {
+        this.unconsumedFlow();
+    }
+
+    function unconsumedFlow() external {
         _swap(routerPool, _exactOut(true, 1e15), _sellerData());
         _expectWrapped(address(routerHook), abi.encodeWithSelector(VouchHook.LockNotConsumed.selector, bytes32("k1")));
         _swap(routerPool, _exactOut(true, 1e15), abi.encode(dns(SELLER), bytes32("k2")));
