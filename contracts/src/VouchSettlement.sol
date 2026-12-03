@@ -46,12 +46,13 @@ interface IAddressChangeGuard {
 ///         - `payByName`: the buyer agent's own tokens, under a Permit2 witness signature that
 ///           binds the seller name, invoice, asset, amount and pool. Permit2 accepts ERC-1271
 ///           signatures, so the buyer may be a contract account.
-///         - `payByNameReviewed`: the caller's own tokens by ERC-20 allowance, with no mandate. For
-///           a smart account whose own governance already approved the payment (for example a
-///           Bloxchain account's time-delay flow).
-///         - `payByNameUnderMandate`: within a spending mandate the principal signed once
-///           (per-invoice cap, daily budget, allowed seller names, expiry). Funds come from the
-///           mandate's payer: the principal itself, or the calling agent account.
+///         - `payByNameFromCaller`: the caller's own tokens by ERC-20 allowance, with no mandate.
+///           For a smart account whose own policy already approved the payment (for example a
+///           Bloxchain account's time-delay review).
+///         - `payByNameUnderMandate`: the principal's tokens, within a spending mandate the
+///           principal signed once (per-invoice cap, daily budget, allowed seller names, expiry).
+///         - `payByNameFromCallerUnderMandate`: the same mandate limits, with the caller (a smart
+///           account that is the mandate's agent) paying from its own allowance.
 ///
 ///         The contract has no owner and holds no funds between transactions.
 contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
@@ -82,10 +83,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         address principal;
         /// The only caller that may use the mandate.
         address agent;
-        /// Whose tokens pay: `principal`, or `agent` itself (a smart account paying from its own
-        /// balance under its owner's limits). Any other value is refused.
-        address payer;
-        /// Token the payer funds payments with.
+        /// Token the payments are funded with.
         address token;
         /// Most `token` one invoice may consume.
         uint256 perInvoiceCap;
@@ -124,7 +122,7 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     string public constant WITNESS_TYPE_STRING =
         "Invoice witness)Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)TokenPermissions(address token,uint256 amount)";
     bytes32 public constant MANDATE_TYPEHASH = keccak256(
-        "Mandate(address principal,address agent,address payer,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)"
+        "Mandate(address principal,address agent,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)"
     );
 
     // ------------------------------------------------------------------
@@ -201,7 +199,6 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
 
     // Mandates.
     error NotMandateAgent(address caller, address agent);
-    error InvalidMandatePayer(address payer);
     error InvalidMandateSignature();
     error MandateExpired(uint64 expiry);
     error MandateIsRevoked(bytes32 mandateHash);
@@ -249,7 +246,6 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
                     MANDATE_TYPEHASH,
                     m.principal,
                     m.agent,
-                    m.payer,
                     m.token,
                     m.perInvoiceCap,
                     m.dailyBudget,
@@ -323,17 +319,17 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     }
 
     // ------------------------------------------------------------------
-    // Reviewed payment from the caller's own allowance (smart accounts)
+    // Pay from the caller's own allowance (smart accounts)
     // ------------------------------------------------------------------
 
     /// @notice The caller pays `inv` from its own tokens, pulled by ERC-20 allowance, with no
-    ///         mandate limits. Meant for a smart account whose own governance already approved this
+    ///         mandate limits. Meant for a smart account whose own policy already approved this
     ///         payment (for example a Bloxchain account's time-delay review). Every name-level rule
     ///         still applies: live resolution, the address cooldown and guard checks, and the
     ///         hook-gated swap.
     /// @param tokenIn Token the caller pays with.
     /// @param maxAmountIn Most the caller is willing to spend on this invoice.
-    function payByNameReviewed(Invoice calldata inv, PoolKey calldata poolKey, address tokenIn, uint256 maxAmountIn)
+    function payByNameFromCaller(Invoice calldata inv, PoolKey calldata poolKey, address tokenIn, uint256 maxAmountIn)
         external
         nonReentrant
         returns (address payee, uint256 amountIn)
@@ -350,8 +346,8 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
     // Pay within a principal's mandate
     // ------------------------------------------------------------------
 
-    /// @notice The mandate's agent pays `inv` from the mandate's payer. The principal signed `m`
-    ///         once; the payer approved this contract for `m.token`.
+    /// @notice The mandate's agent pays `inv` from the principal's tokens. The principal signed
+    ///         `m` once and approved this contract for `m.token`.
     /// @param maxAmountIn Most the agent is willing to spend on this invoice (slippage bound). The
     ///        amount actually spent must also fit the mandate's per-invoice cap and daily budget.
     function payByNameUnderMandate(
@@ -361,11 +357,35 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         bytes calldata mandateSig,
         uint256 maxAmountIn
     ) external nonReentrant returns (address payee, uint256 amountIn) {
+        return _payUnderMandate(inv, poolKey, m, mandateSig, maxAmountIn, m.principal);
+    }
+
+    /// @notice A smart account that is the mandate's agent pays `inv` from its own tokens (by
+    ///         allowance), within the limits its principal signed. Built for a Bloxchain
+    ///         BasicAccount acting for a human principal.
+    function payByNameFromCallerUnderMandate(
+        Invoice calldata inv,
+        PoolKey calldata poolKey,
+        Mandate calldata m,
+        bytes calldata mandateSig,
+        uint256 maxAmountIn
+    ) external nonReentrant returns (address payee, uint256 amountIn) {
+        return _payUnderMandate(inv, poolKey, m, mandateSig, maxAmountIn, msg.sender);
+    }
+
+    function _payUnderMandate(
+        Invoice calldata inv,
+        PoolKey calldata poolKey,
+        Mandate calldata m,
+        bytes calldata mandateSig,
+        uint256 maxAmountIn,
+        address payer
+    ) internal returns (address payee, uint256 amountIn) {
         bytes32 mandateHash = _checkMandate(m, mandateSig, inv.seller);
 
-        Job memory job = _prepare(inv, poolKey, m.payer, m.token, maxAmountIn);
+        Job memory job = _prepare(inv, poolKey, payer, m.token, maxAmountIn);
         uint256 before = IERC20(job.tokenIn).balanceOf(address(this));
-        IERC20(job.tokenIn).safeTransferFrom(m.payer, address(this), job.maxIn);
+        IERC20(job.tokenIn).safeTransferFrom(payer, address(this), job.maxIn);
         _checkReceived(job, before);
         amountIn = _execute(job, inv, poolKey);
         payee = job.payee;
@@ -392,8 +412,6 @@ contract VouchSettlement is IUnlockCallback, ReentrancyGuardTransient, EIP712 {
         returns (bytes32 mandateHash)
     {
         if (msg.sender != m.agent) revert NotMandateAgent(msg.sender, m.agent);
-        // The payer must have consented: it is the signer, or the agent account making the call.
-        if (m.payer != m.principal && m.payer != m.agent) revert InvalidMandatePayer(m.payer);
         if (block.timestamp > m.expiry) revert MandateExpired(m.expiry);
         mandateHash = hashMandate(m);
         if (revokedMandates[mandateHash]) revert MandateIsRevoked(mandateHash);
