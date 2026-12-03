@@ -528,5 +528,60 @@
         "expiry": "1827854772"
       }
     }
+  },
+  "governed": {
+    "network": "sepolia",
+    "catalog": "createx-v1.1.0",
+    "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+    "implementation": "0xcD82b509a099B69e612eBC8c20bBe9f900b17402",
+    "account": "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+    "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
+    "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
+    "timeLockPeriodSec": "86400",
+    "mintTx": "0x5c09c3f5929191901a44760799d7977ee68efe65e6e63493ab112545ce6374b4",
+    "policy": {
+      "roles": {
+        "BUYER_AGENT": "0x85900f92a9e4676752bb3d00de209ee4d85d5162ac2148cbb9f1f355bb1b9113",
+        "VOUCH_SENTINEL": "0xd14552dd79f2eb3f087ebb32ee08cfb2eca160faf215377083abbc261c59549c",
+        "OWNER_ROLE": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+        "BROADCASTER_ROLE": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e"
+      },
+      "selectors": {
+        "payUnderMandate": "0x4d66b246",
+        "payReviewed": "0x3d00dc7b",
+        "approve": "0x095ea7b3",
+        "transfer": "0xa9059cbb",
+        "executeWithTimeLock": "0xe85b3c5e",
+        "requestAndApprove": "0xde0df793",
+        "approveTimeLock": "0x805f14ab",
+        "cancelTimeLock": "0x97b292fa",
+        "approveMeta": "0x532abced",
+        "cancelMeta": "0x4420bbdc"
+      },
+      "targets": {
+        "paymentToken": "0x240b0316Df57887DBBE58b586508b19e633a14aa"
+      }
+    },
+    "transactions": [
+      {
+        "label": "guard config (2 actions)",
+        "hash": "0x32848b516e9a0eb758684ee255ba09e94ae8ed73ef892146fd9f48a93adf0afb",
+        "gasUsed": "5205455"
+      },
+      {
+        "label": "role config (11 actions)",
+        "hash": "0x096d8ea33eea678708f6d644191be59d2c04555480ce03c66a91792e34fb0deb",
+        "gasUsed": "19677368"
+      }
+    ],
+    "demo": {
+      "rejectedTransfer": {
+        "tx": "0xb9112abec20f00dde4e8fdc55eb2c5caf13a9a265c874f387a3497ccc39f9fec",
+        "reason": "SignerNotAuthorized: Signer 0xacCF14FD21Bf422f39006B5700FD581Cd45F5f31 is not authorized",
+        "to": "0x36EF72677F5D9db92604AC396E783F3f834715b8",
+        "amount": "1000000"
+      }
+    }
   }
 }
