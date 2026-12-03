@@ -10,7 +10,6 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
-import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiquidityTest.sol";
 import {HookMiner} from "@uniswap/v4-periphery/src/utils/HookMiner.sol";
 import {ISignatureTransfer} from "permit2/src/interfaces/ISignatureTransfer.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -18,6 +17,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {VouchSettlement, IPayeeLockHook, IAddressChangeGuard} from "../src/VouchSettlement.sol";
 import {VouchHook} from "../src/VouchHook.sol";
 import {AddrTimelockGuard} from "../src/AddrTimelockGuard.sol";
+import {VouchPoolSeeder} from "../src/VouchPoolSeeder.sol";
 import {IUniversalResolverV2} from "../src/interfaces/IENSv2.sol";
 
 interface IMintable {
@@ -41,8 +41,6 @@ contract DeployVouch is Script {
     ISignatureTransfer constant PERMIT2 = ISignatureTransfer(0x000000000022D473030F116dDEE9F6B43aC78BA3);
     IUniversalResolverV2 constant UNIVERSAL_RESOLVER = IUniversalResolverV2(0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe);
     address constant V4_QUOTER = 0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244;
-    PoolModifyLiquidityTest constant LIQUIDITY_ROUTER =
-        PoolModifyLiquidityTest(0x0C478023803a644c94c4CE1C1e7b9A087e411B0A);
     address constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
     /// ENS's freely mintable Sepolia test tokens (contracts-v2 deployments): USDC has 6 decimals,
     /// DAI has 18.
@@ -58,6 +56,7 @@ contract DeployVouch is Script {
         address settlement;
         address hook;
         address guard;
+        address seeder;
         bytes32 poolId;
         bytes32 hookSalt;
     }
@@ -101,7 +100,8 @@ contract DeployVouch is Script {
 
         PoolKey memory key = _canonicalPool(address(hook));
         POOL_MANAGER.initialize(key, SQRT_PRICE_1USDC_1DAI);
-        _seed(key, cfg.deployer);
+        VouchPoolSeeder seeder = new VouchPoolSeeder(POOL_MANAGER, cfg.deployer);
+        _seed(key, cfg.deployer, seeder);
 
         vm.stopBroadcast();
 
@@ -109,6 +109,7 @@ contract DeployVouch is Script {
             settlement: address(settlement),
             hook: address(hook),
             guard: address(guard),
+            seeder: address(seeder),
             poolId: PoolId.unwrap(key.toId()),
             hookSalt: salt
         });
@@ -127,17 +128,18 @@ contract DeployVouch is Script {
         });
     }
 
-    /// Roughly 80k of each token in a band of about ±45% around 1 USDC = 1 DAI.
-    function _seed(PoolKey memory key, address deployer) internal {
+    /// Roughly 78k of each token in ±6000 ticks around 1 USDC = 1 DAI (about -45% / +82% in
+    /// price), added through the deployer-owned seeder so that only the deployer can remove it.
+    function _seed(PoolKey memory key, address deployer, VouchPoolSeeder seeder) internal {
         IMintable(ENS_TEST_USDC).mint(deployer, 1_000_000e6);
         IMintable(ENS_TEST_DAI).mint(deployer, 1_000_000e18);
-        IERC20(ENS_TEST_USDC).approve(address(LIQUIDITY_ROUTER), type(uint256).max);
-        IERC20(ENS_TEST_DAI).approve(address(LIQUIDITY_ROUTER), type(uint256).max);
+        IERC20(ENS_TEST_USDC).approve(address(seeder), type(uint256).max);
+        IERC20(ENS_TEST_DAI).approve(address(seeder), type(uint256).max);
         int24 mid = TickMath.getTickAtSqrtPrice(SQRT_PRICE_1USDC_1DAI);
         int24 lower = ((mid - 6000) / TICK_SPACING) * TICK_SPACING;
         int24 upper = ((mid + 6000) / TICK_SPACING) * TICK_SPACING;
-        LIQUIDITY_ROUTER.modifyLiquidity(
-            key, ModifyLiquidityParams({tickLower: lower, tickUpper: upper, liquidityDelta: 3e17, salt: 0}), ""
+        seeder.modifyLiquidity(
+            key, ModifyLiquidityParams({tickLower: lower, tickUpper: upper, liquidityDelta: 3e17, salt: 0})
         );
     }
 
@@ -149,6 +151,7 @@ contract DeployVouch is Script {
         vm.serializeAddress(o, "VouchHook", d.hook);
         vm.serializeBytes32(o, "VouchHookSalt", d.hookSalt);
         vm.serializeAddress(o, "AddrTimelockGuard", d.guard);
+        vm.serializeAddress(o, "VouchPoolSeeder", d.seeder);
         vm.serializeAddress(o, "guardOrg", cfg.org);
         vm.serializeAddress(o, "guardSentinel", cfg.sentinel);
         vm.serializeUint(o, "payeeCooldown", cfg.cooldown);
