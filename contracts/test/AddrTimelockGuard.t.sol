@@ -24,6 +24,8 @@ contract AddrTimelockGuardTest is Test {
         guard = new AddrTimelockGuard(IUniversalResolverV2(address(ens)), org, sentinel, DELAY);
         node = ens.register(SELLER, sellerKey);
         ens.allowAddressSetter(address(guard), true);
+        vm.prank(sellerKey);
+        guard.enroll(SELLER);
     }
 
     function _request(address caller, address to) internal returns (bytes32 id) {
@@ -144,41 +146,70 @@ contract AddrTimelockGuardTest is Test {
     }
 
     /// A change queued by an old key cannot execute after the org rotated the name away from it.
-    function test_staleChangeFromRotatedKeyCannotExecute() public {
-        bytes32 oldReq = _request(sellerKey, sellerKey); // the stolen key queues a no-op change
+    /// A stolen name key's pending request blocks a second request; the org cancels it and
+    /// rotates the name to a safe address.
+    function test_orgCancelsStolenKeyRequestAndRotates() public {
+        bytes32 stolen = _request(sellerKey, sellerKey); // the stolen key queues a no-op change
         address safe = makeAddr("safe");
+        vm.prank(org);
+        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.ChangeAlreadyPending.selector, node));
+        guard.requestAddressChange(SELLER, safe);
+        vm.prank(org);
+        guard.cancelAddressChange(stolen);
         bytes32 rotation = _request(org, safe);
         vm.warp(block.timestamp + DELAY);
         guard.executeAddressChange(rotation);
         assertEq(ens.addrOf(node), safe);
-        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.StaleChange.selector, oldReq));
-        guard.executeAddressChange(oldReq);
-        assertEq(ens.addrOf(node), safe);
+        assertFalse(guard.hasPendingChange(node));
+    }
+
+    /// A pending change for a resolver the name no longer uses is dropped, not applied.
+    function test_changeDroppedWhenResolverChanges() public {
+        bytes32 id = _request(sellerKey, rogue);
+        LocalENS other = new LocalENS();
+        ens.setResolverOverride(address(other));
+        other.register(SELLER, sellerKey);
+        guard.executeAddressChange(id);
+        assertEq(uint8(guard.getChange(id).status), uint8(AddrTimelockGuard.Status.Cancelled));
+        assertFalse(guard.hasPendingChange(node));
     }
 
     function test_requesterMustStillHoldTheName() public {
         bytes32 id = _request(sellerKey, rogue);
         ens.setAddr(SELLER, makeAddr("movedOutsideGuard"));
-        vm.warp(block.timestamp + DELAY);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                AddrTimelockGuard.RequesterLostAuthority.selector, sellerKey, makeAddr("movedOutsideGuard")
-            )
-        );
+        // Dropped at once, without waiting for the delay.
         guard.executeAddressChange(id);
+        assertEq(uint8(guard.getChange(id).status), uint8(AddrTimelockGuard.Status.Cancelled));
+        assertEq(ens.addrOf(node), makeAddr("movedOutsideGuard"));
+        assertFalse(guard.hasPendingChange(node));
     }
 
-    function test_pendingCountTracksMultipleRequests() public {
+    function test_onePendingChangePerNameForEveryone() public {
         bytes32 a = _request(sellerKey, rogue);
-        bytes32 b = _request(org, makeAddr("next"));
-        assertTrue(a != b);
-        assertEq(guard.pendingChanges(node), 2);
+        vm.prank(org);
+        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.ChangeAlreadyPending.selector, node));
+        guard.requestAddressChange(SELLER, makeAddr("next"));
+        assertEq(guard.pendingChanges(node), 1);
         vm.prank(sentinel);
         guard.vetoAddressChange(a);
-        assertTrue(guard.hasPendingChange(node));
-        vm.prank(org);
-        guard.cancelAddressChange(b);
         assertFalse(guard.hasPendingChange(node));
+        _request(org, makeAddr("next"));
+        assertTrue(guard.hasPendingChange(node));
+    }
+
+    function test_onlyEnrolledNamesTakeRequests() public {
+        bytes memory other = hex"056f7468657205766f75636803657468" // other.vouch.eth
+            hex"00";
+        bytes32 otherNode = ens.register(other, makeAddr("otherKey"));
+        vm.prank(org);
+        vm.expectRevert(abi.encodeWithSelector(AddrTimelockGuard.NotEnrolled.selector, otherNode));
+        guard.requestAddressChange(other, rogue);
+        vm.prank(rogue);
+        vm.expectPartialRevert(AddrTimelockGuard.NotNameOrOrg.selector);
+        guard.enroll(other);
+        vm.prank(makeAddr("otherKey"));
+        guard.enroll(other);
+        assertTrue(guard.enrolled(otherNode));
     }
 
     /// Fuzz: nobody but the name or the org can queue, and nothing applies before the delay.
