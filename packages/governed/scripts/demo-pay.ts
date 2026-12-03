@@ -77,6 +77,7 @@ switch (cmd) {
     const m: Mandate = {
       principal: principal.address,
       agent: ctx.account,
+      payer: ctx.account,
       token: getAddress(ensTestUsdcAddress),
       perInvoiceCap: PER_INVOICE_CAP,
       dailyBudget: DAILY_BUDGET,
@@ -97,6 +98,7 @@ switch (cmd) {
     const mandate: Mandate = {
       principal: m.principal as Address,
       agent: m.agent as Address,
+      payer: (m.payer ?? m.agent) as Address,
       token: m.token as Address,
       perInvoiceCap: BigInt(m.perInvoiceCap!),
       dailyBudget: BigInt(m.dailyBudget!),
