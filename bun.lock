@@ -9,18 +9,6 @@
         "typescript": "^5",
       },
     },
-    "apps/buyer": {
-      "name": "@agentic-markets/buyer",
-      "version": "0.1.0",
-      "dependencies": {
-        "@agentic-markets/abis": "workspace:*",
-        "@agentic-markets/ens": "workspace:*",
-        "@agentic-markets/governed": "workspace:*",
-        "@agentic-markets/witness": "workspace:*",
-        "@modelcontextprotocol/sdk": "1.32.2",
-        "viem": "2.58.8",
-      },
-    },
     "apps/seller": {
       "name": "@agentic-markets/seller",
       "version": "0.1.0",
@@ -72,8 +60,6 @@
     "@adraffy/ens-normalize": ["@adraffy/ens-normalize@1.11.1", "", {}, "sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ=="],
 
     "@agentic-markets/abis": ["@agentic-markets/abis@workspace:packages/abis"],
-
-    "@agentic-markets/buyer": ["@agentic-markets/buyer@workspace:apps/buyer"],
 
     "@agentic-markets/ens": ["@agentic-markets/ens@workspace:packages/ens"],
 
