@@ -26,8 +26,8 @@ contract VouchHookTest is VouchFixture {
 
     function setUp() public {
         setUpVouch();
-        address addr = address(uint160(Hooks.BEFORE_SWAP_FLAG) | (uint160(0x5555) << 144));
-        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(swapRouter), quoter), addr);
+        address addr = address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0x5555) << 144));
+        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(swapRouter), quoter, address(this)), addr);
         routerHook = VouchHook(addr);
         (routerPool,) = initPoolAndAddLiquidity(currency0, currency1, IHooks(addr), 3000, SQRT_PRICE_1_1);
     }
@@ -64,10 +64,42 @@ contract VouchHookTest is VouchFixture {
     function test_permissionsAndAddressBits() public view {
         Hooks.Permissions memory p = hook.getHookPermissions();
         assertTrue(p.beforeSwap);
+        assertTrue(p.beforeInitialize);
         assertFalse(p.beforeSwapReturnDelta);
         assertFalse(p.afterSwap);
         assertFalse(p.beforeAddLiquidity);
-        assertEq(uint160(address(hook)) & Hooks.ALL_HOOK_MASK, Hooks.BEFORE_SWAP_FLAG);
+        assertEq(uint160(address(hook)) & Hooks.ALL_HOOK_MASK, Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG);
+    }
+
+    /// Only the pool creator can create VouchHook pools, so nobody can route payments through a
+    /// pool built with an extreme fee or price.
+    function test_onlyPoolCreatorInitializes() public {
+        PoolKey memory k = PoolKey(currency0, currency1, 500, 10, IHooks(address(hook)));
+        vm.prank(makeAddr("attacker"));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(hook),
+                IHooks.beforeInitialize.selector,
+                abi.encodeWithSelector(VouchHook.UnauthorizedPoolCreator.selector, makeAddr("attacker")),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        manager.initialize(k, SQRT_PRICE_1_1);
+    }
+
+    function test_poolFeeCapped() public {
+        PoolKey memory k = PoolKey(currency0, currency1, 990_000, 60, IHooks(address(hook)));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(hook),
+                IHooks.beforeInitialize.selector,
+                abi.encodeWithSelector(VouchHook.PoolFeeTooHigh.selector, uint24(990_000)),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        manager.initialize(k, SQRT_PRICE_1_1);
     }
 
     function test_swapFromAnyOtherRouterIsRejected() public {
