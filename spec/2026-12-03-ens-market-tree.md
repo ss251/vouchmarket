@@ -37,9 +37,21 @@ own SellerResolver, because a delegated role on a record key covers every name a
 
 | Name | Records |
 |---|---|
-| `buyer.vouchmarket.eth` | `addr(60)` = buyer key; `text("agent-context")`; the buyer may set `agent-context` and `agent-endpoint[mcp]`; ENSIP-25 `agent-registration[...]` once registered in the ERC-8004 IdentityRegistry at `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+| `buyer.vouchmarket.eth` | `addr(60)` = buyer key; `text("agent-context")`; the buyer may set `agent-context` and `agent-endpoint[mcp]`; ENSIP-25 `agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11524]` = `"1"` |
 | `principal.vouchmarket.eth` | `addr(60)` = principal key; `text("description")` |
 | `pricing.vouchmarket.eth`, `sentinel.vouchmarket.eth` | `addr(60)` = their keys, so a reader can check that the account holding a role on SellerResolver is the address the role's name resolves to |
+
+## Agent identity (ERC-8004 and ENSIP-25)
+
+Added Fri 4 Dec 2026, about 01:00 IST. The buyer and seller agents are registered in the ERC-8004
+IdentityRegistry on Sepolia (`0x8004A818BFB912233c491871b3d84c89A494BD9e`, address from the
+erc-8004/erc-8004-contracts README): buyer as agent 11524, seller as agent 11525. Each agent key
+registered itself, so the registry's `agentWallet` is the agent's own key. The registration file is
+an on-chain `data:` URI listing the ENS name as a service (and the MCP endpoint, once the seller
+publishes one). The reverse link is the ENSIP-25 text record
+`agent-registration[<ERC-7930 registry>][<agentId>]` = `"1"` on each name; the registry's ERC-7930
+form on Sepolia is `0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e`. Script:
+`packages/ens/scripts/register-agents.ts`; transactions under `ens.agents` in `deployments/sepolia.json`.
 
 ## What the contracts can rely on
 
