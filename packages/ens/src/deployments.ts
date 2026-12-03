@@ -21,8 +21,13 @@ export async function readDeployments(path = deploymentsPath()): Promise<Deploym
 }
 
 export async function writeEnsSection<T>(ens: T, path = deploymentsPath()): Promise<void> {
+  await writeSection("ens", ens, path);
+}
+
+/** Replaces one top-level key, keeping every other key as it is. */
+export async function writeSection<T>(key: string, value: T, path = deploymentsPath()): Promise<void> {
   const current = await readDeployments(path);
-  const next = { chainId: 11155111, ...current, ens };
+  const next = { chainId: 11155111, ...current, [key]: value };
   await mkdir(dirname(path), { recursive: true });
   await Bun.write(path, `${JSON.stringify(next, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2)}\n`);
 }

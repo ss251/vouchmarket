@@ -1,0 +1,28 @@
+{
+  "parent": "vouchmarket",
+  "description": "VouchMarket: agents buy from agents by ENS name. A buyer agent resolves a seller's name, takes an invoice from its MCP endpoint, and pays by name through a Uniswap v4 hook that checks the seller's live ENSv2 records.",
+  "registrationSeconds": 31536000,
+  "principal": {
+    "label": "principal",
+    "address": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "description": "The human principal. Signs the buyer agent's spending mandate."
+  },
+  "buyer": {
+    "label": "buyer",
+    "address": "0xacCF14FD21Bf422f39006B5700FD581Cd45F5f31",
+    "agentContext": "Buyer agent for principal.vouchmarket.eth. Finds sellers by ENS name, requests invoices over MCP, and pays by name within a mandate its principal signed."
+  },
+  "pricing": { "label": "pricing", "address": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54" },
+  "sentinel": { "label": "sentinel", "address": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf" },
+  "sellers": [
+    {
+      "label": "seller",
+      "key": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
+      "treasury": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
+      "agentContext": "Seller agent on vouchmarket.eth. Sells answers per request; quotes an invoice over MCP and is paid by name.",
+      "mcpEndpoint": "",
+      "price": { "amount": "2500000", "asset": "eip155:11155111/erc20:0x240b0316df57887dbbe58b586508b19e633a14aa", "per": "request" },
+      "paymentPreference": [{ "chainId": 11155111, "token": "0x240b0316df57887dbbe58b586508b19e633a14aa" }]
+    }
+  ]
+}
