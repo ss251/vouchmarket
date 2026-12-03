@@ -121,9 +121,9 @@ library ENSv2ReaderLib {
     // Bounds-checked ABI decoding of untrusted resolver output
     // ------------------------------------------------------------------
 
-    function _word(bytes memory b, uint256 at) private pure returns (uint256 w) {
+    function _word(bytes memory b, uint256 offset) private pure returns (uint256 w) {
         assembly ("memory-safe") {
-            w := mload(add(add(b, 32), at))
+            w := mload(add(add(b, 32), offset))
         }
     }
 
