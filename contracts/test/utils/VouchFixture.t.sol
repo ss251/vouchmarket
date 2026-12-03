@@ -12,7 +12,8 @@ import {ISignatureTransfer} from "permit2/src/interfaces/ISignatureTransfer.sol"
 import {IEIP712} from "permit2/src/interfaces/IEIP712.sol";
 import {DeployPermit2} from "permit2/test/utils/DeployPermit2.sol";
 
-import {VouchSettlement, IPayeeLockHook} from "../../src/VouchSettlement.sol";
+import {VouchSettlement, IPayeeLockHook, IAddressChangeGuard} from "../../src/VouchSettlement.sol";
+import {AddrTimelockGuard} from "../../src/AddrTimelockGuard.sol";
 import {VouchHook} from "../../src/VouchHook.sol";
 import {IUniversalResolverV2} from "../../src/interfaces/IENSv2.sol";
 import {ENSIP31ParserLib} from "../../src/libraries/ENSIP31ParserLib.sol";
@@ -33,6 +34,9 @@ abstract contract VouchFixture is Deployers {
     LocalENS ens;
     VouchSettlement settlement;
     VouchHook hook;
+    AddrTimelockGuard guard;
+    address org = makeAddr("org");
+    address sentinel = makeAddr("sentinel");
 
     MockERC20 buyerToken; // what the buyer (or principal) holds
     MockERC20 sellerToken; // what the seller's ENSIP-31 record asks for
@@ -59,10 +63,15 @@ abstract contract VouchFixture is Deployers {
 
         permit2 = ISignatureTransfer(new DeployPermit2().deployPermit2());
         ens = new LocalENS();
-        settlement = new VouchSettlement(permit2, manager, IUniversalResolverV2(address(ens)), COOLDOWN);
+        guard = new AddrTimelockGuard(IUniversalResolverV2(address(ens)), org, sentinel, COOLDOWN);
+        ens.allowAddressSetter(address(guard), true);
+        settlement = new VouchSettlement(
+            permit2, manager, IUniversalResolverV2(address(ens)), COOLDOWN, IAddressChangeGuard(address(guard))
+        );
 
-        address hookAddr = address(uint160(Hooks.BEFORE_SWAP_FLAG) | (uint160(0x4444) << 144));
-        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(settlement), quoter), hookAddr);
+        address hookAddr =
+            address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0x4444) << 144));
+        deployCodeTo("VouchHook.sol:VouchHook", abi.encode(manager, ens, address(settlement), quoter, address(this)), hookAddr);
         hook = VouchHook(hookAddr);
         settlement.setVouchHook(IPayeeLockHook(hookAddr));
 
@@ -173,6 +182,7 @@ abstract contract VouchFixture is Deployers {
         return VouchSettlement.Mandate({
             principal: principal,
             agent: buyer,
+            payer: principal,
             token: address(buyerToken),
             perInvoiceCap: cap,
             dailyBudget: daily,
