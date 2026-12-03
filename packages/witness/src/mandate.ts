@@ -7,7 +7,12 @@ import { hashTypedData, type Account, type Address, type Hex, type TypedDataDefi
 export type Mandate = {
   principal: Address;
   agent: Address;
-  /** Token the principal funds payments with; amounts below are in its units. */
+  /**
+   * Whose tokens pay, signed so a mandate cannot switch its funding source: the principal for
+   * payByNameUnderMandate, the agent (a smart account) for payByNameFromCallerUnderMandate.
+   */
+  payer: Address;
+  /** Token the payments are funded with; amounts below are in its units. */
   token: Address;
   perInvoiceCap: bigint;
   dailyBudget: bigint;
@@ -21,6 +26,7 @@ export const MANDATE_TYPES = {
   Mandate: [
     { name: "principal", type: "address" },
     { name: "agent", type: "address" },
+    { name: "payer", type: "address" },
     { name: "token", type: "address" },
     { name: "perInvoiceCap", type: "uint256" },
     { name: "dailyBudget", type: "uint256" },
