@@ -24,13 +24,13 @@ import {
   type Mandate,
 } from "../src/index.ts";
 
-// Type strings copied from C1's contracts/src/VouchSettlement.sol (branch fm/am-c1, commit 3ce0af7).
+// Type strings copied from C1's contracts/src/VouchSettlement.sol (branch fm/am-c1; Mandate as of 4dc1682).
 const C1_INVOICE_TYPE =
   "Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)";
 const C1_WITNESS_TYPE_STRING =
   "Invoice witness)Invoice(string seller,bytes32 invoiceId,address tokenOut,uint256 amountOut,bytes32 poolId)TokenPermissions(address token,uint256 amount)";
 const C1_MANDATE_TYPE =
-  "Mandate(address principal,address agent,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)";
+  "Mandate(address principal,address agent,address payer,address token,uint256 perInvoiceCap,uint256 dailyBudget,string sellerScope,uint64 expiry,bytes32 salt)";
 // Permit2 SignatureTransfer: the stub every witness type string is appended to.
 const PERMIT2_WITNESS_STUB =
   "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,";
@@ -116,6 +116,7 @@ describe("mandate", () => {
   const m: Mandate = {
     principal: principal.address,
     agent: "0xacCF14FD21Bf422f39006B5700FD581Cd45F5f31",
+    payer: "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
     token: TEST_USDC,
     perInvoiceCap: 5_000_000n,
     dailyBudget: 20_000_000n,
@@ -128,11 +129,11 @@ describe("mandate", () => {
     const structHash = keccak256(
       encodeAbiParameters(
         [
-          { type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" },
+          { type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "address" },
           { type: "uint256" }, { type: "uint256" }, { type: "bytes32" }, { type: "uint64" }, { type: "bytes32" },
         ],
         [
-          keccak256(stringToBytes(C1_MANDATE_TYPE)), m.principal, m.agent, m.token,
+          keccak256(stringToBytes(C1_MANDATE_TYPE)), m.principal, m.agent, m.payer, m.token,
           m.perInvoiceCap, m.dailyBudget, keccak256(stringToBytes(m.sellerScope)), m.expiry, m.salt,
         ],
       ),
