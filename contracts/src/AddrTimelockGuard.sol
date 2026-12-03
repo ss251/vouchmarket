@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {IAddressSetter} from "./interfaces/IENSv2.sol";
+import {IUniversalResolverV2, IAddressSetter} from "./interfaces/IENSv2.sol";
+import {ENSv2ReaderLib} from "./libraries/ENSv2ReaderLib.sol";
 
 /// @title AddrTimelockGuard
-/// @notice Holds the address-setting role on an ENSv2 PermissionedResolver so that changing where a
-///         name gets paid takes two keys and a delay.
+/// @notice Holds the address-setting role on ENSv2 PermissionedResolvers so that changing where an
+///         agent's name gets paid takes a request, a delay, and no veto.
 ///
-///         The owner proposes a new address. It can be executed by anyone once `delay` has passed,
-///         unless the sentinel vetoes it first. The owner cannot shorten the delay and cannot set
-///         an address directly; the sentinel can only veto. Neither key alone can redirect payments.
+///         A change can be requested by the name itself (its current ETH address) or by the org key.
+///         It applies only after `delay`, and the sentinel can veto it until then. Every reader of
+///         the ENS record, not only our settlement, therefore sees an address that survived the
+///         veto window. Neither the org key nor the sentinel can redirect payments on its own: the
+///         org cannot skip the delay, and the sentinel can only veto.
 ///
-///         For this to hold, the guard must be the only holder of ROLE_SET_ADDRESS (and its admin
-///         bit) on the resolver. Any other authority over the name (registry roles that can swap
-///         the resolver, resolver upgrade rights) sits outside this contract and must be removed
-///         or documented separately.
+///         The guard serves any number of names; it finds each name's resolver through the Universal
+///         Resolver at execution. For the guarantee to hold, the guard must be the only holder of
+///         the resolver's address-setting role (and its admin bit). Any other authority over a name
+///         (registry roles that can replace the resolver, resolver upgrade rights) sits outside this
+///         contract and must be removed or documented.
 contract AddrTimelockGuard {
     enum Status {
         None,
@@ -24,100 +28,118 @@ contract AddrTimelockGuard {
         Executed
     }
 
-    struct Rotation {
+    struct Change {
         bytes dnsName;
-        uint256 coinType;
+        bytes32 node;
         address newAddr;
+        address requester;
         uint64 executeAfter;
         Status status;
     }
 
-    IAddressSetter public immutable resolver;
-    address public immutable owner;
+    uint256 internal constant COIN_TYPE_ETH = 60;
+
+    IUniversalResolverV2 public immutable universalResolver;
+    address public immutable org;
     address public immutable sentinel;
     uint64 public immutable delay;
 
-    uint256 public rotationCount;
-    mapping(bytes32 rotationId => Rotation) internal _rotations;
-    /// @notice Last time an address change was executed through this guard, keyed by keccak256(dnsName).
-    mapping(bytes32 nameHash => uint64) public lastExecutedAt;
+    uint256 public changeCount;
+    mapping(bytes32 changeId => Change) internal _changes;
+    mapping(bytes32 node => uint256) public pendingChanges;
 
-    event AddrRotationProposed(
-        bytes32 indexed rotationId, bytes dnsName, uint256 coinType, address indexed newAddr, uint64 executeAfter
+    event AddressChangeRequested(
+        bytes32 indexed changeId, bytes32 indexed node, address indexed newAddr, address requester, uint64 executeAfter
     );
-    event AddrRotationVetoed(bytes32 indexed rotationId, address indexed sentinel);
-    event AddrRotationCancelled(bytes32 indexed rotationId);
-    event AddrRotationExecuted(bytes32 indexed rotationId, bytes dnsName, uint256 coinType, address indexed newAddr);
+    event AddressChangeVetoed(bytes32 indexed changeId, address indexed sentinel);
+    event AddressChangeCancelled(bytes32 indexed changeId);
+    event AddressChangeExecuted(bytes32 indexed changeId, bytes32 indexed node, address indexed newAddr);
 
-    error OnlyOwner();
+    error NotNameOrOrg(address caller, address nameAddr);
     error OnlySentinel();
-    error RotationNotFound(bytes32 rotationId);
-    error RotationAlreadyFinalized(bytes32 rotationId, Status status);
-    error TimelockNotExpired(bytes32 rotationId, uint64 executeAfter);
+    error OnlyRequesterOrOrg();
+    error ChangeNotFound(bytes32 changeId);
+    error ChangeAlreadyFinalized(bytes32 changeId, Status status);
+    error TimelockNotExpired(bytes32 changeId, uint64 executeAfter);
+    error NameNotResolvable(bytes dnsName);
     error ZeroAddress();
-    error SameKeyForOwnerAndSentinel();
+    error SameKeyForOrgAndSentinel();
 
-    constructor(IAddressSetter _resolver, address _owner, address _sentinel, uint64 _delay) {
-        if (address(_resolver) == address(0) || _owner == address(0) || _sentinel == address(0)) revert ZeroAddress();
-        if (_owner == _sentinel) revert SameKeyForOwnerAndSentinel();
-        resolver = _resolver;
-        owner = _owner;
+    constructor(IUniversalResolverV2 _universalResolver, address _org, address _sentinel, uint64 _delay) {
+        if (address(_universalResolver) == address(0) || _org == address(0) || _sentinel == address(0)) {
+            revert ZeroAddress();
+        }
+        if (_org == _sentinel) revert SameKeyForOrgAndSentinel();
+        universalResolver = _universalResolver;
+        org = _org;
         sentinel = _sentinel;
         delay = _delay;
     }
 
-    /// @notice Queue an address change for `dnsName` (DNS-encoded) on `coinType`.
-    function proposeAddrRotation(bytes calldata dnsName, uint256 coinType, address newAddr)
-        external
-        returns (bytes32 rotationId)
-    {
-        if (msg.sender != owner) revert OnlyOwner();
+    /// @notice Queue a change of `dnsName`'s ETH address to `newAddr`.
+    /// @dev Callable by the name's current address or the org key.
+    function requestAddressChange(bytes calldata dnsName, address newAddr) external returns (bytes32 changeId) {
         if (newAddr == address(0)) revert ZeroAddress();
-        rotationId = keccak256(abi.encode(address(this), ++rotationCount, dnsName, coinType, newAddr));
+        (ENSv2ReaderLib.ReadStatus status, ENSv2ReaderLib.Payee memory p) =
+            ENSv2ReaderLib.readPayee(universalResolver, dnsName);
+        if (status != ENSv2ReaderLib.ReadStatus.Ok) revert NameNotResolvable(dnsName);
+        if (msg.sender != org && (msg.sender != p.addr || p.addr == address(0))) revert NotNameOrOrg(msg.sender, p.addr);
+
+        changeId = keccak256(abi.encode(address(this), ++changeCount, p.node, newAddr));
         uint64 executeAfter = uint64(block.timestamp) + delay;
-        _rotations[rotationId] = Rotation({
+        _changes[changeId] = Change({
             dnsName: dnsName,
-            coinType: coinType,
+            node: p.node,
             newAddr: newAddr,
+            requester: msg.sender,
             executeAfter: executeAfter,
             status: Status.Pending
         });
-        emit AddrRotationProposed(rotationId, dnsName, coinType, newAddr, executeAfter);
+        ++pendingChanges[p.node];
+        emit AddressChangeRequested(changeId, p.node, newAddr, msg.sender, executeAfter);
     }
 
-    /// @notice Block a pending rotation. Only the sentinel; works until the rotation executes.
-    function vetoRotation(bytes32 rotationId) external {
+    /// @notice Block a pending change. Sentinel only.
+    function vetoAddressChange(bytes32 changeId) external {
         if (msg.sender != sentinel) revert OnlySentinel();
-        Rotation storage r = _pending(rotationId);
-        r.status = Status.Vetoed;
-        emit AddrRotationVetoed(rotationId, msg.sender);
+        Change storage c = _pending(changeId);
+        c.status = Status.Vetoed;
+        --pendingChanges[c.node];
+        emit AddressChangeVetoed(changeId, msg.sender);
     }
 
-    /// @notice Withdraw a pending rotation. Only the owner.
-    function cancelRotation(bytes32 rotationId) external {
-        if (msg.sender != owner) revert OnlyOwner();
-        Rotation storage r = _pending(rotationId);
-        r.status = Status.Cancelled;
-        emit AddrRotationCancelled(rotationId);
+    /// @notice Withdraw a pending change. Its requester or the org key.
+    function cancelAddressChange(bytes32 changeId) external {
+        Change storage c = _pending(changeId);
+        if (msg.sender != c.requester && msg.sender != org) revert OnlyRequesterOrOrg();
+        c.status = Status.Cancelled;
+        --pendingChanges[c.node];
+        emit AddressChangeCancelled(changeId);
     }
 
-    /// @notice Apply a rotation whose delay has passed without a veto. Anyone may call.
-    function executeAddrRotation(bytes32 rotationId) external {
-        Rotation storage r = _pending(rotationId);
-        if (block.timestamp < r.executeAfter) revert TimelockNotExpired(rotationId, r.executeAfter);
-        r.status = Status.Executed;
-        lastExecutedAt[keccak256(r.dnsName)] = uint64(block.timestamp);
-        resolver.setAddress(r.dnsName, r.coinType, abi.encodePacked(r.newAddr));
-        emit AddrRotationExecuted(rotationId, r.dnsName, r.coinType, r.newAddr);
+    /// @notice Apply a change whose delay has passed without a veto. Anyone may call.
+    function executeAddressChange(bytes32 changeId) external {
+        Change storage c = _pending(changeId);
+        if (block.timestamp < c.executeAfter) revert TimelockNotExpired(changeId, c.executeAfter);
+        c.status = Status.Executed;
+        --pendingChanges[c.node];
+        (address resolver,,) = universalResolver.findResolver(c.dnsName);
+        if (resolver == address(0)) revert NameNotResolvable(c.dnsName);
+        IAddressSetter(resolver).setAddress(c.dnsName, COIN_TYPE_ETH, abi.encodePacked(c.newAddr));
+        emit AddressChangeExecuted(changeId, c.node, c.newAddr);
     }
 
-    function getRotation(bytes32 rotationId) external view returns (Rotation memory) {
-        return _rotations[rotationId];
+    function hasPendingChange(bytes32 node) external view returns (bool) {
+        return pendingChanges[node] != 0;
     }
 
-    function _pending(bytes32 rotationId) internal view returns (Rotation storage r) {
-        r = _rotations[rotationId];
-        if (r.status == Status.None) revert RotationNotFound(rotationId);
-        if (r.status != Status.Pending) revert RotationAlreadyFinalized(rotationId, r.status);
+    function getChange(bytes32 changeId) external view returns (Change memory) {
+        return _changes[changeId];
+    }
+
+    function _pending(bytes32 changeId) internal view returns (Change storage c) {
+        c = _changes[changeId];
+        if (c.status == Status.None) revert ChangeNotFound(changeId);
+        if (c.status != Status.Pending) revert ChangeAlreadyFinalized(changeId, c.status);
     }
 }
