@@ -6,8 +6,6 @@
       "name": "agentic-markets",
       "devDependencies": {
         "@types/bun": "latest",
-      },
-      "peerDependencies": {
         "typescript": "^5",
       },
     },
