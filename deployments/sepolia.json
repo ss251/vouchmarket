@@ -1015,6 +1015,73 @@
         "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
         "tx": "0x8c4cee4f18051f735fe82139c14fc36d54f4e5041274cda373793aa3f09b0333"
       }
+    },
+    "verification": {
+      "verifier": "sourcify",
+      "compiler": "0.8.37+commit.f401782d",
+      "verifiedAt": "2026-12-04T07:36Z",
+      "contracts": {
+        "CharterSettlement": {
+          "address": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6?tab=contract"
+        },
+        "DelistingHook": {
+          "address": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xD103a23aF8013eEf083B17541EF63D5D3d91A880?tab=contract"
+        },
+        "StockPoolHook": {
+          "address": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4deffBD596F02239003aBC9d12B65f1e271cE080?tab=contract"
+        },
+        "VouchMarket": {
+          "address": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0?tab=contract"
+        },
+        "VouchPoolSeeder": {
+          "address": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa?tab=contract"
+        },
+        "VouchPriceFeed": {
+          "address": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A?tab=contract"
+        },
+        "tUSDC": {
+          "address": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xC5874D890A20194357B37E5ED782B15fd7F2B045?tab=contract"
+        },
+        "tNVDA": {
+          "address": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x0D0e1F3b622A9fFB17653580626d58C549242A13?tab=contract"
+        },
+        "tANT": {
+          "address": "0xeeb00315915e0209276E45A1220BF558351b3060",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xeeb00315915e0209276E45A1220BF558351b3060",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xeeb00315915e0209276E45A1220BF558351b3060?tab=contract"
+        },
+        "tSPCX": {
+          "address": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7?tab=contract"
+        },
+        "tCOIN": {
+          "address": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4?tab=contract"
+        },
+        "tSPY": {
+          "address": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb?tab=contract"
+        }
+      }
     }
   }
 }
