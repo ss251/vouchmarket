@@ -595,9 +595,16 @@ What every `prepare` route returns: the transactions the wallet sends, in order.
   "transactions": [
     {
       "step": "approve",
-      "description": "Let the auction take up to 2,000 USDC.",
+      "description": "Let Permit2 move up to 2,000 USDC for the auction.",
       "to": "0x240b0316DF57887DbBe58b586508b19e633A14Aa",
       "data": "0x095ea7b3...",
+      "value": "0"
+    },
+    {
+      "step": "approve",
+      "description": "Let the auction take up to 2,000 USDC.",
+      "to": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "data": "0x87517c45...",
       "value": "0"
     },
     {
@@ -749,6 +756,11 @@ share an axis. `sharePriceUsd` is `null` while the pool is halted.
 | `GET /v1/ipos/:name/bids` | `bidder` (address), `cursor`, `limit` | `Bid[]` |
 | `POST /v1/ipos/:name/bids/prepare` | `{ "bidder": "0x...", "budgetUsd": "2000", "maxPriceUsd": "1.20" }` | `PreparedTransactions`; `quote` below. |
 | `POST /v1/ipos/:name/claim/prepare` | `{ "bidder": "0x..." }` | `PreparedTransactions` that claim every claimable bid's shares and refund. |
+
+A bid takes up to three transactions, because the auction pulls USDC through Permit2: an ERC-20
+`approve` of USDC to Permit2 (once per wallet), a Permit2 `approve` of the auction as spender, and the
+auction's `submitBid`. The maximum price is rounded down to the auction's tick size. A step the wallet
+already has in place (an allowance that still covers the budget and has not expired) is left out.
 
 The bid quote estimates the fill if the auction ended now:
 
