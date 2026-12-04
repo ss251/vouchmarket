@@ -16,6 +16,17 @@
         "viem": "2.58.8",
       },
     },
+    "packages/agents": {
+      "name": "@agentic-markets/agents",
+      "version": "0.1.0",
+    },
+    "packages/api-types": {
+      "name": "@agentic-markets/api-types",
+      "version": "0.1.0",
+      "devDependencies": {
+        "viem": "2.58.8",
+      },
+    },
     "packages/ens": {
       "name": "@agentic-markets/ens",
       "version": "0.1.0",
@@ -36,6 +47,17 @@
         "viem": "2.58.8",
       },
     },
+    "packages/prices": {
+      "name": "@agentic-markets/prices",
+      "version": "0.1.0",
+      "dependencies": {
+        "viem": "2.58.8",
+      },
+    },
+    "packages/signals": {
+      "name": "@agentic-markets/signals",
+      "version": "0.1.0",
+    },
     "packages/witness": {
       "name": "@agentic-markets/witness",
       "version": "0.1.0",
@@ -50,9 +72,17 @@
 
     "@agentic-markets/abis": ["@agentic-markets/abis@workspace:packages/abis"],
 
+    "@agentic-markets/agents": ["@agentic-markets/agents@workspace:packages/agents"],
+
+    "@agentic-markets/api-types": ["@agentic-markets/api-types@workspace:packages/api-types"],
+
     "@agentic-markets/ens": ["@agentic-markets/ens@workspace:packages/ens"],
 
     "@agentic-markets/governed": ["@agentic-markets/governed@workspace:packages/governed"],
+
+    "@agentic-markets/prices": ["@agentic-markets/prices@workspace:packages/prices"],
+
+    "@agentic-markets/signals": ["@agentic-markets/signals@workspace:packages/signals"],
 
     "@agentic-markets/witness": ["@agentic-markets/witness@workspace:packages/witness"],
 
