@@ -8,7 +8,7 @@
 //
 // Before it: C1's DeployMarket on the chain, report.ts and keep.ts once, configure-treasuries.ts.
 
-import { erc20Abi, getAddress, parseUnits, type Account, type Address, type Hex } from "viem";
+import { erc20Abi, getAddress, maxUint256, parseUnits, type Account, type Address, type Hex } from "viem";
 import { charterSettlementAbi, continuousClearingAuctionAbi, testStockAbi, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { route } from "@agentic-markets/agents/charter";
@@ -17,7 +17,7 @@ import { readDeployments } from "@agentic-markets/ens/deployments";
 import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { agentTrade, sponsorAdoptCharter, sponsorApprove, type CallOutcome, type TreasuryCtx } from "@agentic-markets/governed/treasury";
-import { bid, floorPriceQ96, listAgent, migrate, q96ToUsd, settleBid } from "../src/ipo.ts";
+import { bid, listAgent, migrate, PERMIT2, q96ToUsd, settleBid } from "../src/ipo.ts";
 
 const label = process.argv[2] ?? "ai-bull";
 const pc = publicClient();
@@ -39,9 +39,11 @@ const universe = strategy.universe.filter((s) => mc.stocks[s]);
 const summary: Record<string, unknown> = { label, treasury, chain: local ? "sepolia-fork" : "sepolia" };
 const tx = (h: Hex) => (local ? h : `https://sepolia.etherscan.io/tx/${h}`);
 
-async function mine(blocks: bigint) {
-  if (local) await pc.request({ method: "anvil_mine" as never, params: [`0x${blocks.toString(16)}`] as never });
-  else while ((await pc.getBlockNumber()) < blocks) await Bun.sleep(6000);
+async function untilBlock(target: bigint) {
+  const now = await pc.getBlockNumber();
+  if (now >= target) return;
+  if (local) await pc.request({ method: "anvil_mine" as never, params: [`0x${(target - now).toString(16)}`] as never });
+  else while ((await pc.getBlockNumber()) < target) await Bun.sleep(4000);
 }
 async function fund(a: Account, usdcAmount: bigint) {
   if (local) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
@@ -52,6 +54,17 @@ async function fund(a: Account, usdcAmount: bigint) {
 
 // ---- 1. IPO
 console.log(`1. ${label} IPO through VouchMarket and the Launchpad (treasury ${treasury})`);
+const amounts = [4000n, 3000n, 2000n];
+const premiums = [150n, 140n, 130n];
+for (const [i, b] of bidders.entries()) {
+  await fund(b, amounts[i]! * 10n ** 6n);
+  const allowance = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [b.address, PERMIT2] });
+  if (allowance < amounts[i]! * 10n ** 6n) {
+    const wc = walletClient(b);
+    await pc.waitForTransactionReceipt({ hash: await wc.writeContract({ account: b, chain: wc.chain, address: usdc, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] }) });
+  }
+}
+console.log(`   bidders funded with ${amounts.join(", ")} tUSDC and Permit2 approved`);
 if (local) await pc.request({ method: "anvil_setBalance" as never, params: [sponsor.address, "0x16345785D8A0000"] as never });
 const listing = await listAgent(pc, sponsor, mc.market, {
   label,
@@ -64,21 +77,16 @@ const listing = await listAgent(pc, sponsor, mc.market, {
   lpRateMps: 5_000_000,
 });
 console.log(`   listed: share ${listing.share}, auction ${listing.auction}  ${tx(listing.listTx)}`);
-await mine(listing.startBlock + (local ? 0n : 0n) - (await pc.getBlockNumber()) > 0n ? listing.startBlock - (await pc.getBlockNumber()) : 0n);
+await untilBlock(listing.startBlock);
 const bids: { bidder: Address; id: bigint; maxUsd: number; amount: string; hash: Hex }[] = [];
-const amounts = [4000n, 3000n, 2000n];
-const premiums = [150n, 140n, 130n];
 for (const [i, b] of bidders.entries()) {
-  await fund(b, amounts[i]! * 10n ** 6n);
   const max = (listing.floor * premiums[i]!) / 100n;
   const r = await bid(pc, b, usdc, listing.auction, max, amounts[i]! * 10n ** 6n);
   bids.push({ bidder: b.address, id: r.bidId, maxUsd: q96ToUsd(max), amount: amounts[i]!.toString(), hash: r.hash });
   console.log(`   bid ${amounts[i]} USDC at up to ${q96ToUsd(max)} from ${b.address}  ${tx(r.hash)}`);
-  if (local) await mine(2n);
+  if (local) await untilBlock((await pc.getBlockNumber()) + 2n);
 }
-const now = await pc.getBlockNumber();
-if (local) await mine(listing.endBlock + 2n - now);
-else await mine(listing.endBlock + 2n);
+await untilBlock(listing.endBlock + 2n);
 const m = await migrate(pc, relayer, listing.auction, mc.market, listing.share);
 const clearing = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "clearingPrice" });
 const raised = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "currencyRaised" });
