@@ -425,7 +425,7 @@ export function fxMarket(now: number): Market {
     name: "vouchmarket.eth",
     chainId: 11155111,
     marketOpen: false,
-    counts: { scheduled: 0, auction: 1, listed: 2, delisting: 0, redeemable: 1, closed: 0, failed: 0 },
+    counts: { scheduled: 0, auction: 1, ended: 0, listed: 2, delisting: 0, redeemable: 1, closed: 0, failed: 0 },
     totals: { navUsd: d6(12440 + 8362 + 1079.68), raisedUsd: d6(11800 + 8400 + 10000), paidOutUsd: d6(6632.32) },
     contracts: {
       liquidityLauncher: "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",

@@ -33,7 +33,7 @@ export function fixtureGet(path: string, now = Date.now()): Envelope<unknown> {
 
   if (p[0] === "market") return env(fxMarket(now));
   if (p[0] === "agents" && p.length === 1) {
-    const statuses = (q.get("status") ?? "scheduled,auction,listed,delisting,redeemable,failed").split(",");
+    const statuses = (q.get("status") ?? "scheduled,auction,ended,listed,delisting,redeemable,failed").split(",");
     const sort = q.get("sort") ?? "return";
     const key: Record<string, (a: AgentSummary) => number> = {
       return: (a) => a.returnPct ?? -Infinity,

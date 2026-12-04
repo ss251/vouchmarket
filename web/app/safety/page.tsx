@@ -18,7 +18,7 @@ const NEVER = [
 ] as const;
 
 export default async function SafetyPage() {
-  const agents = await api.agents({ status: "auction,listed,delisting,redeemable,closed" });
+  const agents = await api.agents({ status: "auction,ended,listed,delisting,redeemable,closed" });
   const lists = await Promise.all(agents.data.map((a) => api.trades(a.label, "refused,held,denied,expired")));
   const stopped = lists.flatMap((l) => l.data).sort((x, y) => y.time.localeCompare(x.time));
   const counts = new Map<string, number>();

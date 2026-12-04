@@ -14,7 +14,7 @@ import { TradePanel } from "@/components/TradePanel";
 import { TradeRow } from "@/components/TradeRow";
 import { AgentMark, Card, Change, DemoNote, ExtLink, Pill, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase, getOrNull } from "@/lib/api";
-import type { Agent, AgentStatus } from "@/lib/api-types";
+import type { Agent, AgentStatus, Ipo } from "@/lib/api-types";
 import { fmtCompactUsd, fmtDate, fmtNum, fmtSharePrice, fmtUsd } from "@/lib/format";
 import { n, ticker } from "@/lib/num";
 
@@ -30,6 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const STATUS: Record<AgentStatus, { text: string; tone: "live" | "neutral" | "held" | "guard" }> = {
   scheduled: { text: "IPO scheduled", tone: "neutral" },
   auction: { text: "IPO live", tone: "live" },
+  ended: { text: "IPO ended", tone: "neutral" },
   listed: { text: "Listed", tone: "live" },
   delisting: { text: "Delisting", tone: "held" },
   redeemable: { text: "Delisted, redeeming", tone: "neutral" },
@@ -37,8 +38,8 @@ const STATUS: Record<AgentStatus, { text: string; tone: "live" | "neutral" | "he
   failed: { text: "IPO failed", tone: "guard" },
 };
 
-function Head({ a, ipoEnded = false }: { a: Agent; ipoEnded?: boolean }) {
-  const s = ipoEnded ? { text: "IPO ended", tone: "neutral" as const } : STATUS[a.status];
+function Head({ a, ipoStatus }: { a: Agent; ipoStatus?: Ipo["status"] }) {
+  const s = ipoStatus === "ended" || ipoStatus === "listed" ? STATUS.ended : STATUS[a.status];
   return (
     <div className="mb-6">
       <Link href="/" className="text-[13px] text-muted hover:text-ink">Market</Link>
@@ -78,7 +79,7 @@ export default async function AgentPage({ params }: Props) {
   const a = loaded.data;
   const base = apiBase();
 
-  if (a.status === "auction" || a.status === "scheduled" || a.status === "failed") {
+  if (a.status === "scheduled" || a.status === "auction" || a.status === "ended" || a.status === "failed") {
     const ipo = await getOrNull(api.ipo(a.label));
     if (!ipo) {
       return (
@@ -109,7 +110,7 @@ export default async function AgentPage({ params }: Props) {
       <>
         <LiveRefresh base={loaded.source === "live" ? base : ""} types="ipo,bid,agent" agent={a.name} />
         <DemoNote source={loaded.source} />
-        <Head a={a} ipoEnded={i.status === "ended" || i.status === "listed"} />
+        <Head a={a} ipoStatus={i.status} />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-8">
             <Card className="p-5">

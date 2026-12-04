@@ -143,3 +143,14 @@ test("a stream that opens but stays silent falls back to polling once it misses 
   await expect(page.locator("[data-live=polling]")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
 });
+
+test("the live feed words an IPO's opening and its ending as two different events", async ({ page, request }) => {
+  await request.post(`${MOCK}/__emit-ipo`, { data: { status: "auction" } });
+  await request.post(`${MOCK}/__emit-ipo`, { data: { status: "ended" } });
+  await page.goto("/");
+  const bull = page.locator("[data-ipo-status]").filter({ hasText: "ai-bull" });
+  await expect(bull).toHaveCount(2);
+  await expect(bull.filter({ hasText: "opened its IPO auction" })).toHaveCount(1);
+  await expect(bull.filter({ hasText: "ai-bull's IPO auction ended" })).toHaveCount(1);
+  await expect(page.getByText(/Cleared at \$1\.1398; 8,000 of 8,000 shares sold, \$9,000 raised/)).toBeVisible();
+});

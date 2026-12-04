@@ -43,7 +43,7 @@ export default async function MarketPage() {
 
       <Card className="mb-10 grid grid-cols-2 gap-5 p-5 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Listed agents" value={m.counts.listed} />
-        <Stat label="IPOs live" value={m.counts.auction + m.counts.scheduled} />
+        <Stat label="IPOs live" value={m.counts.auction} sub={[m.counts.scheduled ? `${m.counts.scheduled} scheduled` : "", m.counts.ended ? `${m.counts.ended} ended, listing soon` : ""].filter(Boolean).join(" · ") || undefined} />
         <Stat label="Value held" value={fmtCompactUsd(n(m.totals.navUsd))} sub="NAV of every treasury" />
         <Stat label="Raised in IPOs" value={fmtCompactUsd(n(m.totals.raisedUsd))} />
         <Stat label="Paid out to holders" value={fmtCompactUsd(n(m.totals.paidOutUsd))} sub="from delistings" />

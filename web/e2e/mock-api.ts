@@ -1,7 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { ApiError, fixtureGet } from "../lib/api";
-import type { Bid, MarketEvent, Portfolio, Price, Trade } from "../lib/api-types";
-import { DEMO_HOLDER, fxApprovals, fxTrades } from "../lib/fixtures";
+import type { Bid, Ipo, MarketEvent, Portfolio, Price, Trade } from "../lib/api-types";
+import { DEMO_HOLDER, fxApprovals, fxIpos, fxTrades } from "../lib/fixtures";
 
 // A stand-in for the VouchMarket API on :18791: GETs answer from the fixtures, prepare routes return
 // canned transactions, so the dashboard's write flows run end to end against a stub wallet. The /__ routes
@@ -13,14 +13,24 @@ const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\
 
 const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
+function push(type: MarketEvent["type"], agent: string, data: unknown): MarketEvent {
+  const event = { seq: 4200 + state.emitted.length, type, time: asOf().time, agent, data } as MarketEvent;
+  state.emitted.push(event);
+  for (const c of state.clients) c.write(`id: ${event.seq}\nevent: ${type}\ndata: ${JSON.stringify(event)}\n\n`);
+  return event;
+}
+
 function emitTrade(): MarketEvent {
   const base = fxTrades(Date.now()).find((t) => t.agent === "ai-bull.vouchmarket.eth" && t.status === "refused") as Trade;
   const trade: Trade = { ...base, id: `trd_live_${state.emitted.length + 1}`, symbol: "tAAPL", reason: "Live test: Apple broke out of its 1-hour range, so buy 3 shares.", time: asOf().time };
-  const event = { seq: 4200 + state.emitted.length, type: "trade", time: trade.time, agent: trade.agent, data: trade } as MarketEvent;
-  state.emitted.push(event);
   state.trades.unshift(trade);
-  for (const c of state.clients) c.write(`id: ${event.seq}\nevent: trade\ndata: ${JSON.stringify(event)}\n\n`);
-  return event;
+  return push("trade", trade.agent, trade);
+}
+
+function emitIpo(status: Ipo["status"]): MarketEvent {
+  const base = fxIpos(Date.now())[0];
+  const ended = status === "ended";
+  return push("ipo", "ai-bull.vouchmarket.eth", { ...base, agent: "ai-bull.vouchmarket.eth", status, clearingPriceUsd: ended ? "1.139800" : base.floorPriceUsd, soldShares: ended ? base.sharesForSale : "0", soldPct: ended ? 100 : 0, raisedUsd: ended ? "9000.000000" : "0.000000", bidders: ended ? 3 : 0 });
 }
 
 function stream(res: ServerResponse, after: number) {
@@ -62,6 +72,7 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
   },
   "/__state": (b) => Object.assign(state, b) && {},
   "/__emit": () => emitTrade(),
+  "/__emit-ipo": (b) => emitIpo(b.status as Ipo["status"]),
   "/v1/ipos/momentum-v2/bids/prepare": (b) => ({ chainId: 11155111, transactions: [tx("approve", "Let the auction take your USDC."), tx("bid", `Bid ${b.budgetUsd} USDC.`)], quote: { clearingPriceUsd: "1.020000", estimatedShares: "490.19", estimatedSpendUsd: "500.000000", fillsAtCurrentPrice: true } }),
   "/v1/agents/ai-bull/quote": (b) => ({ quoteId: "q_test", agent: "ai-bull.vouchmarket.eth", side: b.side, inUsd: "250.000000", outShares: "196.62", priceUsd: "1.271500", navPerShareUsd: "1.244000", premiumPct: 2.21, priceImpactPct: 0.08, minOut: b.side === "sell" ? "126.48" : "195.64", route: "Uniswap v4 AI-BULL/USDC", expiresAt: new Date(Date.now() + 30_000).toISOString().replace(/\.\d{3}Z$/, "Z"), permit: { domain: { name: "Permit2" }, types: { PermitSingle: [{ name: "spender", type: "address" }] }, primaryType: "PermitSingle", message: { spender: USDC } }, approval: null }),
   "/v1/swaps/prepare": () => ({ chainId: 11155111, transactions: [tx("swap", "Swap AI-BULL on its v4 pool.")], quote: {} }),
