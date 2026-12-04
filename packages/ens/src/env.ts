@@ -45,9 +45,46 @@ export function writeRpcUrls(): string[] {
 /**
  * Text with every keyed RPC URL hidden, for logs and error messages: viem puts the request URL in its
  * errors, and a URL with a path or query (such as an Alchemy endpoint) carries an API key. A path segment or
- * query value of 16 characters or more is hidden on its own too.
+ * query value of 16 characters or more is hidden on its own too. Any other URL in the text that carries a
+ * key-like path segment or query value (20 or more letters, digits, - or _, not 0x-hex) loses its path and
+ * query as well, so a key from a list this process was not given is hidden too.
  */
 export function hideRpcUrls(text: string, urls: readonly string[] = [...rpcUrls(), ...writeRpcUrls()]): string {
+  return hideKeyedUrls(hideListed(text, urls));
+}
+
+const KEY_LIKE = /^(?!0x[0-9a-fA-F]+$)[A-Za-z0-9_-]{20,}$/;
+
+function hideKeyedUrls(text: string): string {
+  return text.replace(/https?:\/\/[^\s"'`<>\\]+/g, (u) => {
+    try {
+      const { origin, pathname, searchParams } = new URL(u);
+      const keyed = [...pathname.split("/"), ...searchParams.values()].some((s) => KEY_LIKE.test(s));
+      return keyed ? `${origin}/[hidden]` : u;
+    } catch {
+      return u;
+    }
+  });
+}
+
+let crashHandlerInstalled = false;
+/**
+ * Prints an uncaught error with its RPC URLs hidden and exits 1. A script that dies on a viem error would
+ * otherwise print the error's url field, key included, to its terminal or journal. Installed by the first
+ * public or wallet client.
+ */
+export function hideRpcUrlsOnCrash(): void {
+  if (crashHandlerInstalled) return;
+  crashHandlerInstalled = true;
+  const die = (e: unknown) => {
+    console.error(hideRpcUrls(Bun.inspect(e)));
+    process.exit(1);
+  };
+  process.on("uncaughtException", die);
+  process.on("unhandledRejection", die);
+}
+
+function hideListed(text: string, urls: readonly string[]): string {
   const secrets = urls.flatMap((u) => {
     try {
       const { pathname, search, searchParams } = new URL(u);
@@ -67,6 +104,7 @@ function transport(urls: string[]) {
 }
 
 export function publicClient(): PublicClient {
+  hideRpcUrlsOnCrash();
   return createPublicClient({ chain: sepolia, transport: transport(rpcUrls()) }) as PublicClient;
 }
 
@@ -89,6 +127,7 @@ export async function loadAccount(role: string): Promise<Account> {
 }
 
 export function walletClient(account: Account): WalletClient {
+  hideRpcUrlsOnCrash();
   return createWalletClient({ account, chain: sepolia, transport: transport(writeRpcUrls()) });
 }
 

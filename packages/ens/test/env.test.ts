@@ -42,6 +42,36 @@ describe("RPC selection", () => {
     expect(out).toContain("URL: /[hidden]");
   });
 
+  test("hideRpcUrls hides a keyed URL it was not given, and leaves explorer links whole", () => {
+    const text = 'url: "https://eth-sepolia.g.alchemy.com/v2/3a1PgiUyiXXXXXXXXXXXXXXXXXqLV" and https://mainnet.infura.io/v3/0123456789abcdef0123456789abcdef?x=1 see https://sepolia.etherscan.io/tx/0x22d73839d93e7bca8b9d67827e334877d5209938418f911290759d33c6f59c7a';
+    const out = hideRpcUrls(text, []);
+    expect(out).not.toContain("3a1PgiUyi");
+    expect(out).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(out).toContain('url: "https://eth-sepolia.g.alchemy.com/[hidden]"');
+    expect(out).toContain("https://mainnet.infura.io/[hidden]");
+    expect(out).toContain("https://sepolia.etherscan.io/tx/0x22d73839d93e7bca8b9d67827e334877d5209938418f911290759d33c6f59c7a");
+  });
+
+  test("a script that dies on an RPC error prints it with the key hidden", async () => {
+    const script = `import { hideRpcUrlsOnCrash } from "${import.meta.dir}/../src/env.ts";
+hideRpcUrlsOnCrash();
+await Bun.sleep(1);
+const e = Object.assign(new Error("RPC Request failed."), { url: "https://eth-sepolia.g.alchemy.com/v2/zzSecretKeyzz0123456789", details: "insufficient funds" });
+throw e;`;
+    const path = `${import.meta.dir}/.crash-${process.pid}.ts`;
+    await Bun.write(path, script);
+    try {
+      const p = Bun.spawnSync([process.execPath, path], { env: { ...process.env, SEPOLIA_RPC_URLS: "https://ethereum-sepolia-rpc.publicnode.com" } });
+      const out = p.stdout.toString() + p.stderr.toString();
+      expect(p.exitCode).toBe(1);
+      expect(out).toContain("RPC Request failed.");
+      expect(out).toContain("https://eth-sepolia.g.alchemy.com/[hidden]");
+      expect(out).not.toContain("zzSecretKeyzz");
+    } finally {
+      await Bun.file(path).delete();
+    }
+  });
+
   test("hideRpcUrls reads the configured lists by default", () => {
     set({ SEPOLIA_RPC_URLS: "https://public.example", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example/v2/s3cr3tkey" });
     expect(hideRpcUrls("failed at https://keyed.example/v2/s3cr3tkey")).toBe("failed at /[hidden]");
