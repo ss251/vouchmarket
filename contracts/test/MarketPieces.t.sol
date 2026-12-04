@@ -61,6 +61,21 @@ contract MarketPiecesTest is CharterFixture {
         assertFalse(open);
     }
 
+    function test_olderPriceIsIgnored() public {
+        vm.warp(1_000_000);
+        vm.startPrank(reporter);
+        feed.post(_one(address(nvda)), _uints(150e6), uint64(block.timestamp), true);
+        vm.expectEmit(true, false, false, true, address(feed));
+        emit VouchPriceFeed.OlderPriceIgnored(address(nvda), uint64(block.timestamp - 60), uint64(block.timestamp));
+        feed.post(_one(address(nvda)), _uints(90e6), uint64(block.timestamp - 60), true);
+        assertEq(feed.priceOf(address(nvda)).price, 150e6, "a late post does not roll the price back");
+        assertEq(feed.priceOf(address(nvda)).updatedAt, uint64(block.timestamp));
+
+        feed.post(_one(address(nvda)), _uints(151e6), uint64(block.timestamp), true);
+        assertEq(feed.priceOf(address(nvda)).price, 151e6, "a post observed at the same time replaces it");
+        vm.stopPrank();
+    }
+
     function test_refusesBadPosts() public {
         vm.startPrank(reporter);
         vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.InvalidPrice.selector, address(nvda), 0));

@@ -25,6 +25,7 @@ contract VouchPriceFeed {
     event ReporterSet(address indexed reporter, bool allowed);
     event PricePosted(address indexed token, uint256 price, uint64 observedAt, bool marketOpen);
     event PriceMarkedStale(address indexed token);
+    event OlderPriceIgnored(address indexed token, uint64 observedAt, uint64 updatedAt);
 
     error OnlyOwner(address caller);
     error OnlyReporter(address caller);
@@ -43,7 +44,8 @@ contract VouchPriceFeed {
     }
 
     /// @notice Post fresh prices observed at `observedAt`; each one clears the token's stale mark.
-    ///         A charter's price-age limit runs from `observedAt`.
+    ///         A charter's price-age limit runs from `observedAt`. A price observed before the one
+    ///         already stored is ignored, so a late transaction never rolls a price back.
     function post(address[] calldata tokens, uint256[] calldata prices, uint64 observedAt, bool marketOpen) external {
         if (!isReporter[msg.sender]) revert OnlyReporter(msg.sender);
         if (tokens.length != prices.length) revert LengthMismatch();
@@ -51,6 +53,11 @@ contract VouchPriceFeed {
         for (uint256 i; i < tokens.length; ++i) {
             uint256 p = prices[i];
             if (p == 0 || p > type(uint128).max) revert InvalidPrice(tokens[i], p);
+            uint64 updatedAt = _prices[tokens[i]].updatedAt;
+            if (observedAt < updatedAt) {
+                emit OlderPriceIgnored(tokens[i], observedAt, updatedAt);
+                continue;
+            }
             _prices[tokens[i]] = Price({price: uint128(p), updatedAt: observedAt, marketOpen: marketOpen, stale: false});
             emit PricePosted(tokens[i], p, observedAt, marketOpen);
         }
