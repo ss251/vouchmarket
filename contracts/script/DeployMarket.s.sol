@@ -12,6 +12,7 @@ import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {HookMiner} from "@uniswap/v4-periphery/src/utils/HookMiner.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
 import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
@@ -27,7 +28,7 @@ import {ILiquidityLauncher} from "../src/interfaces/ILiquidityLaunchpad.sol";
 
 /// @notice Deploys the plan-v3 market: test USDC and five test stocks, VouchPriceFeed,
 ///         CharterSettlement, VouchMarket, StockPoolHook and DelistingHook (both CREATE2-mined for
-///         BEFORE_INITIALIZE and BEFORE_SWAP), one stock pool per stock opened at its starting price
+///         BEFORE_INITIALIZE and BEFORE_SWAP, plus BEFORE_ADD_LIQUIDITY on the delisting hook), one stock pool per stock opened at its starting price
 ///         and seeded full range, and the keeper's starting inventory. Writes every address and pool
 ///         key to DEPLOYMENTS_OUT under `market`.
 ///
@@ -45,6 +46,7 @@ contract DeployMarket is Script {
     ILiquidityLauncher constant LAUNCHER = ILiquidityLauncher(0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0);
     address constant LBP_STRATEGY = 0x95434E898Af471945Cab33D5064d2aC1A6Ba2000;
     address constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
+    IPositionManager constant POSITION_MANAGER = IPositionManager(0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4);
 
     uint24 constant STOCK_POOL_FEE = 500;
     int24 constant STOCK_POOL_SPACING = 10;
@@ -94,7 +96,8 @@ contract DeployMarket is Script {
         VouchPriceFeed feed = new VouchPriceFeed(cfg.deployer);
         feed.setReporter(cfg.reporter, true);
         CharterSettlement settlement = new CharterSettlement(POOL_MANAGER, feed, IERC20(address(usdc)), cfg.deployer);
-        VouchMarket market = new VouchMarket(LAUNCHER, LBP_STRATEGY, address(usdc), settlement, cfg.deployer);
+        VouchMarket market =
+            new VouchMarket(LAUNCHER, LBP_STRATEGY, address(usdc), settlement, POSITION_MANAGER, cfg.deployer);
         d.usdc = address(usdc);
         d.feed = address(feed);
         d.settlement = address(settlement);
@@ -105,7 +108,9 @@ contract DeployMarket is Script {
         (, bytes32 salt) = HookMiner.find(CREATE2_DEPLOYER, flags, type(StockPoolHook).creationCode, args);
         d.stockHook = address(new StockPoolHook{salt: salt}(POOL_MANAGER, d.settlement, cfg.keeper, cfg.deployer));
         args = abi.encode(POOL_MANAGER, LBP_STRATEGY, d.market);
-        (, salt) = HookMiner.find(CREATE2_DEPLOYER, flags, type(DelistingHook).creationCode, args);
+        (, salt) = HookMiner.find(
+            CREATE2_DEPLOYER, flags | Hooks.BEFORE_ADD_LIQUIDITY_FLAG, type(DelistingHook).creationCode, args
+        );
         d.delistingHook = address(new DelistingHook{salt: salt}(POOL_MANAGER, LBP_STRATEGY, d.market));
 
         settlement.setStockPoolHook(d.stockHook);
