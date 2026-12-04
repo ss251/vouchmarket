@@ -832,14 +832,26 @@
             "transfer": "0xa9059cbb",
             "requestAndApprove": "0xde0df793"
           },
-          "settlement": null,
-          "tokens": []
+          "settlement": "0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
+          "tokens": [
+            "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+            "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
+            "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+            "0x886ACEcaAB559d0036D0249347310f841048b86d",
+            "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+            "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B"
+          ]
         },
         "policyTxs": [
           {
             "label": "role config (4)",
             "hash": "0x7afabfe4347b2ef25e6c207b9bad88b14c018cadf6cbea8969e8ca887acee345",
             "gasUsed": "8005963"
+          },
+          {
+            "label": "guard config (9)",
+            "hash": "0x693346686d6a83d12865ede3d195b629e269721940927edbd51515b1aa91abcd",
+            "gasUsed": "8439061"
           }
         ],
         "refusals": [
