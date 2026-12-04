@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
+import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+
+import {AgentShare} from "../src/AgentShare.sol";
+import {TestStock} from "../src/TestStock.sol";
+import {VouchPriceFeed} from "../src/VouchPriceFeed.sol";
+import {StockPoolHook} from "../src/StockPoolHook.sol";
+import {DelistingHook} from "../src/DelistingHook.sol";
+import {IInitializerHook} from "../src/interfaces/ILiquidityLaunchpad.sol";
+import {CharterFixture} from "./utils/CharterFixture.t.sol";
+
+contract MarketPiecesTest is CharterFixture {
+    using PoolIdLibrary for PoolKey;
+
+    address strategy = makeAddr("lbp-strategy");
+    address market = makeAddr("market");
+    DelistingHook delistingHook;
+
+    function setUp() public override {
+        super.setUp();
+        address a = address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0xDE11) << 144));
+        deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(pm, strategy, market), a);
+        delistingHook = DelistingHook(a);
+    }
+
+    // ---------------------------------------------------------------- feed
+
+    function test_onlyReporterPostsAndMarksStale() public {
+        vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.OnlyReporter.selector, address(this)));
+        feed.post(_one(address(nvda)), _uints(1), uint64(block.timestamp), true);
+        vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.OnlyReporter.selector, address(this)));
+        feed.markStale(_one(address(nvda)));
+        vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.OnlyOwner.selector, address(this)));
+        feed.setReporter(address(this), true);
+    }
+
+    function test_postClearsStaleAndLatestReadsBack() public {
+        vm.warp(1_000_000);
+        vm.startPrank(reporter);
+        feed.markStale(_one(address(nvda)));
+        feed.post(_one(address(nvda)), _uints(150_250_000), uint64(block.timestamp - 30), false);
+        vm.stopPrank();
+        (uint256 price, uint64 updatedAt, bool stale, bool open) = feed.latest(address(nvda));
+        assertEq(price, 150_250_000);
+        assertEq(updatedAt, block.timestamp - 30);
+        assertFalse(stale);
+        assertFalse(open);
+    }
+
+    function test_refusesBadPosts() public {
+        vm.startPrank(reporter);
+        vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.InvalidPrice.selector, address(nvda), 0));
+        feed.post(_one(address(nvda)), _uints(0), uint64(block.timestamp), true);
+        vm.expectRevert(abi.encodeWithSelector(VouchPriceFeed.ObservedInFuture.selector, uint64(block.timestamp + 1)));
+        feed.post(_one(address(nvda)), _uints(1), uint64(block.timestamp + 1), true);
+        vm.expectRevert(VouchPriceFeed.LengthMismatch.selector);
+        feed.post(_one(address(nvda)), new uint256[](2), uint64(block.timestamp), true);
+        vm.stopPrank();
+    }
+
+    // ---------------------------------------------------------------- tokens
+
+    function test_onlyIssuerMintsTestStock() public {
+        vm.expectRevert(abi.encodeWithSelector(TestStock.OnlyIssuer.selector, address(this)));
+        nvda.mint(address(this), 1);
+        assertEq(usdc.decimals(), 6);
+        assertEq(nvda.decimals(), 18);
+    }
+
+    function test_agentShareMintsOnceAndBurns() public {
+        AgentShare s = new AgentShare("ai-bull shares", "BULL", 1_000e18, address(this), address(treasury));
+        assertEq(s.totalSupply(), 1_000e18);
+        assertEq(s.treasury(), address(treasury));
+        s.burn(400e18);
+        assertEq(s.totalSupply(), 600e18);
+    }
+
+    // ---------------------------------------------------------------- stock pool hook
+
+    function test_stockPoolCreationIsGated() public {
+        PoolKey memory key = stockPoolKey(address(spy));
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(stockHook),
+                IHooks.beforeInitialize.selector,
+                abi.encodeWithSelector(StockPoolHook.UnauthorizedPoolCreator.selector, address(this)),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        pm.initialize(key, TickMath.getSqrtPriceAtTick(0));
+
+        key.fee = 10_001;
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(stockHook),
+                IHooks.beforeInitialize.selector,
+                abi.encodeWithSelector(StockPoolHook.PoolFeeTooHigh.selector, uint24(10_001)),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        vm.prank(deployer);
+        pm.initialize(key, TickMath.getSqrtPriceAtTick(0));
+    }
+
+    function test_onlyKeeperUsesKeeperSwap() public {
+        SwapParams memory params =
+            SwapParams({zeroForOne: true, amountSpecified: -1e6, sqrtPriceLimitX96: TickMath.MIN_SQRT_PRICE + 1});
+        vm.expectRevert(abi.encodeWithSelector(StockPoolHook.OnlyKeeper.selector, address(this)));
+        stockHook.keeperSwap(nvdaPool, params);
+
+        PoolKey memory foreign = stockPoolKey(address(nvda));
+        foreign.hooks = IHooks(address(0));
+        vm.expectRevert(StockPoolHook.ForeignPool.selector);
+        vm.prank(keeper);
+        stockHook.keeperSwap(foreign, params);
+    }
+
+    function test_keeperSwapMovesThePoolFromKeeperInventory() public {
+        uint256 before = nvda.balanceOf(keeper);
+        bool usdcIs0 = Currency.unwrap(nvdaPool.currency0) == address(usdc);
+        vm.prank(keeper);
+        stockHook.keeperSwap(
+            nvdaPool,
+            SwapParams({
+                zeroForOne: usdcIs0,
+                amountSpecified: -int256(1_500e6),
+                sqrtPriceLimitX96: usdcIs0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+            })
+        );
+        assertApproxEqRel(nvda.balanceOf(keeper) - before, 10e18, 0.01e18);
+    }
+
+    // ---------------------------------------------------------------- delisting hook
+
+    function test_delistingHookIsALaunchpadInitializerHook() public view {
+        assertEq(delistingHook.authorized(), strategy);
+        assertTrue(delistingHook.supportsInterface(type(IInitializerHook).interfaceId));
+        assertTrue(delistingHook.supportsInterface(type(IERC165).interfaceId));
+        assertFalse(delistingHook.supportsInterface(0xffffffff));
+    }
+
+    function test_onlyTheStrategyOpensSharePools() public {
+        PoolKey memory key = _sharePool();
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(delistingHook),
+                IHooks.beforeInitialize.selector,
+                abi.encodeWithSelector(DelistingHook.InvalidInitializer.selector, address(this), strategy),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        pm.initialize(key, TickMath.getSqrtPriceAtTick(0));
+        vm.prank(strategy);
+        pm.initialize(key, TickMath.getSqrtPriceAtTick(0));
+    }
+
+    function test_onlyTheMarketHaltsAndHaltIsPermanent() public {
+        PoolKey memory key = _sharePool();
+        vm.expectRevert(abi.encodeWithSelector(DelistingHook.OnlyDelister.selector, address(this)));
+        delistingHook.halt(key);
+
+        PoolKey memory foreign = _sharePool();
+        foreign.hooks = IHooks(address(stockHook));
+        vm.expectRevert(DelistingHook.ForeignPool.selector);
+        vm.prank(market);
+        delistingHook.halt(foreign);
+
+        vm.prank(market);
+        delistingHook.halt(key);
+        assertTrue(delistingHook.halted(key.toId()));
+    }
+
+    function _sharePool() internal view returns (PoolKey memory) {
+        (address c0, address c1) =
+            address(usdc) < address(spy) ? (address(usdc), address(spy)) : (address(spy), address(usdc));
+        return PoolKey({
+            currency0: Currency.wrap(c0),
+            currency1: Currency.wrap(c1),
+            fee: 3_000,
+            tickSpacing: 60,
+            hooks: IHooks(address(delistingHook))
+        });
+    }
+
+    function _uints(uint256 v) internal pure returns (uint256[] memory list) {
+        list = new uint256[](1);
+        list[0] = v;
+    }
+}
