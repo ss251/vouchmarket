@@ -79,7 +79,7 @@ for (const [i, b] of bidders.entries()) {
 const now = await pc.getBlockNumber();
 if (local) await mine(listing.endBlock + 2n - now);
 else await mine(listing.endBlock + 2n);
-const m = await migrate(pc, relayer, listing.auction);
+const m = await migrate(pc, relayer, listing.auction, mc.market, listing.share);
 const clearing = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "clearingPrice" });
 const raised = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "currencyRaised" });
 for (const b of bids) if (b.maxUsd > q96ToUsd(clearing)) await settleBid(pc, relayer, listing.auction, b.id);
@@ -87,8 +87,9 @@ const toTreasury = await pc.readContract({ address: usdc, abi: erc20Abi, functio
 const holders = await Promise.all(bidders.map((b) => pc.readContract({ address: listing.share, abi: erc20Abi, functionName: "balanceOf", args: [b.address] })));
 console.log(`   cleared at ${q96ToUsd(clearing)} USDC/share; raised ${Number(raised) / 1e6}; treasury holds ${Number(toTreasury) / 1e6} USDC  migrate ${tx(m.transactionHash)}`);
 console.log(`   bidders hold ${holders.map((h) => (Number(h) / 1e18).toFixed(2)).join(", ")} shares`);
-const navPerShare = await pc.readContract({ address: mc.market, abi: vouchMarketAbi, functionName: "navPerShare", args: [listing.share] }).catch(() => 0n);
-summary.ipo = { ...listing, clearingUsd: q96ToUsd(clearing), raisedUsd: Number(raised) / 1e6, toTreasuryUsd: Number(toTreasury) / 1e6, migrateTx: m.transactionHash, bids, holders: holders.map(String) };
+const navPerShare = await pc.readContract({ address: mc.market, abi: vouchMarketAbi, functionName: "navPerShare", args: [listing.share] });
+console.log(`   market holds pool positions ${m.positions.join(", ")}; NAV per share ${Number(navPerShare) / 1e6} against the clearing price ${q96ToUsd(clearing)}`);
+summary.ipo = { ...listing, clearingUsd: q96ToUsd(clearing), raisedUsd: Number(raised) / 1e6, toTreasuryUsd: Number(toTreasury) / 1e6, migrateTx: m.transactionHash, positions: m.positions, navPerShareUsd: Number(navPerShare) / 1e6, bids, holders: holders.map(String) };
 
 // ---- 2. Charter, adopted by the sponsor through the treasury
 console.log("2. The sponsor adopts the charter through the treasury");
