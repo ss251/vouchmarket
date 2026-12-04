@@ -940,6 +940,47 @@
             "gasUsed": "8005987"
           }
         ]
+      },
+      "momentum-v2": {
+        "label": "momentum-v2",
+        "index": "4",
+        "account": "0x9EBD2a9Ca7d077C1320EC6e4a39B93E274fCAD66",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
+        "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
+        "timeLockPeriodSec": "86400",
+        "mintTx": "0x5353f7f65ea68b6e2de101d2e5e4c88c18c6793effadfce5b8a4cb26745d82e3",
+        "policy": {
+          "roles": {
+            "TRADER_AGENT": "0x417ed0283fe6f6dda23ad9f5279e165679e44b868013891b7377e06296601f46",
+            "OWNER_ROLE": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+            "BROADCASTER_ROLE": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e"
+          },
+          "selectors": {
+            "trade": "0xdc70de09",
+            "requestTrade": "0x60632f6c",
+            "adoptCharter": "0x93cf9fc1",
+            "approve": "0x095ea7b3",
+            "transfer": "0xa9059cbb",
+            "requestAndApprove": "0xde0df793"
+          },
+          "settlement": "0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A",
+          "tokens": [
+            "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
+            "0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+            "0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+            "0x598287b88315C06e55D5c503434524B3eE0b76ba",
+            "0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+            "0x841A8777DA4045d5732F13BD5D3762140C92276C"
+          ]
+        },
+        "policyTxs": [
+          {
+            "label": "role config (12)",
+            "hash": "0x8bec46af6980a84915f73e493201ddbf37ae3e63bb06b27279cf2221448fead1",
+            "gasUsed": "22148906"
+          }
+        ]
       }
     }
   },

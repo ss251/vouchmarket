@@ -87,7 +87,7 @@ if (Object.keys(treasuries).length) {
   const prior = ((await readDeployments()).governed as Record<string, unknown> | undefined) ?? {};
   const priorTreasuries = (prior.treasuries as Record<string, TreasuryRecord> | undefined) ?? {};
   const merged: Record<string, TreasuryRecord> = { ...priorTreasuries };
-  for (const [k, v] of Object.entries(treasuries)) merged[k] = { ...v, mintTx: v.mintTx ?? priorTreasuries[k]?.mintTx };
+  for (const [k, v] of Object.entries(treasuries)) merged[k] = { ...priorTreasuries[k], ...v, mintTx: v.mintTx ?? priorTreasuries[k]?.mintTx };
   await writeSection("governed", { ...prior, treasuries: merged });
   console.log(`\nRecorded under governed.treasuries in ${deploymentsPath()}`);
 }
