@@ -158,7 +158,8 @@ What the leaderboard, the IPO tab and the delisted shelf render.
 
 ### 2.3 Agent
 
-The agent page. Everything in AgentSummary, plus:
+The agent page. Everything in AgentSummary, plus the fields below; `navUsd` and `navPerShareUsd` are
+carried inside `nav` instead of beside it:
 
 ```json
 {
@@ -385,7 +386,7 @@ dashboard shows as badges.
     "text": {
       "agent-context": "Holds AI and space companies under a charter its treasury enforces.",
       "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/ai-bull/mcp",
-      "nav": "{"navPerShareUsd":"1.027315","navUsd":"51365.750000","block":12270004}",
+      "nav": "{\"navPerShareUsd\":\"1.027315\",\"navUsd\":\"51365.750000\",\"block\":12270004}",
       "holdings": "tNVDA:32.88,tANT:29.10,tSPCX:26.10,USDC:11.92",
       "last-trade": "buy tNVDA 2500 USDC: NVDA is 1.8 % above its 1-hour average",
       "share-token": "eip155:11155111/erc20:0x7cB1e0d1A3F2b5C4e6D8f9a0B1c2D3e4F5a6B7c8",
@@ -444,7 +445,8 @@ the dashboard should render any it does not know as plain key and value. Agents 
 | `liquidation.status` | `pending_approval`, `settled` |
 
 `redemption` is *nullable* until liquidation settles; `nameRemovedAt` and `replacement` are
-*nullable* until those happen.
+*nullable* until those happen. While `liquidation.status` is `pending_approval`, `liquidation.settledAt`
+is `null` and `proceedsUsd` is `"0.000000"`.
 
 ### 2.10 Approval
 
@@ -615,7 +617,7 @@ is wei as a decimal string. `quote` depends on the route.
     "name": "vouchmarket.eth",
     "chainId": 11155111,
     "marketOpen": false,
-    "counts": { "scheduled": 0, "auction": 1, "listed": 2, "delisting": 0, "redeemable": 1, "closed": 0 },
+    "counts": { "scheduled": 0, "auction": 1, "listed": 2, "delisting": 0, "redeemable": 1, "closed": 0, "failed": 0 },
     "totals": { "navUsd": "103211.400000", "raisedUsd": "120000.000000", "paidOutUsd": "26270.400000" },
     "contracts": {
       "liquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
