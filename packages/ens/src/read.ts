@@ -34,6 +34,16 @@ export type NameRecords = {
  * functions directly on an ENSv2 resolver proxy returns empty bytes, so everything goes through
  * `resolve`.
  */
+/** An address's primary name on Ethereum through the Universal Resolver, which checks it resolves forward to the address; null when there is none. */
+export async function primaryName(client: PublicClient, addr: Address, universalResolver: Address = universalResolverAddress): Promise<string | null> {
+  try {
+    const [name] = await client.readContract({ address: universalResolver, abi: universalResolverAbi, functionName: "reverse", args: [addr, 60n] });
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function readRecords(
   client: PublicClient,
   name: string,
