@@ -8,19 +8,26 @@ export type RegistrationInput = {
   agentId: string;
   name: string;
   description: string;
+  /** The agent's human-facing page, its ENSIP-26 agent-endpoint[web]. */
+  web?: string;
   mcp?: string;
   delisting?: Delisting;
+  retired?: Retirement;
 };
+
+/** Why a name from an earlier product was taken out of service. */
+export type Retirement = { date: string; note: string };
 
 export type RegistrationFile = {
   type: string;
   name: string;
   description: string;
-  services: { name: string; endpoint: string; version: string }[];
+  services: { name: string; endpoint: string; version?: string }[];
   x402Support: boolean;
   active: boolean;
   registrations: { agentId: number; agentRegistry: string }[];
   delisting?: Delisting;
+  retired?: Retirement;
 };
 
 export function delistingNote(d: Delisting) {
@@ -34,12 +41,17 @@ export function registrationFile(a: RegistrationInput) {
   const doc: RegistrationFile = {
     type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
     name: a.name,
-    description: a.delisting ? `${delistingNote(a.delisting)} ${a.description}` : a.description,
-    services: [{ name: "ENS", endpoint: a.name, version: "v1" }, ...(a.mcp ? [{ name: "MCP", endpoint: a.mcp, version: "2025-06-18" }] : [])],
+    description: a.delisting ? `${delistingNote(a.delisting)} ${a.description}` : a.retired ? `Retired ${a.retired.date}: ${a.retired.note} ${a.description}` : a.description,
+    services: [
+      { name: "ENS", endpoint: a.name, version: "v1" },
+      ...(a.web ? [{ name: "web", endpoint: a.web }] : []),
+      ...(a.mcp ? [{ name: "MCP", endpoint: a.mcp, version: "2025-06-18" }] : []),
+    ],
     x402Support: false,
-    active: !a.delisting,
+    active: !a.delisting && !a.retired,
     registrations: [{ agentId: Number(a.agentId), agentRegistry: `eip155:${a.chainId}:${erc8004IdentityRegistryAddress}` }],
     ...(a.delisting ? { delisting: a.delisting } : {}),
+    ...(a.retired ? { retired: a.retired } : {}),
   };
   return `data:application/json;base64,${Buffer.from(JSON.stringify(doc)).toString("base64")}`;
 }

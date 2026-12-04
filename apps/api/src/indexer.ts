@@ -1,5 +1,8 @@
 import { erc20Abi, getAddress, keccak256, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
 import { charterSettlementAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
+import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
+import { charterSentences, type RawCharter } from "@agentic-markets/ens/charter";
+export { charterSentences };
 import { decodePaymentPreference } from "@agentic-markets/ens/erc7930";
 import { PERMIT2 } from "@agentic-markets/fleet/ipo";
 import { readInnerOutcomes } from "@bloxchain/sdk";
@@ -48,7 +51,7 @@ const BLOCK_SECONDS = 12;
 const NAV_EVENT_INTERVAL_SECONDS = 10;
 const SHARE_DECIMALS = 18;
 const QUOTE_DECIMALS = 6;
-const ENS_TEXTS = ["agent-context", "agent-endpoint[mcp]", "nav", "holdings", "last-trade", "share-token", "treasury"];
+const ENS_TEXTS = ["alias", "description", "url", "avatar", "agent-context", "agent-endpoint[mcp]", "agent-endpoint[web]", "nav", "holdings", "last-trade", "share-token", "treasury"];
 const ENS_DATAS = ["charter-hash", "payment-preference", "vouch-status"];
 const REPLAY_ATTEMPTS = 3;
 const MAX_SAMPLES = 2000;
@@ -972,7 +975,7 @@ export class Indexer {
       version,
       status,
       lineage,
-      strategy: { id: family, summary: ens?.texts["agent-context"] ?? "", rules: [] },
+      strategy: strategyOf(l.label, family, ens?.texts ?? {}),
       operator,
       treasury: { address: treasury ?? zeroAddress, kind: "bloxchain-basic-account", url: `${EXPLORER}/address/${treasury ?? zeroAddress}`, sponsor: listing?.sponsor ?? l.owner ?? zeroAddress, guardian: guardian ?? zeroAddress },
       share: share ? share.token : { token: zeroAddress, symbol: l.label.toUpperCase(), decimals: SHARE_DECIMALS, totalSupply: "0", outstanding: "0" },
@@ -1339,19 +1342,6 @@ const RANGES: ReadonlyArray<readonly [HistoryRange, number | null]> = [
   ["all", null],
 ];
 
-interface RawCharter {
-  guardian: Address;
-  expiry: bigint;
-  maxTradeQuote: bigint;
-  dailyLimitQuote: bigint;
-  maxWeightBps: number;
-  bandBpsOpen: number;
-  bandBpsClosed: number;
-  maxPriceAge: number;
-  navFloorPerShare: bigint;
-  assets: readonly Address[];
-}
-
 interface LivePrice {
   symbol: string;
   token: Address;
@@ -1395,7 +1385,6 @@ export interface Built {
 }
 
 const short = (hex: string) => hex.slice(0, 6) + "…" + hex.slice(-4);
-const group = (value: bigint) => (value / 1_000_000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** Parses a decimal string into integer units of `decimals` places. */
 function toUnits(value: string, decimals: number): bigint {
@@ -1423,6 +1412,14 @@ export function priceFeedState(prices: ReadonlyArray<{ updatedAt: number; stale:
 
 /** An agent's status: what redemption and delisting have made of it, else its IPO's status, so the agent and IPO routes never disagree. */
 /** A redemption is closed once what is left would pay nothing: an auction's rounding can leave a few wei of shares in the auction contract. */
+/** The strategy as packages/agents runs it; an agent it does not know is described by its name's description, then the first line of its agent-context. */
+export function strategyOf(label: string, family: string, texts: Record<string, string>): Agent["strategy"] {
+  const known = LAUNCH_STRATEGIES[label];
+  if (known) return { id: family, summary: known.summary, rules: [...known.rules] };
+  const context = (texts["agent-context"] ?? "").split("\n").find((line) => line.trim() !== "" && !line.startsWith("#")) ?? "";
+  return { id: family, summary: texts["description"] ?? context, rules: [] };
+}
+
 export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemption: { outstanding: bigint; payoutPerShare: bigint } | null; redeemed: bigint }): AgentStatus {
   if (s.redemption) {
     const left = s.redemption.outstanding > s.redeemed ? s.redemption.outstanding - s.redeemed : 0n;
@@ -1432,17 +1429,6 @@ export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemp
   return s.ipoStatus;
 }
 
-export function charterSentences(c: RawCharter, symbols: string[]): string[] {
-  return [
-    `May hold only ${symbols.join(", ")} and USDC.`,
-    `Trades up to ${group(c.maxTradeQuote)} USDC settle at once. Bigger trades wait for the guardian.`,
-    `At most ${group(c.dailyLimitQuote)} USDC of trades a day.`,
-    `No stock above ${c.maxWeightBps / 100} % of the portfolio.`,
-    `Trades only within ${c.bandBpsOpen / 100} % of the reporter's price while the US market is open, ${c.bandBpsClosed / 100} % while it is closed.`,
-    `Delisted if NAV per share falls below ${fixed(c.navFloorPerShare, QUOTE_DECIMALS, 2)} USDC.`,
-    "The sponsor holds no permission to withdraw the treasury. As the account's owner it could grant itself one in a single transaction, which is public on-chain but takes effect at once.",
-  ];
-}
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;

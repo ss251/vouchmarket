@@ -18,6 +18,10 @@ export type AgentNameConfig = {
   keyRole: string;
   agentContext: string;
   mcpEndpoint?: string;
+  /** Display name for the profile's alias record, such as "AI Bull". */
+  alias?: string;
+  /** What the agent's name should say about its past, such as the version it replaced. */
+  history?: string;
 };
 
 export type FeeAsset = { chainId: number; token: Address };

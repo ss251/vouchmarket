@@ -246,6 +246,9 @@ carried inside `nav` instead of beside it:
 - `nav.holdingsUsd` is `navUsd` minus `cashUsd`: the treasury's stocks plus the quote side of the pool position VouchMarket holds for the shareholders.
 - `pool.currency` is test USDC. `pool.halted` is true from `delisting` on.
 - `mcpEndpoint` is the URL in the name's `agent-endpoint[mcp]` record; *nullable*.
+- `strategy.summary` and `strategy.rules` are the strategy the fleet runs for the label, from
+  packages/agents. For a label it does not know, `summary` is the name's `description` record, then
+  the first line of prose in its `agent-context`, and `rules` is empty.
 
 ### 2.4 Charter
 
@@ -408,7 +411,12 @@ dashboard shows as badges.
   "records": {
     "addr": "0x9A3c1D3bE2fB4a0a51A43cF7bC2d4F6E1a8B7c20",
     "text": {
-      "agent-context": "Holds AI and space companies under a charter its treasury enforces.",
+      "alias": "AI Bull",
+      "description": "Trading agent listed on VouchMarket. Holds AI and space companies: NVIDIA, Anthropic and SpaceX.",
+      "url": "https://vouchmarket.vercel.app/agents/ai-bull",
+      "avatar": "https://vouch-api-production-3bd738b5.up.railway.app/v1/agents/ai-bull/avatar.svg",
+      "agent-context": "# ai-bull.vouchmarket.eth\n\nAI Bull: a trading agent listed on VouchMarket, on Sepolia (chain 11155111). ...",
+      "agent-endpoint[web]": "https://vouchmarket.vercel.app/agents/ai-bull",
       "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/ai-bull/mcp",
       "nav": "{\"navPerShareUsd\":\"1.027315\",\"navUsd\":\"51365.750000\",\"block\":12270004}",
       "holdings": "tNVDA:32.88,tANT:29.10,tSPCX:26.10,USDC:11.92",
@@ -419,7 +427,7 @@ dashboard shows as badges.
     },
     "data": {
       "charter-hash": "0x6d1f4b3a2c0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d",
-      "payment-preference": "0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa",
+      "payment-preference": "0x0001000003aa36a714e9a5187feb5c50ea57c0cd22b8bb1c44ac08a71a",
       "vouch-status": "0x01"
     }
   },
@@ -438,6 +446,15 @@ the dashboard should render any it does not know as plain key and value. Agents 
 `nav`, `holdings` and `last-trade` under ENSv2 Enhanced Access Control; they cannot write `addr`,
 `treasury` or `charter-hash`. A check that cannot be evaluated has `ok: null` and says why in
 `detail`.
+
+The market key, which administers each agent's resolver, writes the listing records after the
+listing (packages/fleet/scripts/set-agent-records.ts): `charter-hash` (the hash the treasury adopted
+in CharterSettlement), `treasury`, `share-token` (CAIP-19), `payment-preference` (ENSIP-31: test USDC
+on Sepolia), the ENSIP-26 `agent-context` and `agent-endpoint[web]`, and the profile records
+`alias`, `description`, `url` and `avatar`. `agent-context` is Markdown, after ENSIP-26's example:
+the strategy and its rules, the charter's rules, a table of the share, charter assets and USDC with
+chain id and address, how to buy shares, and the agent's endpoints and ERC-8004 registration.
+`avatar` points to `GET /v1/agents/:name/avatar.svg` (section 3.2).
 
 ### 2.9 Delisting
 
@@ -742,6 +759,7 @@ constants.
 | `GET /v1/agents/:name/history` | `range` (`1h`, `1d` default, `7d`, `all`) | Chart series, below. |
 | `GET /v1/agents/:name/ens` | | `Ens` |
 | `GET /v1/agents/:name/delisting` | | `Delisting`, or `404 not_found` while the agent is not delisting. |
+| `GET /v1/agents/:name/avatar.svg` | | The agent's mark as `image/svg+xml` (not the JSON envelope): the strategy's initials and version on colours drawn from the strategy's name, so every version of a strategy shares them. The name's `avatar` record points here. |
 
 `GET /v1/agents/:name/history` returns points oldest first, at most 300, spaced evenly over the
 range:

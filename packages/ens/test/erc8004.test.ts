@@ -18,6 +18,20 @@ describe("ERC-8004 registration file", () => {
     expect(f.registrations).toEqual([{ agentId: 11583, agentRegistry: `eip155:11155111:${erc8004IdentityRegistryAddress}` }]);
   });
 
+  test("the web endpoint is a service after the ENS name, as ERC-8004's example lists it", () => {
+    const f = readRegistrationFile(registrationFile({ ...base, web: "https://vouchmarket.vercel.app/agents/momentum", mcp: "https://api.example/mcp/momentum" }))!;
+    expect(f.services.map((s) => s.name)).toEqual(["ENS", "web", "MCP"]);
+    expect(f.services[1]).toEqual({ name: "web", endpoint: "https://vouchmarket.vercel.app/agents/momentum" });
+  });
+
+  test("a retired name is inactive and says so, first", () => {
+    const retired = { date: "2026-12-05", note: "From an earlier VouchMarket product; it no longer runs." };
+    const f = readRegistrationFile(registrationFile({ ...base, name: "buyer.vouchmarket.eth", retired }))!;
+    expect(f.active).toBe(false);
+    expect(f.retired).toEqual(retired);
+    expect(f.description).toBe(`Retired 2026-12-05: ${retired.note} ${base.description}`);
+  });
+
   test("a delisted agent is inactive and its description says why, first", () => {
     const f = readRegistrationFile(registrationFile({ ...base, delisting }))!;
     expect(f.active).toBe(false);

@@ -1,5 +1,6 @@
 import { AGENT_SORTS, AGENT_STATUSES, APPROVAL_DECISIONS, APPROVAL_STATUSES, HISTORY_RANGES, IPO_STATUSES, REFUSED_CALLS, TRADE_SIDES, TRADE_STATUSES } from "@agentic-markets/api-types";
 import type { Agent, AgentSummary, Approval, AgentSort, Ipo } from "@agentic-markets/api-types";
+import { avatarSvg } from "./avatar.ts";
 import type { Clock, Scheduler } from "./clock.ts";
 import { ApiException, badRequest, notFound } from "./errors.ts";
 import type { EventBus } from "./events.ts";
@@ -156,6 +157,16 @@ const handlers: Array<{ method: "GET" | "POST"; path: string; handle: Handler }>
   },
   { method: "GET", path: "/v1/agents/:name/charter", handle: async (c) => ok((await agentOr404(c)).charter) },
   { method: "GET", path: "/v1/agents/:name/ens", handle: async (c) => ok((await agentOr404(c)).ens) },
+  {
+    method: "GET",
+    path: "/v1/agents/:name/avatar.svg",
+    handle: async (c) => {
+      const agent = await agentOr404(c);
+      return new Response(avatarSvg(agent.label), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" },
+      });
+    },
+  },
   {
     method: "GET",
     path: "/v1/agents/:name/delisting",

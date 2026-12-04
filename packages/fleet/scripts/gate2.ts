@@ -209,7 +209,7 @@ if (agentId) {
       payoutPerShareUsd: usd(opened.payoutPerShare),
       tx: delistTx,
     };
-    const uri = registrationFile({ chainId: await pc.getChainId(), agentId, name: file.name, description: file.description, mcp: file.services.find((s) => s.name === "MCP")?.endpoint, delisting });
+    const uri = registrationFile({ chainId: await pc.getChainId(), agentId, name: file.name, description: file.description, web: file.services.find((s) => s.name === "web")?.endpoint, mcp: file.services.find((s) => s.name === "MCP")?.endpoint, delisting });
     const h = await send(agent, erc8004IdentityRegistryAddress, erc8004IdentityRegistryAbi, "setAgentURI", [BigInt(agentId), uri]);
     const { blockNumber } = await pc.getTransactionReceipt({ hash: h });
     const back = readRegistrationFile(await pc.readContract({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [BigInt(agentId)], blockNumber }));

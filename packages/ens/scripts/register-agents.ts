@@ -1,6 +1,8 @@
 // Registers the market's agents in the ERC-8004 IdentityRegistry and links each registration to its
 // ENS name both ways (ENSIP-25):
-//   registry -> name: the agent's registration file lists its ENS name (and MCP endpoint, if any);
+//   registry -> name: the agent's registration file lists its ENS name, and the web and MCP endpoints
+//   its name publishes as agent-endpoint records; its description is the name's description record
+//   once set-agent-records.ts has written one;
 //   name -> registry: text `agent-registration[<ERC-7930 registry>][<agentId>]` = "1" on the name.
 // Each agent key registers itself (so the agent's wallet is its own key); the market key, which
 // administers the resolvers, writes the ENSIP-25 record. Safe to re-run. A delisted agent's file
@@ -102,13 +104,24 @@ for (const a of agents) {
   const state = ens.agents[a.name] as AgentState;
 
   const current = await pc.readContract({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [BigInt(agentId)] });
-  const delisting = readRegistrationFile(current)?.delisting;
-  if (delisting) {
-    console.log(`  skip: delisted ${delisting.date} (${delisting.tx}); its file stays active: false`);
+  const before = readRegistrationFile(current);
+  if (before?.delisting) {
+    console.log(`  skip: delisted ${before.delisting.date} (${before.delisting.tx}); its file stays active: false`);
     continue;
   }
-  const rec = await readRecords(pc, a.name, { coinTypes: [], texts: ["agent-endpoint[mcp]"], datas: [] });
-  const uri = registrationFile({ chainId, agentId, name: a.name, description: a.description, mcp: rec.texts["agent-endpoint[mcp]"] || undefined });
+  if (before?.retired) {
+    console.log(`  skip: retired ${before.retired.date}; its file stays active: false`);
+    continue;
+  }
+  const rec = await readRecords(pc, a.name, { coinTypes: [], texts: ["description", "agent-endpoint[web]", "agent-endpoint[mcp]"], datas: [] });
+  const uri = registrationFile({
+    chainId,
+    agentId,
+    name: a.name,
+    description: rec.texts["description"] || a.description,
+    web: rec.texts["agent-endpoint[web]"] || undefined,
+    mcp: rec.texts["agent-endpoint[mcp]"] || undefined,
+  });
   if (current === uri) console.log("  skip registration file: up to date");
   else {
     const hash = await wc.writeContract({
