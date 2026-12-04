@@ -24,6 +24,9 @@ if (isLocal() && !process.env.DEPLOYMENTS_FILE) throw new Error("Against a local
 const pc = publicClient();
 const chainId = await pc.getChainId();
 const cfg = await Bun.file(join(import.meta.dir, "..", "config", "market.sepolia.json")).json();
+const traders = (await Bun.file(join(import.meta.dir, "..", "config", "agents.sepolia.json")).json()) as {
+  agents: { label: string; keyRole: string; agentContext: string }[];
+};
 const parent = `${cfg.parent}.eth`;
 const ens = (await readDeployments()).ens as Record<string, any>;
 if (ens?.parent?.name !== parent) throw new Error(`deployments ens tree is not ${parent}`);
@@ -45,6 +48,12 @@ const agents = [
     name: `${s.label}.${parent}`,
     description: s.agentContext,
     resolver: getAddress(ens.contracts[`SellerResolver:${s.label}`].address),
+  })),
+  ...traders.agents.map((t) => ({
+    role: t.keyRole,
+    name: `${t.label}.${parent}`,
+    description: t.agentContext,
+    resolver: getAddress(ens.contracts[`AgentResolver:${t.label}`].address),
   })),
 ];
 
