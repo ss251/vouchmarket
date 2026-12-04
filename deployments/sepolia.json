@@ -24,6 +24,21 @@
         "address": "0x461B686f3F589942C62400EACd1Bae79c098303E",
         "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
         "salt": "70082049322876205717347332075809432606396412857532060410221158086603698297351"
+      },
+      "AgentResolver:ai-bull": {
+        "address": "0xCaDFCC25226b3d28610C2BF57213cBbb463fC4Ca",
+        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+        "salt": "33278289735727156315278417981563159761461308714236944599109213949293688528393"
+      },
+      "AgentResolver:fedwatch": {
+        "address": "0x2B4a53348Aa527C33898c400607e263b28D4C11A",
+        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+        "salt": "97326758003605065508569838270359338890453000441421390023874675318308936185439"
+      },
+      "AgentResolver:momentum": {
+        "address": "0xaE55d9E44f883493EF9C4918F20252915e43E3f9",
+        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+        "salt": "72366714218439291867677363761661103068415811081945516039511294041596839266361"
       }
     },
     "names": {
@@ -61,6 +76,27 @@
         "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "resolver": "0x461B686f3F589942C62400EACd1Bae79c098303E",
         "tokenId": "25179563140548676240314281566411099074038571880405362804634614033476548034560"
+      },
+      "ai-bull.vouchmarket.eth": {
+        "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
+        "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0xCaDFCC25226b3d28610C2BF57213cBbb463fC4Ca",
+        "tokenId": "77018332867366225438937856126882532242048852171637624536200394142472812363776"
+      },
+      "fedwatch.vouchmarket.eth": {
+        "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
+        "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0x2B4a53348Aa527C33898c400607e263b28D4C11A",
+        "tokenId": "79010122593738074726270053063627627515355999824798971959424990707933929013248"
+      },
+      "momentum.vouchmarket.eth": {
+        "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
+        "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0xaE55d9E44f883493EF9C4918F20252915e43E3f9",
+        "tokenId": "109353423019993451575471466331200723551500649905411663364371534922586783744000"
       }
     },
     "transactions": [
@@ -216,6 +252,153 @@
         "hash": "0x48e21eee19c8bccca3b005db6a035d9f869920773893757a4c3654fd0050f6f4",
         "block": "12264428",
         "gasUsed": "494366",
+        "status": "success"
+      },
+      {
+        "step": "deploy AgentResolver:ai-bull",
+        "hash": "0x52d31f0f86d1ab918f8705d2a46095e88f73d4d31a5e7f1f5f7483371ee7c5dd",
+        "block": "12267823",
+        "gasUsed": "2831236",
+        "status": "success"
+      },
+      {
+        "step": "register ai-bull.vouchmarket.eth",
+        "hash": "0xa0acc1727d60157cd368a0db07be2d63f544e05ade9e70299282ca43fc4c8ba1",
+        "block": "12267824",
+        "gasUsed": "382337",
+        "status": "success"
+      },
+      {
+        "step": "ai-bull may set text nav",
+        "hash": "0x7367fd7bcb372e85cba862128aef145538163047e54211c8d5f9b46c8de22b80",
+        "block": "12267825",
+        "gasUsed": "258184",
+        "status": "success"
+      },
+      {
+        "step": "ai-bull may set text holdings",
+        "hash": "0x9cec71531d7021e2a11096284b353cdb5bde629739aeb6442d20cdef54e9b773",
+        "block": "12267826",
+        "gasUsed": "258244",
+        "status": "success"
+      },
+      {
+        "step": "ai-bull may set text last-trade",
+        "hash": "0xd8bcde7ae859da6d42b996cad6e21a24b2ae09303514c9a8e3c4d2979daa19bd",
+        "block": "12267827",
+        "gasUsed": "258268",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may set ai-bull vouch-status",
+        "hash": "0x13b609c1673a4690ef88c7142a6fc7ab40328118c22dc505ca264d0df29080fd",
+        "block": "12267828",
+        "gasUsed": "258336",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may unregister ai-bull",
+        "hash": "0x510292bb9ee518b3c3abdb317ccec36cb27a6a113aef5320a3a07cbd02815a80",
+        "block": "12267829",
+        "gasUsed": "489191",
+        "status": "success"
+      },
+      {
+        "step": "deploy AgentResolver:fedwatch",
+        "hash": "0x1fa978e4185246f5b19ab32b1e0139e0bb225faad3376bc50e3ead80ca08b1f0",
+        "block": "12267830",
+        "gasUsed": "2831524",
+        "status": "success"
+      },
+      {
+        "step": "register fedwatch.vouchmarket.eth",
+        "hash": "0x507fef952f84c69850181e55566da620889a6f0214abd533fd9f147ac3b96972",
+        "block": "12267831",
+        "gasUsed": "382337",
+        "status": "success"
+      },
+      {
+        "step": "fedwatch may set text nav",
+        "hash": "0x115a918a5423c910137228c4d7fd2b9ba0ee1873bff99acd940d06604464fb74",
+        "block": "12267832",
+        "gasUsed": "258184",
+        "status": "success"
+      },
+      {
+        "step": "fedwatch may set text holdings",
+        "hash": "0x84f6895eb11fdbb12eec30ae02b619d2b4ea028e06693cbcdb2faf55a00965a0",
+        "block": "12267833",
+        "gasUsed": "258244",
+        "status": "success"
+      },
+      {
+        "step": "fedwatch may set text last-trade",
+        "hash": "0x54784fe12f084c474975a458d9a1fbf506cee462799e9f04c65deb8516f69d59",
+        "block": "12267834",
+        "gasUsed": "258268",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may set fedwatch vouch-status",
+        "hash": "0x9ec993a1b5ecc32feebd03a9a789308b944a970a9833d4d56a2e6ed2dd0d3f30",
+        "block": "12267835",
+        "gasUsed": "258336",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may unregister fedwatch",
+        "hash": "0x55eb38436f9b77b9692b7248a768d41c46902c2978b093dc0910c75a00bd6b24",
+        "block": "12267836",
+        "gasUsed": "489191",
+        "status": "success"
+      },
+      {
+        "step": "deploy AgentResolver:momentum",
+        "hash": "0x8bc322e6c3e0464e592e7aa953dd8c4e618360b075a56f67a43a174e7573c1a8",
+        "block": "12267837",
+        "gasUsed": "2720552",
+        "status": "success"
+      },
+      {
+        "step": "register momentum.vouchmarket.eth",
+        "hash": "0x60ff009c89599f0e9a38b43150512d06d925311b266c6f8ee54d788561cd6c45",
+        "block": "12267838",
+        "gasUsed": "271690",
+        "status": "success"
+      },
+      {
+        "step": "momentum may set text nav",
+        "hash": "0x3e16298c37828b4017884210c3671ab828e30c58a1ede6a4c32f4425692f5cbd",
+        "block": "12267839",
+        "gasUsed": "258184",
+        "status": "success"
+      },
+      {
+        "step": "momentum may set text holdings",
+        "hash": "0xf66e0a8e751cba8a32da4b1ea0676a94f9605e1c7dd69d5ec95ac345f42feae0",
+        "block": "12267841",
+        "gasUsed": "258244",
+        "status": "success"
+      },
+      {
+        "step": "momentum may set text last-trade",
+        "hash": "0x4b096753a961e4602ead9ef3368072322e7a3e1cd2ce462f8afabc057aa542c1",
+        "block": "12267842",
+        "gasUsed": "258268",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may set momentum vouch-status",
+        "hash": "0x94c4a90d2318d261d180571e71bf8256f57190f9e4f68c5ae45d945b0e4758d4",
+        "block": "12267843",
+        "gasUsed": "258336",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may unregister momentum",
+        "hash": "0x954a3b95e635731298310a8901f3b3c30b1d9207361f8ca9304b842ba8ffd69c",
+        "block": "12267844",
+        "gasUsed": "489191",
         "status": "success"
       }
     ],
