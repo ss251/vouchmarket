@@ -22,7 +22,9 @@ const BATCH_GAS = 30_000_000n;
 /**
  * Removes the setup-only grants the treasury still holds. Returns the transaction, or null when it was already sealed.
  * A public RPC can answer the nonce read and the send's simulation from nodes a block apart, so the
- * simulation refuses with InvalidNonce before anything is sent; the seal is then read and signed again.
+ * simulation refuses with InvalidNonce before anything is sent, or the transaction (sent with a fixed gas
+ * limit, so never simulated) reverts on chain for the same reason; either way the seal is then read and
+ * signed again, and a seal that did land reads as already sealed.
  */
 export async function sealTreasury(
   pc: PublicClient,
@@ -35,7 +37,7 @@ export async function sealTreasury(
     try {
       return await sealOnce(pc, account, sponsor, relayer);
     } catch (error) {
-      if (attempt >= 3 || !isStaleNonce(error)) throw error;
+      if (attempt >= 3 || !(isStaleNonce(error) || isRevertedSeal(error))) throw error;
       await wait();
     }
   }
@@ -44,6 +46,10 @@ export async function sealTreasury(
 /** True for EngineBlox's InvalidNonce, as viem reports a reverted call or simulation. */
 export function isStaleNonce(error: unknown): boolean {
   return error instanceof Error && /\bInvalidNonce\b|0x06427aeb/.test(error.message);
+}
+
+function isRevertedSeal(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("seal reverted: ");
 }
 
 async function sealOnce(pc: PublicClient, account: Address, sponsor: Account, relayer: Account): Promise<{ hash: Hex; removed: string[] } | null> {
