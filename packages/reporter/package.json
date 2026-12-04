@@ -1,0 +1,16 @@
+{
+  "name": "@agentic-markets/reporter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@agentic-markets/abis": "workspace:*",
+    "@agentic-markets/ens": "workspace:*",
+    "@agentic-markets/prices": "workspace:*",
+    "viem": "2.58.8",
+    "@agentic-markets/governed": "workspace:*"
+  }
+}
