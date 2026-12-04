@@ -44,7 +44,7 @@ log(`VouchMarket API listening on ${config.host}:${server.port}`);
 
 if (!chain) log("RPC_URL is not set: serving without chain data.");
 else if (deployments) {
-  const indexer = new Indexer({ chain, deployments, store, bus, clock: systemClock, ...(config.startBlock === undefined ? {} : { startBlock: config.startBlock }) });
+  const indexer = new Indexer({ chain, deployments, store, bus, clock: systemClock, ...(config.startBlock === undefined ? {} : { startBlock: config.startBlock }), ...(config.publicOrigin ? { publicOrigin: config.publicOrigin } : {}) });
   new IndexerRunner({ tick: () => indexer.tick(), store, clock: systemClock, scheduler: intervalScheduler, intervalMs: config.indexIntervalMs, log, redact: secrets }).start();
   log(`Indexing ${deployments.treasuries.length} treasuries${deployments.market ? " and the market contracts" : " (the deployments file has no market section yet)"} every ${Math.round(config.indexIntervalMs / 1000)} s.`);
 }

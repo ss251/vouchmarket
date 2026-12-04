@@ -66,6 +66,14 @@ describe("an agent's ENSIP-26 agent-context", () => {
     for (const s of [a(3), facts.charterHash, `agent-endpoint[web]: ${links.web}`, "ERC-8004 agent 11626"]) expect(md).toContain(s);
     expect(agentContext(facts, { ...profile, history: undefined }, { ...links, erc8004: undefined })).not.toMatch(/ERC-8004|## History/);
   });
+  test("names the MCP endpoint and how to buy over it only when there is one", () => {
+    expect(md).not.toContain("agent-endpoint[mcp]");
+    const withMcp = agentContext(facts, profile, { ...links, mcp: "https://api.example/mcp/momentum-v2" });
+    expect(withMcp).toContain("- agent-endpoint[mcp]: https://api.example/mcp/momentum-v2 (MCP, Streamable HTTP;");
+    expect(withMcp).toContain("call quote_buy with its wallet address");
+    expect(agentRecords(facts, profile, { ...links, mcp: "https://api.example/mcp/momentum-v2" }, preference).texts["agent-endpoint[mcp]"]).toBe("https://api.example/mcp/momentum-v2");
+    expect(agentRecords(facts, profile, links, preference).texts).not.toHaveProperty("agent-endpoint[mcp]");
+  });
 });
 
 describe("the listing records", () => {

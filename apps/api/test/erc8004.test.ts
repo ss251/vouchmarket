@@ -47,9 +47,16 @@ describe("the ENSIP-25 link to an agent's ERC-8004 entry", () => {
 });
 
 describe("the ENSIP-26 endpoint check", () => {
-  test("a web endpoint passes and says no MCP endpoint is listed; an MCP endpoint is listed but not called; none fails", () => {
-    expect(endpointCheck({ "agent-endpoint[web]": "https://vouchmarket.vercel.app/agents/ai-bull" })).toMatchObject({ ok: true, detail: "agent-endpoint[web] is https://vouchmarket.vercel.app/agents/ai-bull. The name lists no MCP endpoint." });
-    expect(endpointCheck({ "agent-endpoint[mcp]": "https://x.example/mcp" }).ok).toBeNull();
-    expect(endpointCheck({}).ok).toBe(false);
+  test("a web endpoint passes and says no MCP endpoint is listed; another server's MCP endpoint is listed but not called; none fails", () => {
+    expect(endpointCheck({ "agent-endpoint[web]": "https://vouchmarket.vercel.app/agents/ai-bull" }, "ai-bull")).toMatchObject({ ok: true, detail: "agent-endpoint[web] is https://vouchmarket.vercel.app/agents/ai-bull. The name lists no MCP endpoint." });
+    expect(endpointCheck({ "agent-endpoint[mcp]": "https://x.example/mcp" }, "ai-bull").ok).toBeNull();
+    expect(endpointCheck({}, "ai-bull").ok).toBe(false);
+  });
+  test("this API's own MCP server for the agent passes; the same path on another host does not", () => {
+    const origin = "https://vouch-api-production-3bd738b5.up.railway.app";
+    expect(endpointCheck({ "agent-endpoint[mcp]": `${origin}/mcp/ai-bull` }, "ai-bull", origin).ok).toBe(true);
+    expect(endpointCheck({ "agent-endpoint[mcp]": `${origin}/mcp/fedwatch` }, "ai-bull", origin).ok).toBeNull();
+    expect(endpointCheck({ "agent-endpoint[mcp]": "https://evil.example/mcp/ai-bull" }, "ai-bull", origin).ok).toBeNull();
+    expect(endpointCheck({ "agent-endpoint[mcp]": `${origin}/mcp/ai-bull` }, "ai-bull").ok).toBeNull();
   });
 });

@@ -41,6 +41,8 @@ export type AgentProfile = {
 export type AgentLinks = {
   /** The agent's page on the dashboard: agent-endpoint[web] and url. */
   web: string;
+  /** The agent's read-only MCP server: agent-endpoint[mcp]. */
+  mcp?: string;
   avatar: string;
   /** Its ERC-8004 registration, linked by the name's ENSIP-25 record. */
   erc8004?: { agentId: string; registry: Address };
@@ -121,10 +123,12 @@ export function agentContext(f: ListingFacts, p: AgentProfile, links: AgentLinks
     "## Buying shares",
     "",
     `${f.shareSymbol} trades on Uniswap v4 against USDC. Anyone may delist the agent once its NAV per share falls below ${usdcExact(c.navFloorPerShare)} USDC; its share pool then halts and holders are paid at NAV. Quotes, holdings and every trade with its reason are at ${links.web}.`,
+    ...(links.mcp ? ["", `An agent can buy over MCP: call quote_buy with its wallet address and an amount, then prepare_buy with the quote's id, and sign and send the unsigned transactions it returns. The MCP server never signs or holds a key.`] : []),
     "",
     "## Identity and endpoints",
     "",
     `- agent-endpoint[web]: ${links.web}`,
+    ...(links.mcp ? [`- agent-endpoint[mcp]: ${links.mcp} (MCP, Streamable HTTP; read-only tools describe, nav, holdings, trades, refusals, quote_buy, quote_sell, prepare_buy and prepare_sell)`] : []),
     ...(links.erc8004 ? [`- ERC-8004 agent ${links.erc8004.agentId} in the IdentityRegistry at ${links.erc8004.registry} (chain ${f.chainId}), linked back by this name's ENSIP-25 agent-registration record.`] : []),
     "- It writes its own nav, holdings and last-trade records; ENSv2 access control lets it change nothing else on this name.",
   ];
@@ -141,6 +145,7 @@ export function agentRecords(f: ListingFacts, p: AgentProfile, links: AgentLinks
       avatar: links.avatar,
       "agent-context": agentContext(f, p, links),
       "agent-endpoint[web]": links.web,
+      ...(links.mcp ? { "agent-endpoint[mcp]": links.mcp } : {}),
       treasury: f.treasury,
       "share-token": caip19(f.chainId, f.share),
     },

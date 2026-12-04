@@ -1,6 +1,7 @@
 // Writes the listing records on each listed agent's name from the market key, which administers the
 // agents' resolvers: charter-hash, treasury and share-token (read from VouchMarket and
-// CharterSettlement), the ENSIP-26 agent-context and agent-endpoint[web], the ENSIP-31 payment
+// CharterSettlement), the ENSIP-26 agent-context, agent-endpoint[web] and agent-endpoint[mcp] (the
+// API's /mcp/<label>; --no-mcp leaves it out), the ENSIP-31 payment
 // preference, and the profile (alias, description, url, avatar). Only records that differ from what
 // the name carries are sent, in one multicall per name, and each is read back through the Universal
 // Resolver. A name that was removed or a listing that was delisted is left alone. Safe to re-run;
@@ -91,6 +92,7 @@ for (const a of agents) {
     },
     {
       web: `${DASHBOARD_URL}/agents/${a.label}`,
+      mcp: args.includes("--no-mcp") ? undefined : `${PUBLIC_API_URL}/mcp/${a.label}`,
       avatar: `${PUBLIC_API_URL}/v1/agents/${a.label}/avatar.svg`,
       erc8004: registered ? { agentId: registered.agentId, registry: erc8004IdentityRegistryAddress } : undefined,
     },

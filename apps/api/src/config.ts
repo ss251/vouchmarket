@@ -26,6 +26,8 @@ export interface Config {
   startBlock: bigint | undefined;
   /** Milliseconds between index passes (`INDEXER_INTERVAL_MS`). */
   indexIntervalMs: number;
+  /** This API's public origin (`PUBLIC_API_URL`, else Railway's `RAILWAY_PUBLIC_DOMAIN` over https): an agent's MCP endpoint there is this server's own. */
+  publicOrigin: string | undefined;
 }
 
 const whole = (name: string, raw: string, max: number): number => {
@@ -52,5 +54,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     deploymentsFile: env["DEPLOYMENTS_FILE"]?.trim() || undefined,
     startBlock: start === undefined || start === "" ? undefined : BigInt(whole("INDEXER_START_BLOCK", start, Number.MAX_SAFE_INTEGER)),
     indexIntervalMs: whole("INDEXER_INTERVAL_MS", env["INDEXER_INTERVAL_MS"] ?? "12000", 3_600_000),
+    publicOrigin: env["PUBLIC_API_URL"]?.trim() || (env["RAILWAY_PUBLIC_DOMAIN"]?.trim() ? `https://${env["RAILWAY_PUBLIC_DOMAIN"].trim()}` : undefined),
   };
 }

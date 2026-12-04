@@ -4,7 +4,8 @@ import { intervalScheduler, systemClock } from "./clock.ts";
 import type { Clock, Scheduler } from "./clock.ts";
 import { LOCALHOST_ORIGINS } from "./config.ts";
 import type { EventBus } from "./events.ts";
-import { json } from "./http.ts";
+import { json, normalizeAgentName } from "./http.ts";
+import { handleMcp, type Dispatch } from "./mcp.ts";
 import type { Preparer } from "./preparer.ts";
 import { RateLimiter } from "./ratelimit.ts";
 import { matchRoute, pathMethods } from "./routes.ts";
@@ -84,9 +85,58 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
 
   const fail = (error: ApiException, headers: Record<string, string>) => json(error.body(), error.status, headers);
 
+  /** One route, after the rate limiter and CORS; a tool of the MCP server calls it directly. */
+  async function answer(req: Request, url: URL, headers: Record<string, string>): Promise<Response> {
+    const method = req.method === "HEAD" ? "GET" : req.method;
+    try {
+      if (method === "GET" && url.pathname === "/v1/stream") return openStream(req, url.searchParams, deps, headers);
+      const match = matchRoute(method, url.pathname);
+      if (match.kind === "none") {
+        throw new ApiException("not_found", `No route ${req.method} ${url.pathname}.`, { resource: "route", method: req.method, path: url.pathname });
+      }
+      const reply = await match.route.handle({ req, url, params: match.params, deps });
+      if (reply instanceof Response) return reply;
+      if ("raw" in reply) return json(reply.raw, 200, headers);
+      const asOf = await deps.store.asOf();
+      return json("nextCursor" in reply ? { data: reply.data, asOf, nextCursor: reply.nextCursor } : { data: reply.data, asOf }, 200, headers);
+    } catch (error) {
+      if (error instanceof ApiException) return fail(error, headers);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("request failed:", options.redact ? options.redact(message) : message);
+      return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
+    }
+  }
+
+  const dispatch: Dispatch = async (method, path, body) => {
+    const url = new URL(path, "http://internal");
+    const req = new Request(url.toString(), method === "POST" ? { method, body: JSON.stringify(body ?? {}), headers: { "content-type": "application/json" } } : { method });
+    const res = await answer(req, url, {});
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  /** /mcp/<label>: the agent's MCP server, open to any origin since it only reads and prepares. */
+  async function mcp(req: Request, url: URL): Promise<Response> {
+    const headers: Record<string, string> = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version" };
+    if (req.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: { ...headers, "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID", "Access-Control-Max-Age": "600" },
+      });
+    }
+    const raw = decodeURIComponent(url.pathname.slice("/mcp/".length).replace(/\/$/, ""));
+    const name = normalizeAgentName(raw, deps.parent);
+    const agent = name ? await deps.store.agent(name) : null;
+    if (!name || !agent) return fail(new ApiException("not_found", `No agent named ${raw}.`, { resource: "agent", name: raw }), headers);
+    const res = await handleMcp(req, agent.label, agent.name, dispatch);
+    const out = new Headers(res.headers);
+    for (const [k, v] of Object.entries(headers)) out.set(k, v);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
+  }
+
   async function handle(req: Request, clientIp: string): Promise<Response> {
     const url = new URL(req.url);
     const origin = req.headers.get("origin");
+    if (url.pathname.startsWith("/mcp/") && req.method === "OPTIONS") return mcp(req, url);
 
     if (req.method === "OPTIONS") {
       const wanted = req.headers.get("access-control-request-method")?.toUpperCase() ?? "GET";
@@ -107,23 +157,8 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
       return fail(error, { ...headers, "Retry-After": String(taken.retryAfterSeconds) });
     }
 
-    try {
-      if (method === "GET" && url.pathname === "/v1/stream") return openStream(req, url.searchParams, deps, headers);
-      const match = matchRoute(method, url.pathname);
-      if (match.kind === "none") {
-        throw new ApiException("not_found", `No route ${req.method} ${url.pathname}.`, { resource: "route", method: req.method, path: url.pathname });
-      }
-      const reply = await match.route.handle({ req, url, params: match.params, deps });
-      if (reply instanceof Response) return reply;
-      if ("raw" in reply) return json(reply.raw, 200, headers);
-      const asOf = await deps.store.asOf();
-      return json("nextCursor" in reply ? { data: reply.data, asOf, nextCursor: reply.nextCursor } : { data: reply.data, asOf }, 200, headers);
-    } catch (error) {
-      if (error instanceof ApiException) return fail(error, headers);
-      const message = error instanceof Error ? error.message : String(error);
-      console.error("request failed:", options.redact ? options.redact(message) : message);
-      return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
-    }
+    if (url.pathname.startsWith("/mcp/")) return mcp(req, url);
+    return answer(req, url, headers);
   }
 
   return { handle, stop: () => sweeper.stop() };

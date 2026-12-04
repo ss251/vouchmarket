@@ -71,6 +71,8 @@ export interface IndexerOptions {
   startBlock?: bigint;
   /** Seconds the redemption window of a delisted agent stays open, shown as `closesAt`. */
   redemptionWindowSeconds?: number;
+  /** This API's public origin, such as https://vouch-api-production-3bd738b5.up.railway.app: an agent-endpoint[mcp] at <origin>/mcp/<label> is this server's own. */
+  publicOrigin?: string;
 }
 
 interface TokenInfo {
@@ -1139,7 +1141,7 @@ export class Indexer {
         registered ?? { id: "erc8004", label: ERC8004_LABEL, ok: false, detail: "The agent has no ERC-8004 registration." },
         { id: "treasury-consent", label: "Treasury listed with consent (ENSIP-28)", ok: null, detail: "The server does not read the ENSIP-28 consent yet." },
         hashCheck,
-        endpointCheck(ens?.texts ?? {}),
+        endpointCheck(ens?.texts ?? {}, l.label, this.o.publicOrigin),
         { id: "fee-asset", label: "Fee asset (ENSIP-31)", ok: fee, detail: feeDetail },
       ],
     };
@@ -1502,10 +1504,12 @@ export function erc8004Verdict(o: { name: string; chainId: number; entry: Erc800
 }
 
 /** ENSIP-26: the name publishes at least one agent-endpoint. An MCP endpoint is listed, not called. */
-export function endpointCheck(texts: Record<string, string>): Ens["checks"][number] {
+export function endpointCheck(texts: Record<string, string>, agentLabel: string, publicOrigin?: string): Ens["checks"][number] {
   const label = "Agent endpoint (ENSIP-26)";
   const mcp = texts["agent-endpoint[mcp]"];
   const web = texts["agent-endpoint[web]"];
+  const ours = mcp && publicOrigin ? (() => { try { const u = new URL(mcp); return u.origin === new URL(publicOrigin).origin && u.pathname.replace(/\/$/, "") === `/mcp/${agentLabel}`; } catch { return false; } })() : false;
+  if (mcp && ours) return { id: "endpoint", label, ok: true, detail: `agent-endpoint[mcp] is ${mcp}, this API's MCP server for the agent (Streamable HTTP, read-only tools).` };
   if (mcp) return { id: "endpoint", label, ok: null, detail: `agent-endpoint[mcp] is ${mcp}; the server does not call it.` };
   if (web) return { id: "endpoint", label, ok: true, detail: `agent-endpoint[web] is ${web}. The name lists no MCP endpoint.` };
   return { id: "endpoint", label, ok: false, detail: "The name has no agent-endpoint record." };

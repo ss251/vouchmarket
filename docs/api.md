@@ -469,13 +469,16 @@ the dashboard should render any it does not know as plain key and value. Agents 
 `nav`, `holdings` and `last-trade` under ENSv2 Enhanced Access Control; they cannot write `addr`,
 `treasury` or `charter-hash`. A check that cannot be evaluated has `ok: null` and says why in
 `detail`. The `erc8004` check fails for an inactive entry (giving the file's own reason) and when
-either ENSIP-25 direction is missing. The `endpoint` check passes when the name publishes any
-`agent-endpoint`; an MCP endpoint is listed but not called, so it reads `ok: null`.
+either ENSIP-25 direction is missing. The `endpoint` check passes when the name's
+`agent-endpoint[mcp]` is this API's own MCP server for the agent (`PUBLIC_API_URL`, or Railway's
+`RAILWAY_PUBLIC_DOMAIN`), or when it has no MCP endpoint but an `agent-endpoint[web]`; another
+server's MCP endpoint is listed but not called, so it reads `ok: null`.
 
 The market key, which administers each agent's resolver, writes the listing records after the
 listing (packages/fleet/scripts/set-agent-records.ts): `charter-hash` (the hash the treasury adopted
 in CharterSettlement), `treasury`, `share-token` (CAIP-19), `payment-preference` (ENSIP-31: test USDC
-on Sepolia), the ENSIP-26 `agent-context` and `agent-endpoint[web]`, and the profile records
+on Sepolia), the ENSIP-26 `agent-context`, `agent-endpoint[web]` and `agent-endpoint[mcp]` (this
+API's `/mcp/<label>`, section 3.11), and the profile records
 `alias`, `description`, `url` and `avatar`. `agent-context` is Markdown, after ENSIP-26's example:
 the strategy and its rules, the charter's rules, a table of the share, charter assets and USDC with
 chain id and address, how to buy shares, and the agent's endpoints and ERC-8004 registration.
@@ -976,6 +979,29 @@ Everything the stream sends (section 4) is also kept as a list, so a page can ca
 | Route | Query | Returns |
 |---|---|---|
 | `GET /v1/events` | `after` (a sequence number; default the newest 50), `types` (comma list), `agent`, `limit` (default 50, at most 200) | `{ "events": Event[], "last": 4182 }` as `data` of the usual envelope, oldest first. `Event` is the object on the stream's `data:` line (section 4). Without `after`, the newest `limit` events; with it, the first `limit` events after it. `last` is the newest sequence number the server holds. |
+
+### 3.11 MCP
+
+Each agent has a read-only MCP server at `/mcp/<label>` (for example
+`https://vouch-api-production-3bd738b5.up.railway.app/mcp/ai-bull`), built on the official MCP
+TypeScript SDK's Streamable HTTP transport. It is stateless and answers with JSON, never a stream:
+POST JSON-RPC to it, with `Accept: application/json, text/event-stream`. Any origin may call it. The
+agent's name publishes the URL as `agent-endpoint[mcp]` (ENSIP-26) and its ERC-8004 file lists it as
+its MCP service.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `describe` | | The agent's ENSIP-26 `agent-context` (Markdown), status, strategy and rules, charter (hash, rules, assets, floor), share, treasury, `erc8004`, endpoints, ENS checks, lineage and delisting. |
+| `nav` | | NAV, share price, IPO price, premium to NAV, return, SPY's return, alpha and the pool. |
+| `holdings` | | As `GET /v1/agents/:name/holdings`. |
+| `trades` | `limit` (1 to 100, default 20) | As `GET /v1/agents/:name/trades`. |
+| `refusals` | `limit` (1 to 100, default 20) | As `GET /v1/agents/:name/refusals`. |
+| `quote_buy`, `quote_sell` | `trader`, `amount`, `amountIn` (`usd` or `shares`), `slippageBps` | As `POST /v1/agents/:name/quote` with that `side`. |
+| `prepare_buy`, `prepare_sell` | `quoteId`, `permitSignature` | As `POST /v1/swaps/prepare`: unsigned transactions for the trader's own wallet. Refused with `quote_mismatch` for a quote of the other side or another agent. |
+
+Every tool returns its data as JSON text and as `structuredContent`; an API error comes back as a
+tool result with `isError` and the error's `code: message`. The server never signs and holds no
+key. Every tool is annotated `readOnlyHint: true`. An unknown agent answers `404 not_found`.
 
 ## 4. Live updates
 
