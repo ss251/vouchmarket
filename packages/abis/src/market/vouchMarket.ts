@@ -1171,6 +1171,17 @@ export const vouchMarketAbi = [
   },
   {
     "type": "error",
+    "name": "PriceStale",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "RedemptionNotOpen",
     "inputs": [
       {
