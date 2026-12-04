@@ -1,0 +1,34 @@
+[Unit]
+Description=VouchMarket API on 127.0.0.1:8795
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vouch
+Group=vouch
+WorkingDirectory=/var/lib/vouch/app
+EnvironmentFile=/etc/vouch/api.env
+ExecStart=/opt/vouch/bin/bun apps/api/src/main.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/vouch
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target
