@@ -111,6 +111,8 @@ export class Indexer {
   private readonly seenTxs = new Set<string>();
   /** Logs already applied: a pass that fails after reading a chunk scans that chunk again, and it must not count or publish a log twice. */
   private readonly applied = new Set<string>();
+  private lastBuilt: Built[] = [];
+  private readonly portfolios = new Map<string, Portfolio>();
   private readonly lastPriceKey = new Map<string, string>();
   private readonly raises = new Map<string, bigint>();
   private nextApproval = 1;
@@ -788,7 +790,9 @@ export class Indexer {
       agents: built.map((b) => ({ name: b.agent.name, status: b.agent.status, version: b.agent.version, previous: b.agent.lineage.previous })),
     };
     store.setFleet(fleet);
-    await this.storePortfolios(built);
+    this.lastBuilt = built;
+    this.portfolios.clear();
+    this.o.store.setPortfolioReader((address) => this.portfolioOf(address as Address));
     store.setHealth({ ok: failed.length === 0, block: Number(head), sources: { sepolia: failed.length === 0 ? "ok" : "degraded", robinhood: "down", hyperliquid: "down", polymarket: "down", uniswapApi: "down" } });
     store.setAsOf({ block: Number(head), time: isoTime(this.headTime * 1000), stale: failed.length > 0 });
 
@@ -1252,55 +1256,58 @@ export class Indexer {
       raisedQuote: raised,
     };
   }
-
-  private async storePortfolios(built: Built[]): Promise<void> {
+  /** The portfolio of any address: its USDC, its share balances read from the chain, its bids and the approvals waiting on it. Read once per index pass. */
+  async portfolioOf(who: Address): Promise<Portfolio | null> {
     const m = this.o.deployments.market;
-    if (!m) return;
-    const addresses = new Set<Address>();
-    for (const b of built) {
-      for (const bid of b.ledger.bids.values()) addresses.add(bid.owner);
-      for (const r of b.ledger.redeems) addresses.add(r.holder);
-      for (const a of b.ledger.approvals.values()) for (const who of a.approvers) addresses.add(who as Address);
-    }
-    await Promise.all(
-      [...addresses].map(async (who) => {
-        const usdc = (await this.tryRead<bigint>({ address: m.quote, abi: erc20Abi, functionName: "balanceOf", args: [who] })) ?? 0n;
-        const positions: Position[] = [];
-        const bids: Bid[] = [];
-        const approvals: Approval[] = [];
-        let value = 0n;
-        let pnl = 0n;
-        for (const b of built) {
-          if (!b.shares) continue;
-          bids.push(...b.bids.filter((x) => x.bidder === who && ["active", "outbid", "claimable"].includes(x.status)));
-          for (const a of b.ledger.approvals.values()) if (a.status === "pending" && a.approvers.includes(who)) approvals.push(a);
-          const bal = (await this.tryRead<bigint>({ address: b.shares, abi: erc20Abi, functionName: "balanceOf", args: [who] })) ?? 0n;
-          if (bal === 0n || b.navPerShareQuote === null) continue;
-          const navValue = (bal * b.navPerShareQuote) / SHARE;
-          const halted = b.sharePriceQuote === null;
-          const worth = halted ? navValue : (bal * b.sharePriceQuote!) / SHARE;
-          const cost = [...b.ledger.bids.values()].filter((x) => x.owner === who).reduce((s, x) => s + (x.filled !== null ? x.amount - (x.refund ?? 0n) : x.amount), 0n);
-          const gain = worth - cost;
-          const redemption = b.ledger.redemption;
-          positions.push({
-            agent: b.agent.name,
-            status: b.agent.status,
-            shares: quantity(bal, SHARE_DECIMALS),
-            sharePriceUsd: halted ? null : usd(b.sharePriceQuote!),
-            valueUsd: usd(worth),
-            navValueUsd: usd(navValue),
-            costUsd: usd(cost),
-            pnlUsd: usd(gain),
-            pnlPct: cost > 0n ? round2(Number((gain * 10_000n) / cost) / 100) : 0,
-            redeemable: redemption ? { payoutUsd: usd((bal * redemption.payoutPerShare) / SHARE), open: true } : null,
-          });
-          value += worth;
-          pnl += gain;
-        }
-        this.o.store.setPortfolio({ address: who, usdcBalance: usd(usdc), valueUsd: usd(value), pnlUsd: usd(pnl), positions, bids, approvals } satisfies Portfolio);
-      }),
-    );
+    if (!m) return null;
+    const cached = this.portfolios.get(who);
+    if (cached) return cached;
+    const built = this.lastBuilt;
+    const usdc = (await this.tryRead<bigint>({ address: m.quote, abi: erc20Abi, functionName: "balanceOf", args: [who] })) ?? 0n;
+    const balances = new Map<string, bigint>();
+    await Promise.all(built.map(async (b) => b.shares && balances.set(lower(b.shares), (await this.tryRead<bigint>({ address: b.shares!, abi: erc20Abi, functionName: "balanceOf", args: [who] })) ?? 0n)));
+    const portfolio = buildPortfolio(who, built, usdc, balances);
+    if (built === this.lastBuilt) this.portfolios.set(who, portfolio);
+    return portfolio;
   }
+}
+
+/** A holder's portfolio from the indexed agents and the balances read for it. */
+export function buildPortfolio(who: Address, built: Built[], usdc: bigint, balances: ReadonlyMap<string, bigint>): Portfolio {
+  const positions: Position[] = [];
+  const bids: Bid[] = [];
+  const approvals: Approval[] = [];
+  let value = 0n;
+  let pnl = 0n;
+  for (const b of built) {
+    if (!b.shares) continue;
+    bids.push(...b.bids.filter((x) => x.bidder === who));
+    for (const a of b.ledger.approvals.values()) if (a.status === "pending" && a.approvers.includes(who)) approvals.push(a);
+    const bal = balances.get(lower(b.shares)) ?? 0n;
+    if (bal === 0n) continue;
+    const unit = b.navPerShareQuote ?? toUnits(b.ipo?.result?.finalPriceUsd ?? b.ipo?.clearingPriceUsd ?? "0", QUOTE_DECIMALS);
+    const navValue = (bal * unit) / SHARE;
+    const halted = b.sharePriceQuote === null;
+    const worth = halted ? navValue : (bal * b.sharePriceQuote!) / SHARE;
+    const cost = [...b.ledger.bids.values()].filter((x) => x.owner === who).reduce((s, x) => s + (x.filled !== null ? x.amount - (x.refund ?? 0n) : x.amount), 0n);
+    const gain = worth - cost;
+    const redemption = b.ledger.redemption;
+    positions.push({
+      agent: b.agent.name,
+      status: b.agent.status,
+      shares: quantity(bal, SHARE_DECIMALS),
+      sharePriceUsd: halted ? null : usd(b.sharePriceQuote!),
+      valueUsd: usd(worth),
+      navValueUsd: usd(navValue),
+      costUsd: usd(cost),
+      pnlUsd: usd(gain),
+      pnlPct: cost > 0n ? round2(Number((gain * 10_000n) / cost) / 100) : 0,
+      redeemable: redemption ? { payoutUsd: usd((bal * redemption.payoutPerShare) / SHARE), open: true } : null,
+    });
+    value += worth;
+    pnl += gain;
+  }
+  return { address: who, usdcBalance: usd(usdc), valueUsd: usd(value), pnlUsd: usd(pnl), positions, bids, approvals };
 }
 
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -1352,7 +1359,7 @@ interface ShareView {
   raisedQuote: bigint;
 }
 
-interface Built {
+export interface Built {
   ledger: AgentLedger;
   agent: Agent;
   ipo: Ipo | null;

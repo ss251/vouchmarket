@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ERROR_HTTP_STATUS, EVENT_TYPES, LIST_ROUTES } from "../src/index.ts";
+import { BID_STATUSES, ERROR_HTTP_STATUS, EVENT_TYPES, LIST_ROUTES } from "../src/index.ts";
 import type { Agent, AgentSummary, Approval, Bid, EventsResponse, Fleet, Ipo, Market, Portfolio, Price, StreamEvent, Trade, TreasuryRefusal } from "../src/index.ts";
 import { agent, apiError, bareSchemas, dataSchemas, envelope, listEnvelope, streamEvent } from "./schemas.ts";
 import { validate } from "./validator.ts";
@@ -284,7 +284,7 @@ describe("examples agree with each other", () => {
     expect(redeem.quote.payoutPerShareUsd).toBe(agents["momentum"]!.delisting!.redemption!.payoutPerShareUsd);
     expect(Number(p.valueUsd)).toBeCloseTo(p.positions.reduce((s, x) => s + Number(x.valueUsd), 0), 5);
     expect(Number(p.pnlUsd)).toBeCloseTo(p.positions.reduce((s, x) => s + Number(x.pnlUsd), 0), 5);
-    expect(p.bids.every((b) => ["active", "outbid", "claimable"].includes(b.status))).toBe(true);
+    expect(p.bids.every((b) => BID_STATUSES.includes(b.status))).toBe(true);
     const empty = data<Portfolio>("portfolio-empty.json");
     expect([empty.positions, empty.bids, empty.approvals]).toEqual([[], [], []]);
   });

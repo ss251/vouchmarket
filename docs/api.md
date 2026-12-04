@@ -846,14 +846,16 @@ Errors: `redemption_not_open`, `insufficient_balance`.
     "valueUsd": "2524.429600",
     "pnlUsd": "102.144600",
     "positions": [ "Position[], section 2.13" ],
-    "bids": [ "Bid[] that are active, outbid or claimable" ],
+    "bids": [ "Bid[], every bid this address placed, claimed ones included" ],
     "approvals": [ "Approval[] pending where this address is an approver" ]
   },
   "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
 }
 ```
 
-An address with nothing returns empty lists, not `404`.
+An address with nothing returns empty lists, not `404`. `positions` lists every agent whose shares the address
+holds on-chain, including shares claimed from an auction that has not listed yet; until the share pool opens they
+are valued at the auction's clearing price (`sharePriceUsd` is `null`).
 
 ### 3.7 Sponsor approvals
 

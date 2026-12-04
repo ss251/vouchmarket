@@ -93,6 +93,7 @@ export class MemoryMarketStore implements MarketStore {
   private readonly priceHistoryMap = new Map<string, PriceHistory>();
   private signalList: Signal[] = [];
   private readonly portfolioMap = new Map<string, Portfolio>();
+  private portfolioReader: ((address: string) => Promise<Portfolio | null>) | null = null;
 
   setAsOf(value: AsOf): void {
     this.asOfValue = value;
@@ -144,6 +145,11 @@ export class MemoryMarketStore implements MarketStore {
   setSignals(signals: Signal[]): void {
     this.signalList = signals;
   }
+  /** Reads the portfolio of an address no one stored; the indexer reads the chain for it. */
+  setPortfolioReader(read: (address: string) => Promise<Portfolio | null>): void {
+    this.portfolioReader = read;
+  }
+
   setPortfolio(portfolio: Portfolio): void {
     this.portfolioMap.set(portfolio.address, portfolio);
   }
@@ -204,6 +210,6 @@ export class MemoryMarketStore implements MarketStore {
     return this.fleetValue;
   }
   async portfolio(address: string): Promise<Portfolio> {
-    return this.portfolioMap.get(address) ?? { address, usdcBalance: "0.000000", valueUsd: "0.000000", pnlUsd: "0.000000", positions: [], bids: [], approvals: [] };
+    return this.portfolioMap.get(address) ?? (await this.portfolioReader?.(address)) ?? { address, usdcBalance: "0.000000", valueUsd: "0.000000", pnlUsd: "0.000000", positions: [], bids: [], approvals: [] };
   }
 }

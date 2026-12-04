@@ -245,7 +245,7 @@ export interface Portfolio {
   valueUsd: Decimal;
   pnlUsd: Decimal;
   positions: Position[];
-  /** Bids that are active, outbid or claimable. */
+  /** Every bid this address placed, claimed ones included. */
   bids: Bid[];
   /** Approvals pending where this address is an approver. */
   approvals: Approval[];
