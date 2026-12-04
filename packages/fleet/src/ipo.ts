@@ -102,12 +102,15 @@ export async function bid(pc: PublicClient, bidder: Account, usdc: Address, auct
   return { hash: r.transactionHash, bidId: bidId as bigint };
 }
 
-/** Migrates the auction into the share pool. The DelistingHook records the pool positions the
- *  strategy mints to VouchMarket in that call, so they count towards NAV and pay out at redemption;
- *  this reads them back. */
-export async function migrate(pc: PublicClient, caller: Account, auction: Address, market: Address, share: Address) {
-  const r = await send(pc, caller, { address: LBP_STRATEGY, abi: lbpStrategyAbi, functionName: "migrate", args: [auction] });
+/** Migrates the auction into the share pool through VouchMarket.migrate, which refuses to run
+ *  without the gas a migration needs (LBPStrategy would otherwise catch an out-of-gas and pay the
+ *  raise to the treasury with no pool). The DelistingHook records the pool positions the strategy
+ *  mints to VouchMarket in that call, so they count towards NAV and pay out at redemption; this
+ *  reads them back and fails loudly if none was recorded. */
+export async function migrate(pc: PublicClient, caller: Account, _auction: Address, market: Address, share: Address) {
+  const r = await send(pc, caller, { address: market, abi: vouchMarketAbi, functionName: "migrate", args: [share] });
   const positions = [...(await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "positionsOf", args: [share] }))];
+  if (positions.length === 0) throw new Error(`migrate ${r.transactionHash} recorded no share pool position`);
   return { transactionHash: r.transactionHash, positions };
 }
 
