@@ -536,6 +536,27 @@
         "block": "12271315",
         "gasUsed": "163054",
         "status": "success"
+      },
+      {
+        "step": "listing records ai-bull: agent-context, agent-endpoint[mcp]",
+        "hash": "0x3ae68c98c84eb963e830b0856ea82c8a0615c335009ee3bab9d2fd57f274725f",
+        "block": "12271453",
+        "gasUsed": "2227577",
+        "status": "success"
+      },
+      {
+        "step": "listing records fedwatch: agent-context, agent-endpoint[mcp]",
+        "hash": "0x1712dda22a3d88eeec7a78a03a32bdd9bc61f172000675ef21b42b6aba824960",
+        "block": "12271454",
+        "gasUsed": "2417995",
+        "status": "success"
+      },
+      {
+        "step": "listing records momentum-v2: agent-context, agent-endpoint[mcp]",
+        "hash": "0x47025f16e63ddd4cae9a610d68923970c2ecbf8827e199d71769fdc38564dfa4",
+        "block": "12271455",
+        "gasUsed": "2471797",
+        "status": "success"
       }
     ],
     "parent": {
