@@ -1,0 +1,35 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { isLocal, rpcUrls, writeRpcUrls } from "../src/env.ts";
+
+const KEYS = ["RPC_URL", "SEPOLIA_RPC_URLS", "SEPOLIA_WRITE_RPC_URLS"] as const;
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+const set = (env: Partial<Record<(typeof KEYS)[number], string>>) => {
+  for (const k of KEYS) delete process.env[k];
+  Object.assign(process.env, env);
+};
+afterEach(() => {
+  for (const k of KEYS) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+});
+
+describe("RPC selection", () => {
+  test("reads use SEPOLIA_RPC_URLS in order, and writes try SEPOLIA_WRITE_RPC_URLS first with the reads behind", () => {
+    set({ SEPOLIA_RPC_URLS: "https://public.example, https://other.example", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example" });
+    expect(rpcUrls()).toEqual(["https://public.example", "https://other.example"]);
+    expect(writeRpcUrls()).toEqual(["https://keyed.example", "https://public.example", "https://other.example"]);
+  });
+
+  test("an RPC in both lists is tried once, at its write position", () => {
+    set({ SEPOLIA_RPC_URLS: "https://public.example,https://keyed.example", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example" });
+    expect(writeRpcUrls()).toEqual(["https://keyed.example", "https://public.example"]);
+  });
+
+  test("without a write list, writes use the read list", () => {
+    set({ SEPOLIA_RPC_URLS: "https://public.example" });
+    expect(writeRpcUrls()).toEqual(["https://public.example"]);
+  });
+
+  test("a local RPC_URL is used alone for reads and writes", () => {
+    set({ RPC_URL: "http://127.0.0.1:8545", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example" });
+    expect([rpcUrls(), writeRpcUrls(), isLocal()]).toEqual([["http://127.0.0.1:8545"], ["http://127.0.0.1:8545"], true]);
+  });
+});

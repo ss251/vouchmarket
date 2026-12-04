@@ -21,6 +21,9 @@ import { sepolia } from "viem/chains";
  *
  *   RPC_URL                one RPC (for example an anvil fork at http://127.0.0.1:8545)
  *   SEPOLIA_RPC_URLS       comma-separated public RPCs tried in order when RPC_URL is unset
+ *   SEPOLIA_WRITE_RPC_URLS comma-separated RPCs a wallet client tries before SEPOLIA_RPC_URLS (for example a
+ *                          keyed Alchemy endpoint), so signing and sending get the most reliable RPC while
+ *                          high-volume reads stay on the public ones
  *   AGENTIC_MARKETS_KEY_DIR  where the role key files live
  */
 
@@ -32,14 +35,20 @@ export function rpcUrls(): string[] {
   return list?.length ? list : DEFAULT_RPCS;
 }
 
-function transport() {
-  const urls = rpcUrls();
+/** The RPCs a wallet client tries in order: SEPOLIA_WRITE_RPC_URLS first, then the read list. A local RPC_URL is used alone. */
+export function writeRpcUrls(): string[] {
+  if (process.env.RPC_URL) return [process.env.RPC_URL];
+  const first = process.env.SEPOLIA_WRITE_RPC_URLS?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+  return [...new Set([...first, ...rpcUrls()])];
+}
+
+function transport(urls: string[]) {
   const t = urls.map((u) => http(u, { retryCount: 3, retryDelay: 500, timeout: 30_000 }));
   return t.length === 1 ? t[0]! : fallback(t);
 }
 
 export function publicClient(): PublicClient {
-  return createPublicClient({ chain: sepolia, transport: transport() }) as PublicClient;
+  return createPublicClient({ chain: sepolia, transport: transport(rpcUrls()) }) as PublicClient;
 }
 
 export function keyDir(): string {
@@ -61,7 +70,7 @@ export async function loadAccount(role: string): Promise<Account> {
 }
 
 export function walletClient(account: Account): WalletClient {
-  return createWalletClient({ account, chain: sepolia, transport: transport() });
+  return createWalletClient({ account, chain: sepolia, transport: transport(writeRpcUrls()) });
 }
 
 /** True when the scripts are pointed at a local node rather than public Sepolia. */
