@@ -817,7 +817,49 @@
         "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
         "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
         "timeLockPeriodSec": "86400",
-        "mintTx": "0xa3ecc584fdce29000ca3f22917c4ada0ceaf1e6f84d163f0888a1b4a0338f398"
+        "mintTx": "0xa3ecc584fdce29000ca3f22917c4ada0ceaf1e6f84d163f0888a1b4a0338f398",
+        "policy": {
+          "roles": {
+            "TRADER_AGENT": "0x417ed0283fe6f6dda23ad9f5279e165679e44b868013891b7377e06296601f46",
+            "OWNER_ROLE": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+            "BROADCASTER_ROLE": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e"
+          },
+          "selectors": {
+            "trade": "0xdc70de09",
+            "requestTrade": "0x60632f6c",
+            "adoptCharter": "0x93cf9fc1",
+            "approve": "0x095ea7b3",
+            "transfer": "0xa9059cbb",
+            "requestAndApprove": "0xde0df793"
+          },
+          "settlement": null,
+          "tokens": []
+        },
+        "policyTxs": [
+          {
+            "label": "role config (4)",
+            "hash": "0x7afabfe4347b2ef25e6c207b9bad88b14c018cadf6cbea8969e8ca887acee345",
+            "gasUsed": "8005963"
+          }
+        ],
+        "refusals": [
+          {
+            "who": "sponsor",
+            "hash": "0xab74709af816284abddc9e134842f29f8b858fe465616c790d65bbf0ae2aa58a",
+            "error": "SignerNotAuthorized(0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4)",
+            "outer": "reverted",
+            "inner": "none",
+            "moved": "0"
+          },
+          {
+            "who": "agent",
+            "hash": "0x1d9caab98639f1cb8c3f75031cfef44126c0992194290cddcece3d5a1e58d1ba",
+            "error": "SignerNotAuthorized(0xe178F052f59F8537131F10608F96575beFA847F7)",
+            "outer": "reverted",
+            "inner": "none",
+            "moved": "0"
+          }
+        ]
       },
       "fedwatch": {
         "label": "fedwatch",
@@ -827,7 +869,31 @@
         "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
         "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
         "timeLockPeriodSec": "86400",
-        "mintTx": "0x7b6955e336bf59e6ee1d559b61cf8722850d54f084a672855874bbf4a646c346"
+        "mintTx": "0x7b6955e336bf59e6ee1d559b61cf8722850d54f084a672855874bbf4a646c346",
+        "policy": {
+          "roles": {
+            "TRADER_AGENT": "0x417ed0283fe6f6dda23ad9f5279e165679e44b868013891b7377e06296601f46",
+            "OWNER_ROLE": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+            "BROADCASTER_ROLE": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e"
+          },
+          "selectors": {
+            "trade": "0xdc70de09",
+            "requestTrade": "0x60632f6c",
+            "adoptCharter": "0x93cf9fc1",
+            "approve": "0x095ea7b3",
+            "transfer": "0xa9059cbb",
+            "requestAndApprove": "0xde0df793"
+          },
+          "settlement": null,
+          "tokens": []
+        },
+        "policyTxs": [
+          {
+            "label": "role config (4)",
+            "hash": "0xe2f84351f486e211ee6a7ea8b9aad370821477824184bde0361d9fc0b4859db2",
+            "gasUsed": "8005961"
+          }
+        ]
       },
       "momentum": {
         "label": "momentum",
@@ -837,7 +903,31 @@
         "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
         "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
         "timeLockPeriodSec": "86400",
-        "mintTx": "0xdbd6f8ddd1e11d3300e98999c7293aaf944bbb638f01aeb12004a2c1038ab937"
+        "mintTx": "0xdbd6f8ddd1e11d3300e98999c7293aaf944bbb638f01aeb12004a2c1038ab937",
+        "policy": {
+          "roles": {
+            "TRADER_AGENT": "0x417ed0283fe6f6dda23ad9f5279e165679e44b868013891b7377e06296601f46",
+            "OWNER_ROLE": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+            "BROADCASTER_ROLE": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e"
+          },
+          "selectors": {
+            "trade": "0xdc70de09",
+            "requestTrade": "0x60632f6c",
+            "adoptCharter": "0x93cf9fc1",
+            "approve": "0x095ea7b3",
+            "transfer": "0xa9059cbb",
+            "requestAndApprove": "0xde0df793"
+          },
+          "settlement": null,
+          "tokens": []
+        },
+        "policyTxs": [
+          {
+            "label": "role config (4)",
+            "hash": "0xce33dea12cba2a08515acc3c589f729b88683e28a5f10abc6a72134c70216bf0",
+            "gasUsed": "8005987"
+          }
+        ]
       }
     }
   }
