@@ -23,7 +23,7 @@ export function PricesCard({ prices }: { prices: Price[] }) {
               {p.stale ? (
                 <Pill tone="guard" className="mt-0.5">Stale · {(p.divergenceBps / 100).toFixed(2)}% apart</Pill>
               ) : (
-                <div className="num text-[12px] text-muted">HL {fmtUsd(n(p.sources.hyperliquid?.priceUsd))} · {p.divergenceBps} bps</div>
+                <div className="num text-[12px] text-muted">{p.sources.hyperliquid?.priceUsd ? `HL ${fmtUsd(n(p.sources.hyperliquid.priceUsd))} · ${p.divergenceBps} bps` : "No Hyperliquid check"}</div>
               )}
             </div>
           </li>

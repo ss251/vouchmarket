@@ -121,3 +121,14 @@ test("phone width keeps the nav and the refusals readable", async ({ page }) => 
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.getByText("Price outside the band")).toBeVisible();
 });
+
+test("a fresh deployment with no listed agent, no IPO yet and no Hyperliquid market still renders", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { fresh: true } });
+  await page.goto("/");
+  await expect(page.getByText("No agent has listed yet.")).toBeVisible();
+  await expect(page.getByText("No Hyperliquid check").first()).toBeVisible();
+  await expect(page.getByText("NaN")).toHaveCount(0);
+  await page.goto("/agents/momentum-v2");
+  await expect(page.getByRole("heading", { name: "Its IPO is not on-chain yet" })).toBeVisible();
+  await expect(page.getByText("Who can do what")).toBeVisible();
+});

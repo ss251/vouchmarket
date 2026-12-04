@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Ipo } from "@/lib/api-types";
-import { fmtNum, fmtSharePrice, fmtUsd } from "@/lib/format";
+import { fmtDate, fmtNum, fmtSharePrice, fmtUsd } from "@/lib/format";
 import { n, ticker } from "@/lib/num";
 import { Countdown } from "./Countdown";
 import { AgentMark, Pill } from "./ui";
@@ -22,7 +22,7 @@ export function IpoCard({ ipo, previous }: { ipo: Ipo; previous?: string | null 
         </div>
         <div className="text-right">
           <div className="text-[12px] text-muted">{live ? "Ends in" : ipo.status === "scheduled" ? "Starts in" : "Ended"}</div>
-          <Countdown to={ipo.status === "scheduled" ? ipo.startsAt : ipo.endsAt} className="text-[15px] font-semibold" />
+          {live || ipo.status === "scheduled" ? <Countdown to={ipo.status === "scheduled" ? ipo.startsAt : ipo.endsAt} className="text-[15px] font-semibold" /> : <div className="num text-[15px] font-semibold">{fmtDate(ipo.endsAt)}</div>}
         </div>
       </div>
       <div className="mt-5 grid grid-cols-3 gap-3">

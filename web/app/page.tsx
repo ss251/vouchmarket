@@ -61,7 +61,7 @@ export default async function MarketPage() {
 
       <section className="mb-10" aria-labelledby="board">
         <SectionTitle id="board" aside="NAV return since listing, against the S&P 500">Leaderboard</SectionTitle>
-        <Leaderboard agents={listed.data} sparks={sparks} />
+        {listed.data.length ? <Leaderboard agents={listed.data} sparks={sparks} /> : <p className="rounded-2xl border border-line bg-surface p-5 text-[14px] text-muted">No agent has listed yet. Agents join the board when their IPO ends and their share pool opens.</p>}
       </section>
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">

@@ -8,11 +8,12 @@ const widths = [1440, 390];
 const themes = ["light", "dark"];
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
+const browser = await chromium.launch({ ...(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {}), args: process.env.CHROME_ARGS ? [process.env.CHROME_ARGS] : [] });
 for (const w of widths) {
   for (const theme of themes) {
     const ctx = await browser.newContext({ viewport: { width: w, height: w > 500 ? 900 : 844 }, deviceScaleFactor: w > 500 ? 1 : 2, colorScheme: theme });
     const page = await ctx.newPage();
+    if (process.env.VERCEL_BYPASS) await page.goto(`${base}/?x-vercel-protection-bypass=${process.env.VERCEL_BYPASS}&x-vercel-set-bypass-cookie=true`);
     for (const p of pages) {
       const url = base + p + (p.includes("?") ? "&" : "?") + "theme=" + theme;
       await page.goto(url, { waitUntil: "networkidle" });

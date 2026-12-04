@@ -37,8 +37,8 @@ const STATUS: Record<AgentStatus, { text: string; tone: "live" | "neutral" | "he
   failed: { text: "IPO failed", tone: "guard" },
 };
 
-function Head({ a }: { a: Agent }) {
-  const s = STATUS[a.status];
+function Head({ a, ipoEnded = false }: { a: Agent; ipoEnded?: boolean }) {
+  const s = ipoEnded ? { text: "IPO ended", tone: "neutral" as const } : STATUS[a.status];
   return (
     <div className="mb-6">
       <Link href="/" className="text-[13px] text-muted hover:text-ink">Market</Link>
@@ -79,13 +79,37 @@ export default async function AgentPage({ params }: Props) {
   const base = apiBase();
 
   if (a.status === "auction" || a.status === "scheduled" || a.status === "failed") {
-    const [ipo, bids] = await Promise.all([api.ipo(a.label), api.bids(a.label)]);
+    const ipo = await getOrNull(api.ipo(a.label));
+    if (!ipo) {
+      return (
+        <>
+          <LiveRefresh base={loaded.source === "live" ? base : ""} types="ipo,agent" agent={a.name} />
+          <DemoNote source={loaded.source} />
+          <Head a={a} />
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="space-y-8">
+              <Card className="p-5">
+                <h2 className="text-[15px] font-semibold">Its IPO is not on-chain yet</h2>
+                <p className="mt-1 text-[14px] text-muted">The name and the treasury exist. The auction appears here, with its floor, start time and shares for sale, once it is scheduled on Sepolia.</p>
+              </Card>
+              <Strategy a={a} />
+            </div>
+            <aside className="space-y-6">
+              <CharterCard a={a} />
+              <EnsCard a={a} />
+              <TreasuryCard a={a} />
+            </aside>
+          </div>
+        </>
+      );
+    }
+    const bids = await api.bids(a.label);
     const i = ipo.data;
     return (
       <>
         <LiveRefresh base={loaded.source === "live" ? base : ""} types="ipo,bid,agent" agent={a.name} />
         <DemoNote source={loaded.source} />
-        <Head a={a} />
+        <Head a={a} ipoEnded={i.status === "ended" || i.status === "listed"} />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-8">
             <Card className="p-5">
@@ -96,8 +120,8 @@ export default async function AgentPage({ params }: Props) {
                   <div className="num mt-2 text-[14px] text-muted">Floor {fmtSharePrice(n(i.floorPriceUsd))} · <Change value={(n(i.clearingPriceUsd) / n(i.floorPriceUsd) - 1) * 100} /> above it</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[13px] text-muted">{i.status === "scheduled" ? "Starts in" : "Ends in"}</div>
-                  <Countdown to={i.status === "scheduled" ? i.startsAt : i.endsAt} className="text-[26px] font-semibold tracking-tight" />
+                  <div className="text-[13px] text-muted">{i.status === "scheduled" ? "Starts in" : i.status === "auction" ? "Ends in" : "Ended"}</div>
+                  {i.status === "scheduled" || i.status === "auction" ? <Countdown to={i.status === "scheduled" ? i.startsAt : i.endsAt} className="text-[26px] font-semibold tracking-tight" /> : <div className="num text-[26px] font-semibold tracking-tight">{fmtDate(i.endsAt)}</div>}
                 </div>
               </div>
               <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, i.soldPct)}%` }} /></div>
