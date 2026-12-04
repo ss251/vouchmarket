@@ -178,11 +178,12 @@ for (const h of holders) {
   if (bal === 0n) continue;
   await send(h, share, erc20Abi, "approve", [market, bal]);
   const before = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
+  const pro = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
   const rh = await send(h, market, vouchMarketAbi, "redeem", [share, bal]);
   const paid = (await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] })) - before;
   const left = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
   console.log(`   ${h.address} redeemed ${(Number(bal) / 1e18).toFixed(2)} shares for ${usd(paid)} USDC; shares left ${left}  ${tx(rh)}`);
-  if (left !== 0n || paid !== (bal * opened.payoutPerShare) / 10n ** 18n) throw new Error("redemption did not pay at the fixed NAV");
+  if (left !== 0n || paid !== (bal * pro.potLeft) / pro.sharesLeft || paid < (bal * opened.payoutPerShare) / 10n ** 18n) throw new Error("redemption did not pay its pro-rata part of the pot fixed at opening");
   redemptions.push({ holder: h.address, shares: bal.toString(), payoutUsd: usd(paid), tx: rh });
 }
 summary.redemption = { liquidations, potUsd: usd(pot), outstanding: outstanding.toString(), payoutPerShareUsd: usd(opened.payoutPerShare), openTx, redemptions };
