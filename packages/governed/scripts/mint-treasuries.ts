@@ -9,7 +9,7 @@
 
 import { join } from "node:path";
 import { type Address, type Hex } from "viem";
-import { isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
 import { deploymentsPath, readDeployments, writeSection } from "@agentic-markets/ens/deployments";
 import { explorerAddress, explorerTx, factory, guard, official } from "../src/blox.ts";
 
@@ -41,7 +41,7 @@ const recovery = await loadAccount("recovery");
 const f = factory(pc, walletClient(sponsor));
 const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
 
-console.log(`RPC: ${rpcUrls().join(", ")}${local ? " (local)" : ""}`);
+console.log(`RPC: ${hideRpcUrls(rpcUrls().join(", "))}${local ? " (local)" : ""}`);
 console.log(`Catalog ${official.catalog}: BasicFactory ${official.factory}`);
 console.log(`Sponsor (owner) ${sponsor.address}, broadcaster ${relayer.address}, recovery ${recovery.address}`);
 

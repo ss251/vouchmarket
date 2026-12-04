@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { getAddress, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { ethRegistryAddress, permissionedResolverAddress, userRegistryAbi, userRegistryAddress } from "@agentic-markets/abis";
 import { deploymentsPath, readDeployments, writeEnsSection, writeSection } from "../src/deployments.ts";
-import { isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
 import { encodePaymentPreference } from "../src/erc7930.ts";
 import { COIN_TYPE_ETH } from "../src/profiles.ts";
 import { readRecords } from "../src/read.ts";
@@ -63,7 +63,7 @@ const pc = publicClient();
 const owner = await loadAccount("deployer");
 const wc = walletClient(owner);
 
-console.log(`RPC: ${rpcUrls().join(", ")}${local ? " (local)" : ""}`);
+console.log(`RPC: ${hideRpcUrls(rpcUrls().join(", "))}${local ? " (local)" : ""}`);
 console.log(`Market key: ${owner.address}, balance ${await pc.getBalance({ address: owner.address })} wei`);
 console.log(`Deployments file: ${deploymentsPath()}`);
 console.log(

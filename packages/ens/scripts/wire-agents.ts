@@ -13,7 +13,7 @@
 import { join } from "node:path";
 import { getAddress, type Address } from "viem";
 import { readDeployments, writeEnsSection, deploymentsPath } from "../src/deployments.ts";
-import { isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
 import { AGENT_SELF_TEXTS, STATUS_KEY, wireAgentName, type AgentNameConfig, type FeeAsset } from "../src/agents.ts";
 import { COIN_TYPE_ETH } from "../src/profiles.ts";
 import { readRecords } from "../src/read.ts";
@@ -38,7 +38,7 @@ if (getAddress(state.owner) !== market.address) throw new Error("deployments fil
 const registry = getAddress(state.contracts.MarketRegistry!.address);
 const expiry = BigInt(state.parent.expiry);
 
-console.log(`RPC: ${rpcUrls().join(", ")}${local ? " (local)" : ""}`);
+console.log(`RPC: ${hideRpcUrls(rpcUrls().join(", "))}${local ? " (local)" : ""}`);
 console.log(`Market key: ${market.address}, balance ${await pc.getBalance({ address: market.address })} wei`);
 const keys: Record<string, Address> = {};
 for (const a of cfg.agents) {

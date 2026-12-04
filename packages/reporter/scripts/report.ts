@@ -22,7 +22,7 @@ const wc = walletClient(reporter);
 const mc = await marketContracts();
 if (!mc.feed) throw new Error("No VouchPriceFeed in the deployments file's market key.");
 const feed = mc.feed;
-console.log(`RPC ${rpcUrls().join(", ")}; feed ${feed}; reporter ${reporter.address}`);
+console.log(`RPC ${hideRpcUrls(rpcUrls().join(", "))}; feed ${feed}; reporter ${reporter.address}`);
 
 async function round() {
   const reports = await readAll();

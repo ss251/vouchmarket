@@ -34,7 +34,7 @@ import {
   verifiableFactoryAddress,
 } from "@agentic-markets/abis";
 import { deploymentsPath, readDeployments, writeEnsSection } from "../src/deployments.ts";
-import { isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "../src/env.ts";
 import { encodePaymentPreference } from "../src/erc7930.ts";
 import { dnsEncode, nodeOf } from "../src/names.ts";
 import { COIN_TYPE_ETH } from "../src/profiles.ts";
@@ -82,7 +82,7 @@ const pc = publicClient();
 const owner = await loadAccount("deployer");
 const wc = walletClient(owner);
 
-console.log(`RPC: ${rpcUrls().join(", ")}${local ? " (local)" : ""}`);
+console.log(`RPC: ${hideRpcUrls(rpcUrls().join(", "))}${local ? " (local)" : ""}`);
 console.log(`Organisation key: ${owner.address}`);
 console.log(`Balance: ${(await pc.getBalance({ address: owner.address })).toString()} wei`);
 console.log(`Deployments file: ${deploymentsPath()}`);

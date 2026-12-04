@@ -6,7 +6,7 @@
 //   bun packages/governed/scripts/mint-account.ts --yes    # mint
 
 import { type Address } from "viem";
-import { isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
 import { deploymentsPath, readDeployments, writeSection } from "@agentic-markets/ens/deployments";
 import { explorerAddress, explorerTx, factory, guard, official } from "../src/blox.ts";
 
@@ -24,7 +24,7 @@ const recovery = await loadAccount("recovery");
 const f = factory(pc, walletClient(principal));
 
 const predicted = await f.predictClone({ deployer: principal.address, initialOwner: principal.address, index: INDEX });
-console.log(`RPC: ${rpcUrls().join(", ")}${local ? " (local)" : ""}`);
+console.log(`RPC: ${hideRpcUrls(rpcUrls().join(", "))}${local ? " (local)" : ""}`);
 console.log(`Catalog ${official.catalog}: BasicFactory ${official.factory}, BasicAccount template ${official.implementation}`);
 console.log(`Owner (principal) ${principal.address}, broadcaster (relayer) ${relayer.address}, recovery ${recovery.address}`);
 console.log(`Account at index ${INDEX}: ${predicted}`);
