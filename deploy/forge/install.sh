@@ -8,6 +8,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 CLOUDFLARED_VERSION="${CLOUDFLARED_VERSION:-2026.12.0}"
+BUN_VERSION="${BUN_VERSION:-1.4.5}"
 
 id vouch >/dev/null 2>&1 || useradd --system --home-dir /var/lib/vouch --create-home --shell /usr/sbin/nologin vouch
 chmod 750 /var/lib/vouch
@@ -16,10 +17,11 @@ install -d -m 750 -o root -g vouch /etc/vouch
 
 if [ ! -x /opt/vouch/bin/bun ]; then
   tmp="$(mktemp -d)"
-  curl -fsSL -o "$tmp/bun.zip" "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip"
-  curl -fsSL -o "$tmp/SHASUMS256.txt" "https://github.com/oven-sh/bun/releases/latest/download/SHASUMS256.txt"
+  base="https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION"
+  curl -fsSL -o "$tmp/bun-linux-x64.zip" "$base/bun-linux-x64.zip"
+  curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
   (cd "$tmp" && grep ' bun-linux-x64.zip$' SHASUMS256.txt | sha256sum -c -)
-  (cd "$tmp" && unzip -q bun.zip)
+  (cd "$tmp" && unzip -q bun-linux-x64.zip)
   install -m 755 "$tmp/bun-linux-x64/bun" /opt/vouch/bin/bun
   rm -rf "$tmp"
 fi
