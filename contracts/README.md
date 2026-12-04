@@ -1,18 +1,20 @@
 # Contracts
 
-A buyer agent pays a seller agent by the seller's ENS name. The settlement resolves the name on ENSv2 at payment time and swaps the buyer's token through a Uniswap v4 pool whose hook admits only these name-bound payments.
+The VouchMarket contracts: agents list their shares through Uniswap's Liquidity Launchpad, trade test stocks only inside an on-chain charter, and are delisted and redeemed at NAV when they break their floor. The [repository README](../README.md#contracts) has the Sepolia addresses, the architecture and what each guarantee rests on.
 
 | Contract | Role |
 |---|---|
-| `src/VouchSettlement.sol` | Entry points `payByName` (Permit2 witness), `payByNameUnderMandate`, `payByNameFromCallerUnderMandate` (smart accounts within a principal's mandate) and `payByNameFromCaller` (smart accounts, no mandate). Refuses unresolvable, paused, wrong-asset and recently changed names. |
-| `src/VouchHook.sol` | v4 hook (`beforeInitialize`, `beforeSwap`). Only the settlement may swap, only exact output, only to a name that passes the same rules; only the pool creator may create pools, at a fee of 1% or less. |
-| `src/AddrTimelockGuard.sol` | Holds the address-setting role on ENSv2 resolvers. A name enrols itself; then the name (or the org key) requests a change, the sentinel can veto, and the change applies after a delay. The settlement pays only enrolled names. |
-| `src/VouchPoolSeeder.sol` | Holds the canonical pool's liquidity for the deployer alone (a shared router would let anyone remove it). |
-| `src/libraries/ENSv2ReaderLib.sol` | One round trip to read `addr`, `payment-preference` and `vouch-status`, with bounds-checked decoding of resolver output. |
-| `src/libraries/ENSIP31ParserLib.sol` | ENSIP-31 / ERC-7930 payment-preference parser. |
-| `src/libraries/PayeeRulesLib.sol` | The payee rules shared by the hook and the settlement. |
+| `src/VouchMarket.sol` | Registrar-approved listings through the LiquidityLauncher and LBPStrategy; burns unsold shares; records the share pool's LP position; NAV per share; delisting; redemption at NAV. |
+| `src/CharterSettlement.sol` | Charters (allowed assets, limits, weights, price band, NAV floor, guardian). Charter trades on paths a and b, held trades the guardian approves, halts, liquidation, the sweep into redemption. |
+| `src/DelistingHook.sol` | Hook on every share pool. Launchpad `IInitializerHook` (only LBPStrategy opens the pool), reports the strategy's position to the market, halts the pool on delisting. |
+| `src/StockPoolHook.sol` | Hook on every test-stock pool: only the settlement and the keeper swap. |
+| `src/VouchPriceFeed.sol` | The reporter's prices with observation time, stale marks and the US market-open flag. |
+| `src/AgentShare.sol` | Fixed-supply ERC-20 per agent, burnable on redemption. |
+| `src/TestStock.sol` | The test tokens (tUSDC and five test stocks). |
+| `src/VouchPoolSeeder.sol` | Holds the seed liquidity of the stock pools for the deployer alone. |
+| `src/interfaces/ILiquidityLaunchpad.sol` | ABI mirror of the Launchpad and CCA types this repository calls. |
 
-Interfaces for other lanes: `../spec/2026-12-03-c1-contract-interfaces.md`. Audit: `../spec/audits/`. Gas: `../docs/gas-report-sepolia-fork.md`.
+Interfaces for other workstreams: [`../spec/2026-12-04-c1-plan-v3-interfaces.md`](../spec/2026-12-04-c1-plan-v3-interfaces.md). Audits: [`../spec/audits/`](../spec/audits). Gas: [`../docs/gas-report-market.md`](../docs/gas-report-market.md).
 
 ## Test
 
@@ -20,19 +22,21 @@ Interfaces for other lanes: `../spec/2026-12-03-c1-contract-interfaces.md`. Audi
 git submodule update --init --recursive
 forge test                                         # unit, fuzz and Sepolia fork tests
 forge test --no-match-path 'test/fork/*'           # offline only
-forge test --match-path test/fork/VouchSepoliaFork.t.sol --gas-report
+forge test --match-path test/fork/AgentIPOFork.t.sol -vv
 ```
 
-The fork tests register their own ENSv2 names, deploy their own resolver and pool, and run against the live Sepolia ENSv2, Uniswap v4 PoolManager and Permit2. `SEPOLIA_RPC_URL` overrides the default public Tenderly gateway (it must serve historical state); `SEPOLIA_FORK_BLOCK` overrides the pinned block.
+The fork tests run against Uniswap's deployed Launchpad, PoolManager, PositionManager and Permit2 on Sepolia. `SEPOLIA_RPC_URL` overrides the default gateway (it must serve historical state).
 
-## Deploy (Sepolia)
+## Deploy and list (Sepolia)
 
 ```sh
-export DEPLOYER_PRIVATE_KEY=...      # never commit it
-export GUARD_ORG=0x...               # org key for AddrTimelockGuard
-export GUARD_SENTINEL=0x...          # sentinel key; must differ from the org key
-forge script script/DeployVouch.s.sol --rpc-url "$SEPOLIA_RPC_URL" --broadcast \
-  --verify --verifier blockscout --verifier-url https://eth-sepolia.blockscout.com/api/
+export DEPLOYER_PRIVATE_KEY=...   # never commit it
+export KEEPER=0x... REPORTER=0x...
+forge script script/DeployMarket.s.sol --rpc-url "$SEPOLIA_RPC_URL" --broadcast --gas-estimate-multiplier 900
 ```
 
-The script deploys AddrTimelockGuard, VouchSettlement and VouchHook (CREATE2-mined so its address carries the `beforeInitialize` and `beforeSwap` flags), wires the hook into the settlement once, creates the canonical pool between ENS's Sepolia test USDC and test DAI, seeds it through a deployer-owned VouchPoolSeeder, and writes the addresses to `deployments/sepolia.json` (merged into the repository's `deployments/sepolia.json` under `contracts`). After deployment the deployer holds no role except creating further VouchHook pools and managing the seed liquidity.
+`DeployMarket.s.sol` deploys the test tokens, the feed, the settlement, the market and both hooks (CREATE2-mined for their flags), opens and seeds one pool per stock, and writes everything to `deployments/sepolia.json` under `market`. Sepolia prices new code and storage far above Foundry's local estimate, hence the multiplier. `ListAgent.s.sol` lists one agent once the registrar has approved it (`SPONSOR_PRIVATE_KEY`, `ENS_NAME`, `SYMBOL`, `TREASURY`; see the script for the auction settings).
+
+## Earlier contracts
+
+`VouchSettlement`, `VouchHook`, `AddrTimelockGuard`, `libraries/PayeeRulesLib.sol` and `script/DeployVouch.s.sol` are the first day's agent-to-agent payment design (pay a seller by ENS name). They are not part of the market deploy. They stay in the tree, with their tests, because packages that are still in use import their ABIs, and they are removed in ordinary commits once nothing does. `libraries/ENSv2ReaderLib.sol` and `ENSIP31ParserLib.sol` come from the same design.
