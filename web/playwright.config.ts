@@ -5,6 +5,7 @@ const web = 14318;
 
 export default defineConfig({
   testDir: "e2e",
+  testMatch: "*.e2e.ts",
   timeout: 60_000,
   workers: 1,
   use: { baseURL: `http://localhost:${web}`, channel: process.env.PW_CHANNEL ?? "chrome", viewport: { width: 1440, height: 900 } },
