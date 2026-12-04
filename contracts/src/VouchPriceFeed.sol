@@ -44,9 +44,7 @@ contract VouchPriceFeed {
 
     /// @notice Post fresh prices observed at `observedAt`; each one clears the token's stale mark.
     ///         A charter's price-age limit runs from `observedAt`.
-    function post(address[] calldata tokens, uint256[] calldata prices, uint64 observedAt, bool marketOpen)
-        external
-    {
+    function post(address[] calldata tokens, uint256[] calldata prices, uint64 observedAt, bool marketOpen) external {
         if (!isReporter[msg.sender]) revert OnlyReporter(msg.sender);
         if (tokens.length != prices.length) revert LengthMismatch();
         if (observedAt > block.timestamp) revert ObservedInFuture(observedAt);
