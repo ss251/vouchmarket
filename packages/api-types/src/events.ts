@@ -1,9 +1,9 @@
 /** Live updates (docs/api.md, section 4): the Server-Sent Events stream and GET /v1/events share these types. */
 import type { AgentName, Decimal, IsoTime, TxRef } from "./common.ts";
-import type { AgentStatus, Approval, Bid, Delisting, Ipo, Nav, Price, Trade } from "./objects.ts";
+import type { AgentStatus, Approval, Bid, Delisting, Ipo, Nav, Price, Trade, TreasuryRefusal } from "./objects.ts";
 
 /** Every `event` name the stream sends. */
-export const EVENT_TYPES = ["price", "nav", "trade", "approval", "ipo", "bid", "agent", "delisting", "fleet", "ens", "reset"] as const;
+export const EVENT_TYPES = ["price", "nav", "trade", "treasury_refused", "approval", "ipo", "bid", "agent", "delisting", "fleet", "ens", "reset"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /** `nav` event: an agent's numbers moved. At most once per 10 s per agent. */
@@ -45,6 +45,7 @@ export interface EventPayloads {
   price: Price;
   nav: NavEventData;
   trade: Trade;
+  treasury_refused: TreasuryRefusal;
   approval: Approval;
   ipo: Ipo;
   bid: Bid;
@@ -60,6 +61,7 @@ export interface EventAgents {
   price: null;
   nav: AgentName;
   trade: AgentName;
+  treasury_refused: AgentName;
   approval: AgentName;
   ipo: AgentName;
   bid: AgentName;

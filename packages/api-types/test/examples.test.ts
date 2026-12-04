@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERROR_HTTP_STATUS, EVENT_TYPES, LIST_ROUTES } from "../src/index.ts";
-import type { Agent, AgentSummary, Approval, Bid, EventsResponse, Fleet, Ipo, Market, Portfolio, Price, StreamEvent, Trade } from "../src/index.ts";
+import type { Agent, AgentSummary, Approval, Bid, EventsResponse, Fleet, Ipo, Market, Portfolio, Price, StreamEvent, Trade, TreasuryRefusal } from "../src/index.ts";
 import { agent, apiError, bareSchemas, dataSchemas, envelope, listEnvelope, streamEvent } from "./schemas.ts";
 import { validate } from "./validator.ts";
 
@@ -38,7 +38,7 @@ describe("examples are listed and match their types", () => {
     const routes = new Set(index.filter((e) => e.status === 200).map((e) => e.method + " " + e.path.replace(/vouchmarket\.eth/g, "").replace(/\/v1\/(agents|ipos)\/[a-z0-9-]+\.?/, "/v1/$1/:name").replace(/\/v1\/portfolio\/0x[0-9a-fA-F]+/, "/v1/portfolio/:address").replace(/\/v1\/approvals\/apr_\d+/, "/v1/approvals/:id").replace(/\/v1\/prices\/tnvda/, "/v1/prices/:symbol")));
     const expected = [
       "GET /v1/health", "GET /v1/market", "GET /v1/agents", "GET /v1/agents/:name", "GET /v1/agents/:name/holdings", "GET /v1/agents/:name/charter",
-      "GET /v1/agents/:name/trades", "GET /v1/agents/:name/history", "GET /v1/agents/:name/ens", "GET /v1/agents/:name/delisting",
+      "GET /v1/agents/:name/trades", "GET /v1/agents/:name/refusals", "GET /v1/agents/:name/history", "GET /v1/agents/:name/ens", "GET /v1/agents/:name/delisting",
       "GET /v1/ipos", "GET /v1/ipos/:name", "GET /v1/ipos/:name/bids", "POST /v1/ipos/:name/bids/prepare", "POST /v1/ipos/:name/claim/prepare",
       "POST /v1/agents/:name/quote", "POST /v1/swaps/prepare", "POST /v1/agents/:name/redeem/prepare", "GET /v1/portfolio/:address",
       "GET /v1/approvals", "GET /v1/approvals/:id", "POST /v1/approvals/:id/prepare", "POST /v1/approvals/:id/submit",
@@ -229,6 +229,29 @@ describe("examples agree with each other", () => {
     expect(Number(agents["ai-bull"]!.charter.spentTodayUsd)).toBeCloseTo(spent, 5);
     const last = trades.find((t) => t.status === "filled")!;
     expect(agents["ai-bull"]!.lastTrade).toEqual({ side: last.side, symbol: last.symbol, notionalUsd: last.notionalUsd, reason: last.reason, time: last.time });
+  });
+
+  test("the refusals list is newest first and agrees with the refused trades", () => {
+    const refusals = list<TreasuryRefusal>("agent-ai-bull-refusals.json");
+    const trades = list<Trade>("agent-ai-bull-trades.json").filter((t) => t.status === "refused");
+    expect(new Set(refusals.map((r) => r.id)).size).toBe(refusals.length);
+    const times = refusals.map((r) => r.time);
+    expect(times).toEqual([...times].sort().reverse());
+    for (const r of refusals) {
+      expect(r.treasury).toBe(agents["ai-bull"]!.treasury.address);
+      expect(r.tx.url.endsWith(r.tx.hash)).toBe(true);
+      expect(r.outcome === "reverted" ? r.id === r.tx.hash + ":0" : r.id.startsWith(r.tx.hash + ":")).toBe(true);
+    }
+    expect(refusals.filter((r) => r.outcome === "reverted").map((r) => r.refusal.code)).toEqual(["signer_not_authorized", "signer_not_authorized"]);
+    const failed = refusals.filter((r) => r.outcome === "failed");
+    expect(failed.map((r) => r.id)).toEqual(trades.map((t) => t.id));
+    for (const r of failed) {
+      const t = trades.find((x) => x.id === r.id)!;
+      expect([r.call, r.refusal, r.tx, r.time, r.symbol, r.amount]).toEqual(["trade", t.refusal, t.tx, t.time, t.symbol, t.quantity]);
+      expect(r.target).toBe(agents["ai-bull"]!.charter.settlement);
+    }
+    const event = data<EventsResponse>("events.json").events.find((e) => e.type === "treasury_refused")!;
+    expect(event.data).toEqual(refusals[0]!);
   });
 
   test("approvals carry the trades they hold", () => {

@@ -17,6 +17,7 @@ import type {
   SourceState,
   Trade,
   TradeSide,
+  TreasuryRefusal,
 } from "./objects.ts";
 import type { StreamEvent } from "./events.ts";
 
@@ -90,6 +91,12 @@ export interface HoldingsResponse {
 export interface TradesQuery extends PageQuery {
   /** Comma list of trade statuses. */
   status?: string;
+}
+
+/** GET /v1/agents/:name/refusals */
+export interface RefusalsQuery extends PageQuery {
+  /** Comma list of RefusedCall values. */
+  call?: string;
 }
 
 /** One point of an agent's chart. */
@@ -339,6 +346,7 @@ export interface RouteData {
   "GET /v1/agents/:name/holdings": HoldingsResponse;
   "GET /v1/agents/:name/charter": Charter;
   "GET /v1/agents/:name/trades": Trade[];
+  "GET /v1/agents/:name/refusals": TreasuryRefusal[];
   "GET /v1/agents/:name/history": AgentHistory;
   "GET /v1/agents/:name/ens": Ens;
   "GET /v1/agents/:name/delisting": Delisting;
@@ -368,6 +376,7 @@ export interface RouteData {
 export const LIST_ROUTES = [
   "GET /v1/agents",
   "GET /v1/agents/:name/trades",
+  "GET /v1/agents/:name/refusals",
   "GET /v1/ipos",
   "GET /v1/ipos/:name/bids",
   "GET /v1/approvals",

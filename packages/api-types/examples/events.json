@@ -600,6 +600,36 @@
       },
       {
         "seq": 4182,
+        "type": "treasury_refused",
+        "time": "2026-12-04T16:24:10Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "id": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b:0",
+          "agent": "ai-bull.vouchmarket.eth",
+          "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+          "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "signerRole": "sponsor",
+          "call": "transfer",
+          "target": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+          "symbol": "USDC",
+          "to": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "amount": "6120.4",
+          "outcome": "reverted",
+          "refusal": {
+            "code": "signer_not_authorized",
+            "message": "The treasury refused the withdrawal: the sponsor holds no role that can move its funds.",
+            "revert": "SignerNotAuthorized(0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4)"
+          },
+          "tx": {
+            "hash": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b",
+            "block": 12271426,
+            "url": "https://sepolia.etherscan.io/tx/0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b"
+          },
+          "time": "2026-12-04T16:24:10Z"
+        }
+      },
+      {
+        "seq": 4183,
         "type": "price",
         "time": "2026-12-04T16:28:30Z",
         "agent": null,
@@ -640,7 +670,7 @@
         }
       },
       {
-        "seq": 4183,
+        "seq": 4184,
         "type": "nav",
         "time": "2026-12-04T16:28:31Z",
         "agent": "ai-bull.vouchmarket.eth",
@@ -661,7 +691,7 @@
         }
       },
       {
-        "seq": 4184,
+        "seq": 4185,
         "type": "ens",
         "time": "2026-12-04T16:29:51Z",
         "agent": "ai-bull.vouchmarket.eth",
@@ -677,7 +707,7 @@
         }
       }
     ],
-    "last": 4184
+    "last": 4185
   },
   "asOf": {
     "block": 12271456,

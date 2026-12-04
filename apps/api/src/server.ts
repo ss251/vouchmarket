@@ -2,6 +2,7 @@ import type { Server } from "bun";
 import { ApiException } from "./errors.ts";
 import { intervalScheduler, systemClock } from "./clock.ts";
 import type { Clock, Scheduler } from "./clock.ts";
+import { LOCALHOST_ORIGINS } from "./config.ts";
 import type { EventBus } from "./events.ts";
 import { json } from "./http.ts";
 import type { Preparer } from "./preparer.ts";
@@ -27,11 +28,26 @@ export interface ServerOptions {
   parent?: string;
   /** Take the client address from `X-Forwarded-For` (for a server behind a proxy). */
   trustProxy?: boolean;
+  /** Take the client address from this header, but only for a request whose socket address is loopback. */
+  clientIpHeader?: string;
   /** Requests per second and burst, per client address. */
   rateLimit?: { ratePerSecond: number; burst: number };
 }
 
 export const DEFAULT_PARENT = "vouchmarket.eth";
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
+
+/** The client address the rate limiter counts: a configured header only when the socket itself is loopback, so a forged header from anywhere else is ignored. */
+export function clientAddress(headers: Headers, socketAddress: string | undefined, options: Pick<ServerOptions, "trustProxy" | "clientIpHeader">): string {
+  const socket = socketAddress ?? "unknown";
+  if (options.clientIpHeader && LOOPBACK.test(socket)) {
+    const value = headers.get(options.clientIpHeader)?.split(",")[0]?.trim();
+    if (value) return value;
+  }
+  const forwarded = options.trustProxy ? headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+  return forwarded || socket;
+}
 const SWEEP_INTERVAL_MS = 60_000;
 
 /** The API as a function from a request and the client address to a response. */
@@ -43,11 +59,13 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
   const anyOrigin = allowed.has("*");
+  const localhost = allowed.has(LOCALHOST_ORIGINS);
+  const originAllowed = (origin: string) => anyOrigin || allowed.has(origin) || (localhost && LOCAL_ORIGIN.test(origin));
 
   const cors = (method: string, origin: string | null): Record<string, string> => {
     const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After" };
     if (method === "GET" || method === "HEAD") headers["Access-Control-Allow-Origin"] = "*";
-    else if (origin !== null && (anyOrigin || allowed.has(origin))) {
+    else if (origin !== null && originAllowed(origin)) {
       headers["Access-Control-Allow-Origin"] = origin;
       headers["Vary"] = "Origin";
     }
@@ -113,8 +131,7 @@ export function startServer(options: ServerOptions): RunningServer {
     hostname: options.hostname,
     idleTimeout: 120,
     fetch(req, srv) {
-      const forwarded = options.trustProxy ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
-      return handler.handle(req, forwarded || srv.requestIP(req)?.address || "unknown");
+      return handler.handle(req, clientAddress(req.headers, srv.requestIP(req)?.address, options));
     },
   });
   return {

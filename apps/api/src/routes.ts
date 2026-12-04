@@ -1,4 +1,4 @@
-import { AGENT_SORTS, AGENT_STATUSES, APPROVAL_DECISIONS, APPROVAL_STATUSES, HISTORY_RANGES, IPO_STATUSES, TRADE_SIDES, TRADE_STATUSES } from "@agentic-markets/api-types";
+import { AGENT_SORTS, AGENT_STATUSES, APPROVAL_DECISIONS, APPROVAL_STATUSES, HISTORY_RANGES, IPO_STATUSES, REFUSED_CALLS, TRADE_SIDES, TRADE_STATUSES } from "@agentic-markets/api-types";
 import type { Agent, AgentSummary, Approval, AgentSort, Ipo } from "@agentic-markets/api-types";
 import type { Clock, Scheduler } from "./clock.ts";
 import { ApiException, badRequest, notFound } from "./errors.ts";
@@ -164,6 +164,16 @@ const handlers: Array<{ method: "GET" | "POST"; path: string; handle: Handler }>
       const statuses = csvParam(c.url.searchParams, "status", TRADE_STATUSES, TRADE_STATUSES);
       const trades = (await c.deps.store.trades(agent.name)).filter((t) => statuses.includes(t.status)).sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
       return list(trades, (t) => t.id, c);
+    },
+  },
+  {
+    method: "GET",
+    path: "/v1/agents/:name/refusals",
+    handle: async (c) => {
+      const agent = await agentOr404(c);
+      const calls = csvParam(c.url.searchParams, "call", REFUSED_CALLS, REFUSED_CALLS);
+      const refusals = (await c.deps.store.refusals(agent.name)).filter((r) => calls.includes(r.call)).sort((a, b) => Date.parse(b.time) - Date.parse(a.time) || b.tx.block - a.tx.block);
+      return list(refusals, (r) => r.id, c);
     },
   },
   {

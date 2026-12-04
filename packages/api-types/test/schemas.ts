@@ -11,10 +11,13 @@ import {
   IPO_STATUSES,
   LIQUIDATION_STATUSES,
   REFUSAL_CODES,
+  REFUSAL_OUTCOMES,
+  REFUSED_CALLS,
   SOURCE_STATES,
   TRADE_PATHS,
   TRADE_SIDES,
   TRADE_STATUSES,
+  TREASURY_SIGNER_ROLES,
 } from "../src/index.ts";
 import type {
   Agent,
@@ -57,6 +60,7 @@ import type {
   SubmitApprovalRequest,
   SwapQuote,
   Trade,
+  TreasuryRefusal,
   TxRef,
   TypedData,
 } from "../src/index.ts";
@@ -147,6 +151,8 @@ export const holding: V<Holding> = obj<Holding>({ symbol: str, name: str, token:
 
 const poolRef = oneOf(address, hash32);
 
+const refusal = obj<Trade["refusal"] & {}>({ code: lit(REFUSAL_CODES), message: str, revert: str });
+
 export const trade: V<Trade> = obj<Trade>({
   id: str,
   agent: agentName,
@@ -162,8 +168,25 @@ export const trade: V<Trade> = obj<Trade>({
   reason: str,
   rule: obj<Trade["rule"]>({ id: str, inputs: rec(oneOf(num, str)) }),
   realMarket: nullable(obj<NonNullable<Trade["realMarket"]>>({ venue: str, pool: poolRef, priceUsd: usd, sameOrderUsd: usd, diffBps: int })),
-  refusal: nullable(obj<NonNullable<Trade["refusal"]>>({ code: lit(REFUSAL_CODES), message: str, revert: str })),
+  refusal: nullable(refusal),
   approval: nullable(obj<NonNullable<Trade["approval"]>>({ id: approvalId, status: lit(APPROVAL_STATUSES) })),
+  tx: txRef,
+  time: isoTime,
+});
+
+export const treasuryRefusal: V<TreasuryRefusal> = obj<TreasuryRefusal>({
+  id: str,
+  agent: agentName,
+  treasury: address,
+  signer: address,
+  signerRole: lit(TREASURY_SIGNER_ROLES),
+  call: lit(REFUSED_CALLS),
+  target: address,
+  symbol: nullable(str),
+  to: nullable(address),
+  amount: nullable(qty),
+  outcome: lit(REFUSAL_OUTCOMES),
+  refusal,
   tx: txRef,
   time: isoTime,
 });
@@ -364,6 +387,7 @@ export const streamEvent: V<StreamEvent> = tagged<StreamEvent>({
   price: obj({ ...eventBase, type: exact("price"), agent: exact(null), data: price }),
   nav: obj({ ...eventBase, type: exact("nav"), agent: agentName, data: navEvent }),
   trade: obj({ ...eventBase, type: exact("trade"), agent: agentName, data: trade }),
+  treasury_refused: obj({ ...eventBase, type: exact("treasury_refused"), agent: agentName, data: treasuryRefusal }),
   approval: obj({ ...eventBase, type: exact("approval"), agent: agentName, data: approval }),
   ipo: obj({ ...eventBase, type: exact("ipo"), agent: agentName, data: ipo }),
   bid: obj({ ...eventBase, type: exact("bid"), agent: agentName, data: bid }),
@@ -396,6 +420,7 @@ export const dataSchemas: Record<string, V<any>> = {
   HoldingsResponse: holdingsResponse,
   Charter: charter,
   Trade: trade,
+  TreasuryRefusal: treasuryRefusal,
   AgentHistory: agentHistory,
   Ens: ens,
   Delisting: delisting,

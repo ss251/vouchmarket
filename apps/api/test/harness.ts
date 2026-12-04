@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Agent, Approval, Bid, Fleet, Health, Ipo, Market, Portfolio, Price, Signal, StreamEvent, Trade, AgentHistory, PriceHistory } from "@agentic-markets/api-types";
+import type { Agent, Approval, Bid, Fleet, Health, Ipo, Market, Portfolio, Price, Signal, StreamEvent, Trade, TreasuryRefusal, AgentHistory, PriceHistory } from "@agentic-markets/api-types";
 import type { Clock, Scheduler } from "../src/clock.ts";
 import { RingEventBus } from "../src/events.ts";
 import type { Preparer } from "../src/preparer.ts";
@@ -50,6 +50,7 @@ export function seedStore(store = new MemoryMarketStore()): MemoryMarketStore {
   store.setMarket(example("market.json").data as Market);
   store.setFleet(example("fleet.json").data as Fleet);
   store.setTrades("ai-bull.vouchmarket.eth", example("agent-ai-bull-trades.json").data as Trade[]);
+  store.setRefusals("ai-bull.vouchmarket.eth", example("agent-ai-bull-refusals.json").data as TreasuryRefusal[]);
   store.setHistory("ai-bull.vouchmarket.eth", example("agent-ai-bull-history.json").data as AgentHistory);
   for (const i of example("ipos-all.json").data as Ipo[]) store.upsertIpo(i);
   store.setBids("momentum-v2.vouchmarket.eth", example("ipo-momentum-v2-bids.json").data as Bid[]);

@@ -73,6 +73,14 @@
     "list": true
   },
   {
+    "file": "agent-ai-bull-refusals.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/refusals",
+    "status": 200,
+    "type": "TreasuryRefusal",
+    "list": true
+  },
+  {
     "file": "agent-ai-bull-history.json",
     "method": "GET",
     "path": "/v1/agents/ai-bull.vouchmarket.eth/history",

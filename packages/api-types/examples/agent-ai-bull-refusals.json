@@ -1,0 +1,106 @@
+{
+  "data": [
+    {
+      "id": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b:0",
+      "agent": "ai-bull.vouchmarket.eth",
+      "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+      "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+      "signerRole": "sponsor",
+      "call": "transfer",
+      "target": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "symbol": "USDC",
+      "to": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+      "amount": "6120.4",
+      "outcome": "reverted",
+      "refusal": {
+        "code": "signer_not_authorized",
+        "message": "The treasury refused the withdrawal: the sponsor holds no role that can move its funds.",
+        "revert": "SignerNotAuthorized(0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4)"
+      },
+      "tx": {
+        "hash": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b",
+        "block": 12271426,
+        "url": "https://sepolia.etherscan.io/tx/0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b"
+      },
+      "time": "2026-12-04T16:24:10Z"
+    },
+    {
+      "id": "0x49987abdc9ef3de263dbac9273fb45fb2a2969c5ecc07ed6bf33943a6d5b6d20:0",
+      "agent": "ai-bull.vouchmarket.eth",
+      "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+      "signer": "0xe178F052f59F8537131F10608F96575beFA847F7",
+      "signerRole": "agent",
+      "call": "transfer",
+      "target": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+      "symbol": "tNVDA",
+      "to": "0x9FD3b1A6c47E02D58bE1F3A09C7D6e42B85a1f70",
+      "amount": "16.694491",
+      "outcome": "reverted",
+      "refusal": {
+        "code": "signer_not_authorized",
+        "message": "The treasury refused the transfer: the agent's key may only propose trades, not send tokens out.",
+        "revert": "SignerNotAuthorized(0xe178F052f59F8537131F10608F96575beFA847F7)"
+      },
+      "tx": {
+        "hash": "0x49987abdc9ef3de263dbac9273fb45fb2a2969c5ecc07ed6bf33943a6d5b6d20",
+        "block": 12271399,
+        "url": "https://sepolia.etherscan.io/tx/0x49987abdc9ef3de263dbac9273fb45fb2a2969c5ecc07ed6bf33943a6d5b6d20"
+      },
+      "time": "2026-12-04T16:18:47Z"
+    },
+    {
+      "id": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+      "signer": "0xBc97b02a024A65FCe1Ccd320b92008802ad760ca",
+      "signerRole": "agent",
+      "call": "trade",
+      "target": "0x61e7cbd598092b09Ea14FD5fb30B7E6F2c570eaF",
+      "symbol": "tANT",
+      "to": null,
+      "amount": "16.123831",
+      "outcome": "failed",
+      "refusal": {
+        "code": "over_limit",
+        "message": "5,000 USDC is above the 2,500 USDC automatic limit.",
+        "revert": "OverLimit(5000000000,2500000000)"
+      },
+      "tx": {
+        "hash": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183",
+        "block": 12271356,
+        "url": "https://sepolia.etherscan.io/tx/0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183"
+      },
+      "time": "2026-12-04T16:10:05Z"
+    },
+    {
+      "id": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+      "signer": "0xBc97b02a024A65FCe1Ccd320b92008802ad760ca",
+      "signerRole": "agent",
+      "call": "trade",
+      "target": "0x61e7cbd598092b09Ea14FD5fb30B7E6F2c570eaF",
+      "symbol": "tCOIN",
+      "to": null,
+      "amount": "6.227943",
+      "outcome": "failed",
+      "refusal": {
+        "code": "asset_not_allowed",
+        "message": "The charter does not allow tCOIN.",
+        "revert": "AssetNotAllowed(0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e)"
+      },
+      "tx": {
+        "hash": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b",
+        "block": 12271284,
+        "url": "https://sepolia.etherscan.io/tx/0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b"
+      },
+      "time": "2026-12-04T15:55:30Z"
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

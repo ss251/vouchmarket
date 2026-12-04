@@ -17,7 +17,7 @@ export type TradePath = (typeof TRADE_PATHS)[number];
 export const TRADE_STATUSES = ["filled", "held", "approved", "denied", "expired", "refused"] as const;
 export type TradeStatus = (typeof TRADE_STATUSES)[number];
 
-/** Why the charter refused a trade. */
+/** Why the treasury or its charter refused a call: the charter's own rules, or the account's (a signer without the role, a call it does not permit). */
 export const REFUSAL_CODES = [
   "over_limit",
   "daily_limit",
@@ -28,8 +28,23 @@ export const REFUSAL_CODES = [
   "charter_expired",
   "agent_halted",
   "not_allowed_target",
+  "signer_not_authorized",
+  "no_permission",
+  "unknown",
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
+
+/** Who signed a refused call: the sponsor, the agent's own key, the guardian, or any other address. */
+export const TREASURY_SIGNER_ROLES = ["sponsor", "agent", "guardian", "other"] as const;
+export type TreasurySignerRole = (typeof TREASURY_SIGNER_ROLES)[number];
+
+/** The treasury call that was refused. `other` is any call the list does not name. */
+export const REFUSED_CALLS = ["trade", "requestTrade", "adoptCharter", "approve", "transfer", "other"] as const;
+export type RefusedCall = (typeof REFUSED_CALLS)[number];
+
+/** `reverted`: the outer transaction reverted, so it emitted no logs. `failed`: the outer transaction mined but the inner call failed. */
+export const REFUSAL_OUTCOMES = ["reverted", "failed"] as const;
+export type RefusalOutcome = (typeof REFUSAL_OUTCOMES)[number];
 
 export const DELISTING_REASONS = ["nav_floor", "charter_expired", "guardian_halt"] as const;
 export type DelistingReason = (typeof DELISTING_REASONS)[number];
@@ -121,7 +136,7 @@ export interface AgentSummary {
   };
   /** Nullable until listed. */
   listedAt: IsoTime | null;
-  /** The auction's clearing price in USDC; nullable until listed. */
+  /** The raise over the shares sold in USDC, which is NAV per share at listing; nullable until listed. */
   ipoPriceUsd: Decimal | null;
   /** Price on the share pool; nullable before listing and while the pool is halted. */
   sharePriceUsd: Decimal | null;
@@ -200,16 +215,17 @@ export interface Nav {
   navUsd: Decimal;
   navPerShareUsd: Decimal;
   cashUsd: Decimal;
+  /** `navUsd` minus `cashUsd`: the treasury's stocks plus the quote side of the pool position VouchMarket holds for the shareholders. */
   holdingsUsd: Decimal;
   sharesOutstanding: Decimal;
   time: IsoTime;
 }
 
-/** Why a trade was refused. */
+/** Why a call was refused. */
 export interface Refusal {
   code: RefusalCode;
   message: string;
-  /** The custom error the charter reverted with, with its arguments. */
+  /** The custom error the treasury or its charter reverted with, with its arguments. */
   revert: string;
 }
 
@@ -253,6 +269,32 @@ export interface Trade {
   /** Set on a held trade. */
   approval: { id: string; status: ApprovalStatus } | null;
   /** The settlement transaction; for a refused trade the reverted one, for a held trade the request. */
+  tx: TxRef;
+  time: IsoTime;
+}
+
+/** A TreasuryRefusal (section 2.15): a call the agent's governed treasury refused, whoever sent it. */
+export interface TreasuryRefusal {
+  /** `<tx hash>:<log index>`; `<tx hash>:0` for an outer revert, which has no logs. */
+  id: string;
+  agent: AgentName;
+  /** The agent's governed treasury (Bloxchain account). */
+  treasury: Address;
+  /** The address that signed the refused call. */
+  signer: Address;
+  signerRole: TreasurySignerRole;
+  call: RefusedCall;
+  /** The contract the call was aimed at: the settlement for a trade, the token for `approve` and `transfer`. */
+  target: Address;
+  /** Test stock or token symbol of `target`, when known. */
+  symbol: string | null;
+  /** Recipient of a `transfer`, spender of an `approve`; `null` for other calls. */
+  to: Address | null;
+  /** Token units in human form; `null` when the call carries no amount. */
+  amount: Decimal | null;
+  outcome: RefusalOutcome;
+  refusal: Refusal;
+  /** The refused transaction: the reverted one for `reverted`, the mined one for `failed`. */
   tx: TxRef;
   time: IsoTime;
 }
@@ -350,9 +392,11 @@ export interface Approval {
 
 /** The result of a cleared auction. */
 export interface IpoResult {
+  /** The final clearing price of the auction. */
   finalPriceUsd: Decimal;
   raisedUsd: Decimal;
   toTreasuryUsd: Decimal;
+  /** The part of the raise VouchMarket holds as the share-pool position. */
   toPoolUsd: Decimal;
   poolId: Hex;
   migration: TxRef;

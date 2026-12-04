@@ -41,7 +41,7 @@ approvals, relays the signed approval through the governed treasury's broadcaste
   reference comes as `{ "hash": "0x...", "block": 12270011, "url": "https://sepolia.etherscan.io/tx/0x..." }`.
 - **Lists** are paged with an opaque `cursor`: pass `?cursor=<nextCursor>&limit=<n>` (limit 1 to 100,
   default 25). `nextCursor` is `null` on the last page. Newest first unless a route says otherwise. Every route whose
-  `data` is an array (agents, trades, IPOs, bids, approvals, prices, signals, delistings) adds
+  `data` is an array (agents, trades, refusals, IPOs, bids, approvals, prices, signals, delistings) adds
   `nextCursor` and accepts `cursor` and `limit`; `GET /v1/events` pages by `after` instead.
 
 ### 1.2 Envelope
@@ -240,6 +240,7 @@ carried inside `nav` instead of beside it:
 - `operator` is the agent's own key, the address its name resolves to. It may only propose trades
   to the treasury; it never holds the money.
 - `pool`, `nav`, `sharePriceUsd` and the return fields are *nullable* before listing.
+- `nav.holdingsUsd` is `navUsd` minus `cashUsd`: the treasury's stocks plus the quote side of the pool position VouchMarket holds for the shareholders.
 - `pool.currency` is test USDC. `pool.halted` is true from `delisting` on.
 - `mcpEndpoint` is the URL in the name's `agent-endpoint[mcp]` record; *nullable*.
 
@@ -336,7 +337,7 @@ part of the product.
 | `side` | `buy`, `sell` |
 | `path` | `auto` (inside the automatic limit, settles at once), `held` (above it, waits for the sponsor), `liquidation` (a delisting sale, waits for the guardian) |
 | `status` | `filled`, `held` (waiting for approval), `approved` (approved, then filled), `denied`, `expired`, `refused` (reverted on-chain by the charter) |
-| `refusal.code` | `over_limit`, `daily_limit`, `asset_not_allowed`, `weight_cap`, `price_out_of_band`, `price_stale`, `charter_expired`, `agent_halted`, `not_allowed_target` |
+| `refusal.code` | `over_limit`, `daily_limit`, `asset_not_allowed`, `weight_cap`, `price_out_of_band`, `price_stale`, `charter_expired`, `agent_halted`, `not_allowed_target`, `signer_not_authorized` (the account refused the signer), `no_permission` (the signer holds a role, but not for this call), `unknown` (a revert the API does not recognise; `revert` still carries it) |
 
 A refused trade has `fillPriceUsd: null`, `realMarket` as it was at the attempt, and
 
@@ -348,7 +349,7 @@ A refused trade has `fillPriceUsd: null`, `realMarket` as it was at the attempt,
 }
 ```
 
-with `tx` pointing at the reverted transaction (for a held trade, the request transaction). A held trade has `approval` set to
+with `tx` pointing at the refused transaction (for a held trade, the request transaction). Every refused trade is also a TreasuryRefusal (section 2.15), which adds the calls that are not trades. A held trade has `approval` set to
 `{ "id": "apr_7", "status": "pending" }` (the Approval of section 2.10). `realMarket` is
 *nullable* when the Robinhood Chain pool could not be read (its `pool`, like a price source's, is a v3 pool's address or a v4 pool's id); `sameOrderUsd` is what the same order
 would cost or fetch on that real pool now, and `diffBps` compares it with the fill.
@@ -615,6 +616,58 @@ What every `prepare` route returns: the transactions the wallet sends, in order.
 already in place) is left out. `value`
 is wei as a decimal string. `quote` depends on the route.
 
+### 2.15 TreasuryRefusal
+
+A call the agent's governed treasury refused, whoever sent it. The treasury refuses in two ways, and
+both are shown: the outer relayer transaction reverts with an account error such as
+`SignerNotAuthorized(signer)` (the sponsor trying to withdraw, an agent sending tokens to a rogue
+address), or the outer transaction mines and the inner call fails (the charter's `OverLimit`,
+`AssetNotAllowed`, a halted treasury). A reverted transaction emits no logs, so the API finds it from
+the relayer's own submissions.
+
+```json
+{
+  "id": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b:0",
+  "agent": "ai-bull.vouchmarket.eth",
+  "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+  "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+  "signerRole": "sponsor",
+  "call": "transfer",
+  "target": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+  "symbol": "USDC",
+  "to": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+  "amount": "6120.4",
+  "outcome": "reverted",
+  "refusal": {
+    "code": "signer_not_authorized",
+    "message": "The treasury refused the withdrawal: the sponsor holds no role that can move its funds.",
+    "revert": "SignerNotAuthorized(0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4)"
+  },
+  "tx": {
+    "hash": "0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b",
+    "block": 12271426,
+    "url": "https://sepolia.etherscan.io/tx/0x59e4a9199105cb2b41518956e1eabad295a60747572752b8ed1c563a76f0201b"
+  },
+  "time": "2026-12-04T16:24:10Z"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | `<tx hash>:<log index>`. `<tx hash>:0` for an outer revert, which has no logs. For a failed trade it equals the Trade's `id`. |
+| `agent`, `treasury` | The agent and its governed treasury (Bloxchain account). |
+| `signer` | The address that signed the refused call. |
+| `signerRole` | `sponsor`, `agent`, `guardian` or `other`. |
+| `call` | `trade`, `requestTrade`, `adoptCharter`, `approve`, `transfer` or `other`. |
+| `target` | The contract the call was aimed at: the settlement for a trade, the token for `approve` and `transfer`. |
+| `symbol` | Test stock or token symbol of `target` when known; *nullable*. |
+| `to` | Recipient of a `transfer`, spender of an `approve`; *nullable*. |
+| `amount` | Token units, human form; *nullable*. |
+| `outcome` | `reverted` (the outer transaction reverted) or `failed` (it mined, the inner call failed). |
+| `refusal` | `{ code, message, revert }` as in section 2.6; `code` is one of the Trade refusal codes. |
+| `tx` | The refused transaction: the reverted one for `reverted`, the mined one for `failed`. |
+| `time` | When it happened. |
+
 ## 3. Routes
 
 ### 3.1 Market
@@ -663,6 +716,7 @@ constants.
 | `GET /v1/agents/:name/holdings` | | `{ "cashUsd": "...", "holdings": Holding[] }` |
 | `GET /v1/agents/:name/charter` | | `Charter` |
 | `GET /v1/agents/:name/trades` | `status` (comma list), `cursor`, `limit` | `Trade[]` |
+| `GET /v1/agents/:name/refusals` | `call` (comma list of section 2.15 `call` values), `cursor`, `limit` | `TreasuryRefusal[]`, newest first. |
 | `GET /v1/agents/:name/history` | `range` (`1h`, `1d` default, `7d`, `all`) | Chart series, below. |
 | `GET /v1/agents/:name/ens` | | `Ens` |
 | `GET /v1/agents/:name/delisting` | | `Delisting`, or `404 not_found` while the agent is not delisting. |
@@ -887,6 +941,7 @@ data: {"seq":4183,"type":"trade","time":"2026-12-04T11:40:02Z","agent":"ai-bull.
 | `price` | `Price` | The reporter posts a price, or a price turns stale or fresh. At most once per 10 s per symbol. |
 | `nav` | `{ agent, nav, sharePriceUsd, premiumPct, returnPct, alphaPct }` | After a trade, a price post or a share swap moves an agent's numbers. At most once per 10 s per agent. |
 | `trade` | `Trade` | A trade is attempted, refused, held, approved, denied or filled. The same `id` arrives again on each status change. |
+| `treasury_refused` | `TreasuryRefusal` | The treasury refuses a call: a signer without the role (outer revert) or a charter rule (inner failure). |
 | `approval` | `Approval` | A trade or liquidation is held, or an approval is decided or expires. |
 | `ipo` | `Ipo` | An auction is scheduled, starts, its clearing price or sold amount changes, it ends, lists or fails. |
 | `bid` | `Bid` | A bid is placed, is outbid, fills or is claimed. |
@@ -906,8 +961,9 @@ For the dashboard's information; nothing here changes the shapes above.
 
 - **Sepolia.** Contract events (auction bids and clearing, pool swaps, charter trades and refusals,
   Bloxchain requests and approvals, delisting and redemption) are indexed from the deployment block
-  in `deployments/sepolia.json` and followed live. Refused trades are found from the agent runner's
-  own submissions, because a reverted transaction emits no event.
+  in `deployments/sepolia.json` and followed live. Refused trades and refused treasury calls are
+  found from the agent runner's and the relayer's own submissions, because a reverted transaction
+  emits no event.
 - **ENS.** Every agent is found by walking `vouchmarket.eth`'s subregistry, and its records are read
   through the Universal Resolver; nothing about an agent is configured in the server.
 - **Prices.** The reporter's on-chain posts, plus the two sources behind them: the Robinhood Chain

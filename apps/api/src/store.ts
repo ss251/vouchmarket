@@ -16,6 +16,7 @@ import type {
   PriceHistory,
   Signal,
   Trade,
+  TreasuryRefusal,
 } from "@agentic-markets/api-types";
 
 /**
@@ -33,6 +34,8 @@ export interface MarketStore {
   /** The agent page by full name; holdings, charter, ENS and delisting routes are read from it. */
   agent(name: AgentName): Promise<Agent | null>;
   trades(name: AgentName): Promise<Trade[]>;
+  /** Calls the agent's treasury refused, in any order. */
+  refusals(name: AgentName): Promise<TreasuryRefusal[]>;
   history(name: AgentName, range: HistoryRange): Promise<AgentHistory>;
   ipos(): Promise<Ipo[]>;
   ipo(name: AgentName): Promise<Ipo | null>;
@@ -81,6 +84,7 @@ export class MemoryMarketStore implements MarketStore {
   private fleetValue: Fleet | null = null;
   private readonly agentMap = new Map<string, Agent>();
   private readonly tradeMap = new Map<string, Trade[]>();
+  private readonly refusalMap = new Map<string, TreasuryRefusal[]>();
   private readonly historyMap = new Map<string, AgentHistory>();
   private readonly ipoMap = new Map<string, Ipo>();
   private readonly bidMap = new Map<string, Bid[]>();
@@ -92,6 +96,11 @@ export class MemoryMarketStore implements MarketStore {
 
   setAsOf(value: AsOf): void {
     this.asOfValue = value;
+  }
+  /** The chain could not be read: keep the last good data and say so. */
+  markStale(): void {
+    this.asOfValue = { ...this.asOfValue, stale: true };
+    this.healthValue = { ...this.healthValue, ok: false, sources: { ...this.healthValue.sources, sepolia: "down" } };
   }
   setHealth(value: Health): void {
     this.healthValue = value;
@@ -110,6 +119,9 @@ export class MemoryMarketStore implements MarketStore {
   }
   setTrades(name: AgentName, trades: Trade[]): void {
     this.tradeMap.set(name, trades);
+  }
+  setRefusals(name: AgentName, refusals: TreasuryRefusal[]): void {
+    this.refusalMap.set(name, refusals);
   }
   setHistory(name: AgentName, history: AgentHistory): void {
     this.historyMap.set(keyOf(name, history.range), history);
@@ -153,6 +165,9 @@ export class MemoryMarketStore implements MarketStore {
   }
   async trades(name: AgentName): Promise<Trade[]> {
     return this.tradeMap.get(name) ?? [];
+  }
+  async refusals(name: AgentName): Promise<TreasuryRefusal[]> {
+    return this.refusalMap.get(name) ?? [];
   }
   async history(name: AgentName, range: HistoryRange): Promise<AgentHistory> {
     return this.historyMap.get(keyOf(name, range)) ?? { range, points: [] };

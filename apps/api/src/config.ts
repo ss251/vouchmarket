@@ -1,19 +1,48 @@
+/** The browser origin of the dashboard. */
+export const DASHBOARD_ORIGIN = "https://vouchmarket.vercel.app";
+
+/** Allows any `http://localhost` or `http://127.0.0.1` origin, whatever its port, for development. */
+export const LOCALHOST_ORIGINS = "localhost";
+
 /** Settings read from the environment. */
 export interface Config {
   port: number;
-  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated). */
+  /** Address the server binds to (`API_HOST`); loopback unless the operator says otherwise. */
+  host: string;
+  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated). Defaults to the dashboard and localhost. */
   allowedOrigins: string[];
   /** Read the client address from `X-Forwarded-For` (`API_TRUST_PROXY=1`). */
   trustProxy: boolean;
+  /** Header that carries the client address when the request arrives from loopback, such as `cf-connecting-ip` (`API_CLIENT_IP_HEADER`). */
+  clientIpHeader: string | undefined;
+  /** Sepolia RPC URL (`RPC_URL`); never printed. */
+  rpcUrl: string | undefined;
+  /** Path of the deployments file (`DEPLOYMENTS_FILE`); the repository's own when unset. */
+  deploymentsFile: string | undefined;
+  /** First block to scan (`INDEXER_START_BLOCK`); the lowest block of the deployments file when unset. */
+  startBlock: bigint | undefined;
+  /** Milliseconds between index passes (`INDEXER_INTERVAL_MS`). */
+  indexIntervalMs: number;
 }
 
+const whole = (name: string, raw: string, max: number): number => {
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw) || n > max) throw new Error(`${name} must be a whole number from 0 to ${max}, got "${raw}".`);
+  return n;
+};
+
 export function loadConfig(env: Record<string, string | undefined>): Config {
-  const rawPort = env["PORT"] ?? "8790";
-  const port = Number(rawPort);
-  if (!/^\d+$/.test(rawPort) || port > 65535) throw new Error(`PORT must be a whole number from 0 to 65535, got "${rawPort}".`);
+  const origins = env["API_ALLOWED_ORIGINS"];
+  const start = env["INDEXER_START_BLOCK"];
   return {
-    port,
-    allowedOrigins: (env["API_ALLOWED_ORIGINS"] ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+    port: whole("PORT", env["PORT"] ?? "8790", 65535),
+    host: env["API_HOST"]?.trim() || "127.0.0.1",
+    allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean),
     trustProxy: env["API_TRUST_PROXY"] === "1",
+    clientIpHeader: env["API_CLIENT_IP_HEADER"]?.trim().toLowerCase() || undefined,
+    rpcUrl: env["RPC_URL"]?.trim() || undefined,
+    deploymentsFile: env["DEPLOYMENTS_FILE"]?.trim() || undefined,
+    startBlock: start === undefined || start === "" ? undefined : BigInt(whole("INDEXER_START_BLOCK", start, Number.MAX_SAFE_INTEGER)),
+    indexIntervalMs: whole("INDEXER_INTERVAL_MS", env["INDEXER_INTERVAL_MS"] ?? "12000", 3_600_000),
   };
 }

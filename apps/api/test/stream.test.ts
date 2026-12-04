@@ -234,16 +234,18 @@ describe("GET /v1/events serves the same buffer", () => {
     expect(body.data.last).toBe(events().length);
     expect(body.data.events.map((e: { seq: number }) => e.seq)).toEqual(Array.from({ length: events().length }, (_, i) => i + 1));
     const newest = await (await s.get("/v1/events?limit=3")).json();
-    expect(newest.data.events.map((e: { seq: number }) => e.seq)).toEqual([20, 21, 22]);
+    const last = events().length;
+    expect(newest.data.events.map((e: { seq: number }) => e.seq)).toEqual([last - 2, last - 1, last]);
   });
 
   test("returns what follows `after`, oldest first, up to the limit", async () => {
     const s = filled();
+    const last = events().length;
     const body = await (await s.get("/v1/events?after=18")).json();
-    expect(body.data.events.map((e: { seq: number }) => e.seq)).toEqual([19, 20, 21, 22]);
+    expect(body.data.events.map((e: { seq: number }) => e.seq)).toEqual(Array.from({ length: last - 18 }, (_, i) => 19 + i));
     const limited = await (await s.get("/v1/events?after=5&limit=2")).json();
     expect(limited.data.events.map((e: { seq: number }) => e.seq)).toEqual([6, 7]);
-    expect((await (await s.get("/v1/events?after=22")).json()).data.events).toEqual([]);
+    expect((await (await s.get("/v1/events?after=" + last)).json()).data.events).toEqual([]);
   });
 
   test("filters by types and agent like the stream", async () => {
