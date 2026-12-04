@@ -1,0 +1,14 @@
+{
+  "name": "@agentic-markets/api-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types, constants and example payloads for the VouchMarket HTTP API (docs/api.md).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./examples/*": "./examples/*"
+  },
+  "devDependencies": {
+    "viem": "2.58.8"
+  }
+}
