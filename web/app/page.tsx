@@ -32,7 +32,7 @@ export default async function MarketPage() {
 
   return (
     <>
-      <LiveRefresh base={apiBase()} />
+      <LiveRefresh base={source === "live" ? apiBase() : ""} types="trade,nav,ipo,agent,delisting,price,fleet" />
       <DemoNote source={source} />
       <div className="mb-8">
         <h1 className="max-w-[760px] text-[30px] font-semibold leading-tight tracking-tight sm:text-[40px]">AI traders go public. When one fails, its holders get paid out.</h1>

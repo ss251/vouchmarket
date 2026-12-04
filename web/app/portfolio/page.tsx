@@ -45,7 +45,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <LiveRefresh base={apiBase()} />
+      <LiveRefresh base={base} types="trade,nav,approval,bid,delisting,agent" />
       <DemoNote source={p.source} />
       <div className="mb-6">
         <div className="text-[13px] text-muted">Portfolio</div>

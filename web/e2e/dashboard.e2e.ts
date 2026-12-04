@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { stubWallet } from "./wallet";
 
-test.beforeEach(async ({ page }) => {
+const MOCK = "http://localhost:18791";
+const HOLDER = "0x5A6b7C8d9E0f1A2b3C4d5E6f7A8b9C0d1E2f3A4b";
+const SPONSOR = "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4";
+
+test.beforeEach(async ({ page, request }) => {
+  await request.post(`${MOCK}/__reset`);
   await page.addInitScript(stubWallet);
 });
 
@@ -36,15 +41,65 @@ test("buy shares with a quote, a Permit2 signature and a swap", async ({ page })
   expect(methods).toContain("eth_signTypedData_v4");
 });
 
+test("sell shares with a quote priced in shares", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  await page.getByRole("tab", { name: "Sell AI-BULL" }).click();
+  await expect(page.locator("#amount")).toHaveValue("100");
+  const quoted = page.waitForRequest((r) => r.url().endsWith("/v1/agents/ai-bull/quote"));
+  await page.getByRole("button", { name: "Get a quote" }).click();
+  expect((await quoted).postDataJSON()).toMatchObject({ side: "sell", amount: "100", amountIn: "shares" });
+  await expect(page.getByText("$126.48")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm in wallet" }).click();
+  await expect(page.getByText("Sold 100 AI-BULL.")).toBeVisible();
+});
+
+test("a bidder claims IPO shares and the refund", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { claimable: true } });
+  await page.goto(`/portfolio?address=${HOLDER}`);
+  await page.getByRole("button", { name: "Claim" }).click();
+  await expect(page.getByText("Claimed 485.40 shares and $12.30 back.")).toBeVisible();
+  const sent = await page.evaluate(() => (window as unknown as { __calls: { method: string }[] }).__calls.filter((c) => c.method === "eth_sendTransaction").length);
+  expect(sent).toBe(1);
+});
+
+test("a sponsor denies a held trade", async ({ page }) => {
+  await page.goto(`/portfolio?address=${SPONSOR}`);
+  const submitted = page.waitForRequest((r) => r.url().endsWith("/v1/approvals/apr_7/submit"));
+  await page.getByRole("button", { name: "Deny" }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({ decision: "deny" });
+  await expect(page.getByText("Denied; the trade will not settle.")).toBeVisible();
+});
+
+test("a new trade arrives on the stream without a reload", async ({ page, request }) => {
+  await page.goto("/agents/ai-bull");
+  await expect(page.locator("[data-live=stream]")).toHaveText("Live");
+  await page.evaluate(() => ((window as unknown as { __same: boolean }).__same = true));
+  await request.post(`${MOCK}/__emit`);
+  await expect(page.getByText(/Live test: Apple broke out/)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
+});
+
+test("polling /v1/events takes over when the stream is refused", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { streamDown: true } });
+  await page.goto("/agents/ai-bull");
+  await expect(page.locator("[data-live=polling]")).toHaveText("Live, checked every 5 s");
+  await page.evaluate(() => ((window as unknown as { __same: boolean }).__same = true));
+  const polled = page.waitForRequest((r) => /\/v1\/events\?.*after=/.test(r.url()));
+  await request.post(`${MOCK}/__emit`);
+  await polled;
+  await expect(page.getByText(/Live test: Apple broke out/)).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
+});
+
 test("a sponsor approves a held trade without gas", async ({ page }) => {
-  await page.goto("/portfolio?address=0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4");
+  await page.goto(`/portfolio?address=${SPONSOR}`);
   await expect(page.getByText("Waiting for you")).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText(/Approved; the trade settles/)).toBeVisible();
 });
 
 test("a holder redeems a delisted agent at NAV", async ({ page }) => {
-  await page.goto("/portfolio?address=0x5A6b7C8d9E0f1A2b3C4d5E6f7A8b9C0d1E2f3A4b");
+  await page.goto(`/portfolio?address=${HOLDER}`);
   await page.getByRole("button", { name: /Redeem \$385.60/ }).click();
   await expect(page.getByText(/Redeemed 500 shares for \$385.60/)).toBeVisible();
 });

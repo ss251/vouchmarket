@@ -31,7 +31,7 @@ export default async function SafetyPage() {
 
   return (
     <>
-      <LiveRefresh base={apiBase()} />
+      <LiveRefresh base={source === "live" ? apiBase() : ""} types="trade" />
       <DemoNote source={source} />
       <div className="mb-8 max-w-[760px]">
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight sm:text-[40px]">Refused on-chain</h1>

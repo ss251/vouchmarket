@@ -83,7 +83,7 @@ export default async function AgentPage({ params }: Props) {
     const i = ipo.data;
     return (
       <>
-        <LiveRefresh base={base} every={10_000} />
+        <LiveRefresh base={loaded.source === "live" ? base : ""} types="ipo,bid,agent" agent={a.name} />
         <DemoNote source={loaded.source} />
         <Head a={a} />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -141,7 +141,7 @@ export default async function AgentPage({ params }: Props) {
 
   return (
     <>
-      <LiveRefresh base={base} />
+      <LiveRefresh base={loaded.source === "live" ? base : ""} types="trade,nav,approval,agent,delisting,ens" agent={a.name} />
       <DemoNote source={loaded.source} />
       <Head a={a} />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">

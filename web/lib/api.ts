@@ -97,7 +97,7 @@ export function fixtureGet(path: string, now = Date.now()): Envelope<unknown> {
 async function get<T>(path: string, base = apiBase()): Promise<Loaded<T>> {
   if (base) {
     try {
-      const res = await fetch(new URL(path, base), { next: { revalidate: 5 } } as RequestInit);
+      const res = await fetch(new URL(path, base), { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) {
         const e = body?.error ?? {};
