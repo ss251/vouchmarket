@@ -36,6 +36,7 @@ export function trendBuyer(opts: { id: string; summary: string; universe: string
     rules: [
       `Buy a stock when it is more than ${entryPct} % above its 1-hour average and under its weight cap.`,
       "Trim a stock back to its cap when it grows past it.",
+      "When newly funded, open a first position in each stock it holds none of.",
       "Keep the charter's minimum cash.",
     ],
     decide(market, portfolio, charter) {
@@ -54,7 +55,23 @@ export function trendBuyer(opts: { id: string; summary: string; universe: string
         const room = ((cap - w) / 100) * total;
         if (above > entryPct && room > 1 && (!best || above > best.above)) best = { symbol, above, room, w, cap };
       }
-      if (!best) return hold("no-entry", `No stock is more than ${entryPct} % above its 1-hour average with room under its cap, so hold.`);
+      if (!best) {
+        const first = universe.find((s) => {
+          const q = market.quotes[s];
+          return q && !q.stale && capOf(charter, s) !== undefined && !(portfolio.quantities[s] ?? 0);
+        });
+        const size = first ? round2(Math.min(charter.autoLimitUsd, spendableCash(portfolio, market, charter), ((capOf(charter, first) ?? 0) / 100) * total)) : 0;
+        if (first && size >= 1)
+          return {
+            kind: "trade",
+            side: "buy",
+            symbol: first,
+            notionalUsd: size,
+            reason: `Newly funded and holding no ${ticker(first)}, so open a first position of ${usd(size)} at the reporter's price.`,
+            rule: { id: "initial-allocation", inputs: { capPct: capOf(charter, first) ?? 0 } },
+          };
+        return hold("no-entry", `No stock is more than ${entryPct} % above its 1-hour average with room under its cap, so hold.`);
+      }
       const size = round2(Math.min(charter.autoLimitUsd, best.room, spendableCash(portfolio, market, charter)));
       if (size < 1) return hold("no-cash", `${ticker(best.symbol)} is ${pct(best.above)} above its 1-hour average, but no cash is free above the minimum, so hold.`, { aboveAvgPct: round2(best.above) });
       return {

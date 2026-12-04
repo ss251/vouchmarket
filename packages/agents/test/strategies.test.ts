@@ -49,8 +49,12 @@ describe("ai-bull", () => {
     expect(d.reason).toContain("NVDA is");
     expect(d.reason).toContain("buy 2,500 USDC");
   });
-  test("holds when nothing trends", () => {
+  test("opens a first position when newly funded and nothing trends", () => {
     const d = s.decide(market({ tNVDA: flat(100), tANT: flat(50), tSPCX: flat(200) }), cash(40000), charter());
+    expect(d).toMatchObject({ kind: "trade", side: "buy", symbol: "tNVDA", notionalUsd: 2500, rule: { id: "initial-allocation" } });
+  });
+  test("holds when nothing trends and every stock is held", () => {
+    const d = s.decide(market({ tNVDA: flat(100), tANT: flat(50), tSPCX: flat(200) }), cash(40000, { tNVDA: 1, tANT: 1, tSPCX: 1 }), charter());
     expect(d.kind).toBe("hold");
   });
   test("trims a holding that grew past its cap", () => {
@@ -61,7 +65,7 @@ describe("ai-bull", () => {
   test("ignores a stale price", () => {
     const m = market({ tNVDA: series(100, 104), tANT: flat(50), tSPCX: flat(200) });
     m.quotes.tNVDA!.stale = true;
-    expect(s.decide(m, cash(40000), charter()).kind).toBe("hold");
+    expect(s.decide(m, cash(40000, { tANT: 1, tSPCX: 1 }), charter()).kind).toBe("hold");
   });
   test("keeps the minimum cash", () => {
     const m = market({ tNVDA: series(100, 104), tANT: flat(50), tSPCX: flat(200) });
