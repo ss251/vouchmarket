@@ -930,5 +930,91 @@
         ]
       }
     }
+  },
+  "market": {
+    "CharterSettlement": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+    "DelistingHook": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+    "LBPStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+    "LiquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+    "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    "StockPoolHook": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+    "VouchMarket": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+    "VouchPoolSeeder": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+    "VouchPriceFeed": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+    "chainId": 11155111,
+    "deployer": "0xD0640A4E28191b213d320E0171f7B9666D3dA522",
+    "keeper": "0x3bE1F73B98cEB8699FCbFae56Ce9ca9031d85375",
+    "reporter": "0x2704e0313B6bF95b9a2C4e349f18786F5a9C1505",
+    "stockPools": {
+      "tANT": {
+        "currency0": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+        "currency1": "0xeeb00315915e0209276E45A1220BF558351b3060",
+        "fee": 500,
+        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+        "poolId": "0x19796d719d68469c504c4831a8b4c91af81007ae5d1b59fbaa7469523538e400",
+        "tickSpacing": 10
+      },
+      "tCOIN": {
+        "currency0": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+        "fee": 500,
+        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+        "poolId": "0xed35e3e70b983978436f80c49eb8f03f77a1e4c350bf8e9261a5272a07c8a61c",
+        "tickSpacing": 10
+      },
+      "tNVDA": {
+        "currency0": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+        "fee": 500,
+        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+        "poolId": "0x293d839c1a0c3433274a35cca58a282d061fa1b3eb829d792a70c626708ab176",
+        "tickSpacing": 10
+      },
+      "tSPCX": {
+        "currency0": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+        "fee": 500,
+        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+        "poolId": "0xc9ed1000dc053e0f55d2c8e33902d38a3100fd2b19c32301c955faad1ca0eabf",
+        "tickSpacing": 10
+      },
+      "tSPY": {
+        "currency0": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+        "fee": 500,
+        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+        "poolId": "0x344d322a95e0f2aa28fdceba3710922bf8b35e203a906a39cf6bca17a9769b13",
+        "tickSpacing": 10
+      }
+    },
+    "tANT": "0xeeb00315915e0209276E45A1220BF558351b3060",
+    "tCOIN": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+    "tNVDA": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+    "tSPCX": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+    "tSPY": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+    "tUSDC": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+    "listingApprovals": {
+      "ai-bull": {
+        "ensName": "ai-bull.vouchmarket.eth",
+        "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
+        "treasury": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
+        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "tx": "0xd27257a7f20af2545d5cc90e917324276b511e8cee9c4753bb5ae2d2593666f3"
+      },
+      "fedwatch": {
+        "ensName": "fedwatch.vouchmarket.eth",
+        "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
+        "treasury": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
+        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "tx": "0xc31fdf72f84e9bcf383e0b2075a2c42e701d47481aaf234fb8c645840dc1961d"
+      },
+      "momentum": {
+        "ensName": "momentum.vouchmarket.eth",
+        "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
+        "treasury": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
+        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "tx": "0x8c4cee4f18051f735fe82139c14fc36d54f4e5041274cda373793aa3f09b0333"
+      }
+    }
   }
 }
