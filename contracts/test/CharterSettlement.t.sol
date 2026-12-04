@@ -276,6 +276,27 @@ contract CharterSettlementTest is CharterFixture {
         assertGt(trade(address(nvda), true, 100e6), 0);
     }
 
+    function test_guardianLiquidatesInParts() public {
+        adopt(defaultCharter());
+        postPrices(true);
+        uint256 held = trade(address(nvda), true, 900e6);
+        vm.prank(delister);
+        settlement.markDelisted(address(treasury));
+
+        vm.expectRevert(abi.encodeWithSelector(CharterSettlement.OnlyGuardian.selector, address(this)));
+        settlement.liquidatePart(address(treasury), address(nvda), held / 2, 0);
+
+        vm.startPrank(guardian);
+        vm.expectRevert(CharterSettlement.ZeroAmount.selector);
+        settlement.liquidatePart(address(treasury), address(nvda), 0, 0);
+        uint256 first = settlement.liquidatePart(address(treasury), address(nvda), held / 2, 0);
+        assertEq(nvda.balanceOf(address(treasury)), held - held / 2, "half sold");
+        uint256 second = settlement.liquidate(address(treasury), address(nvda), 0);
+        vm.stopPrank();
+        assertEq(nvda.balanceOf(address(treasury)), 0, "the rest sold");
+        assertApproxEqRel(first + second, 900e6, 0.01e18, "both parts sold near the reporter's price");
+    }
+
     function test_delistingHaltsForGood() public {
         adopt(defaultCharter());
         vm.expectRevert(abi.encodeWithSelector(CharterSettlement.OnlyDelister.selector, address(this)));

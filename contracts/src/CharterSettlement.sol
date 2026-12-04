@@ -294,11 +294,26 @@ contract CharterSettlement is IUnlockCallback {
     /// @notice After delisting, the guardian sells a charter asset's whole balance back to the quote
     ///         token for redemption. Trade limits no longer apply; a fresh price and the band still do.
     function liquidate(address treasury, address asset, uint256 minAmountOut) external returns (uint256 amountOut) {
+        return _liquidate(treasury, asset, IERC20(asset).balanceOf(treasury), minAmountOut);
+    }
+
+    /// @notice As `liquidate`, for part of the balance: a holding too large for the pool's depth
+    ///         inside the band can be sold in pieces.
+    function liquidatePart(address treasury, address asset, uint256 amountIn, uint256 minAmountOut)
+        external
+        returns (uint256 amountOut)
+    {
+        return _liquidate(treasury, asset, amountIn, minAmountOut);
+    }
+
+    function _liquidate(address treasury, address asset, uint256 amountIn, uint256 minAmountOut)
+        internal
+        returns (uint256 amountOut)
+    {
         Charter storage c = _charters[treasury];
         if (msg.sender != c.guardian || c.guardian == address(0)) revert OnlyGuardian(msg.sender);
         if (!delisted[treasury]) revert NotDelisted(treasury);
         if (!allowedAsset[treasury][asset]) revert AssetNotInCharter(asset);
-        uint256 amountIn = IERC20(asset).balanceOf(treasury);
         if (amountIn == 0) revert ZeroAmount();
         Quote memory q = _price(c, asset);
         q.notional = amountIn * q.refPrice / q.unit;
