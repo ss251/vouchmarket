@@ -239,6 +239,11 @@ carried inside `nav` instead of beside it:
     "agentWallet": "0xe178F052f59F8537131F10608F96575beFA847F7",
     "url": "https://8004scan.io/agents/sepolia/11581"
   },
+  "names": {
+    "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4": "principal.vouchmarket.eth",
+    "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf": "sentinel.vouchmarket.eth",
+    "0xe178F052f59F8537131F10608F96575beFA847F7": "ai-bull.vouchmarket.eth"
+  },
   "mcpEndpoint": "https://api.vouchmarket.example/agents/ai-bull/mcp",
   "listedAt": "2026-12-04T10:02:24Z",
   "lastTrade": { "see AgentSummary": true },
@@ -260,6 +265,10 @@ carried inside `nav` instead of beside it:
   `agent-registration[<registry as ERC-7930>][<agentId>]`. `owner` and `agentWallet` are the
   registry's `ownerOf` and `getAgentWallet`; `url` is the entry on 8004scan. The server reads the
   registry at most once a minute per agent. The ENS checks' `erc8004` row says the same in a sentence.
+- `names` maps each address the object shows (`operator`, `treasury.sponsor`, `treasury.guardian`)
+  to its primary ENS name, read through the Universal Resolver's `reverse`, which checks the name
+  resolves forward to the same address. An address without a primary name is absent. Read at most
+  once every five minutes per address.
 - `strategy.summary` and `strategy.rules` are the strategy the fleet runs for the label, from
   packages/agents. For a label it does not know, `summary` is the name's `description` record, then
   the first line of prose in its `agent-context`, and `rules` is empty.

@@ -527,6 +527,8 @@ export interface Agent extends Omit<AgentSummary, "strategy" | "navUsd" | "navPe
   erc8004: Erc8004Link | null;
   /** The URL in the name's `agent-endpoint[mcp]` record; nullable. */
   mcpEndpoint: string | null;
+  /** Primary ENS names of the addresses this object shows (operator, sponsor, guardian), each verified forward by the Universal Resolver; an address without one is absent. The server always sends it. */
+  names?: Record<Address, string>;
 }
 
 /** An outside signal agents read, such as a Polymarket probability (section 3.8). */

@@ -1,5 +1,5 @@
 import { erc20Abi, getAddress, keccak256, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
-import { charterSettlementAbi, erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
+import { charterSettlementAbi, universalResolverAbi, erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { charterSentences, type RawCharter } from "@agentic-markets/ens/charter";
 export { charterSentences };
@@ -122,6 +122,7 @@ export class Indexer {
   private readonly lastPriceKey = new Map<string, string>();
   private readonly raises = new Map<string, bigint>();
   private readonly registrations = new Map<string, { at: number; entry: Erc8004Entry }>();
+  private readonly reverse = new Map<Address, { at: number; name: string | null }>();
   private nextApproval = 1;
   private pending: Pending[] = [];
   private headTime = 0;
@@ -770,6 +771,24 @@ export class Indexer {
     return id ? `agent-registration[${encodeEntry({ chainId: BigInt(this.o.deployments.chainId), token: erc8004IdentityRegistryAddress })}][${id}]` : null;
   }
 
+  /** Primary names, read at most once every five minutes per address. */
+  private async primaryNames(addresses: Address[]): Promise<Record<Address, string>> {
+    const out: Record<Address, string> = {};
+    await Promise.all(
+      [...new Set(addresses.filter((a) => a !== zeroAddress).map((a) => getAddress(a)))].map(async (a) => {
+        const cached = this.reverse.get(a);
+        let name = cached && this.o.clock.now() - cached.at < 300_000 ? cached.name : undefined;
+        if (name === undefined) {
+          const r = await this.tryRead<readonly [string, Address, Address]>({ address: universalResolverAddress, abi: universalResolverAbi, functionName: "reverse", args: [a, 60n] });
+          name = r?.[0] || null;
+          this.reverse.set(a, { at: this.o.clock.now(), name });
+        }
+        if (name) out[a] = name;
+      }),
+    );
+    return out;
+  }
+
   /** The agent's IdentityRegistry entry, read at most once a minute. */
   private async readErc8004(l: AgentLedger): Promise<Erc8004Entry | null> {
     const agentId = this.agentIdOf(l);
@@ -997,6 +1016,8 @@ export class Indexer {
     const lineage = { previous: this.previousOf(l), next: this.nextOf(l)?.name ?? null };
     const { family, version } = lineageOf(l.label);
     const operator = ens?.addr ?? zeroAddress;
+    const sponsor = listing?.sponsor ?? l.owner ?? zeroAddress;
+    const names = await this.primaryNames([operator, sponsor, guardian ?? zeroAddress]);
     const agent: Agent = {
       name: l.name,
       label: l.label,
@@ -1005,7 +1026,7 @@ export class Indexer {
       lineage,
       strategy: strategyOf(l.label, family, ens?.texts ?? {}),
       operator,
-      treasury: { address: treasury ?? zeroAddress, kind: "bloxchain-basic-account", url: `${EXPLORER}/address/${treasury ?? zeroAddress}`, sponsor: listing?.sponsor ?? l.owner ?? zeroAddress, guardian: guardian ?? zeroAddress },
+      treasury: { address: treasury ?? zeroAddress, kind: "bloxchain-basic-account", url: `${EXPLORER}/address/${treasury ?? zeroAddress}`, sponsor, guardian: guardian ?? zeroAddress },
       share: share ? share.token : { token: zeroAddress, symbol: l.label.toUpperCase(), decimals: SHARE_DECIMALS, totalSupply: "0", outstanding: "0" },
       pool: share?.pool ?? null,
       listedAt: l.migration ? isoTime(l.migration.time * 1000) : null,
@@ -1020,6 +1041,7 @@ export class Indexer {
       charter,
       ens: this.ensObject(l, ens, charter, quoteInfo, erc8004?.check ?? null),
       erc8004: erc8004?.link ?? null,
+      names,
       mcpEndpoint: ens?.texts["agent-endpoint[mcp]"] ?? null,
       lastTrade,
       delisting,

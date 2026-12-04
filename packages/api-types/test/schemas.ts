@@ -310,6 +310,7 @@ export const agent: V<Agent> = obj<Agent>({
   ens,
   erc8004: nullable(obj<NonNullable<Agent["erc8004"]>>({ registry: address, agentId: str, active: opt(bool), linked: opt(bool), owner: opt(address), agentWallet: opt(nullable(address)), url: opt(url) })),
   mcpEndpoint: nullable(url),
+  names: opt(rec(str)),
   listedAt: nullable(isoTime),
   lastTrade: nullable(lastTrade),
   delisting: nullable(delisting),
