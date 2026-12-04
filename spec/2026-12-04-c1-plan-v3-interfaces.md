@@ -112,28 +112,34 @@ struct ListingParams {
 function list(ListingParams p) returns (address share, address auction);
 ```
 
-- The raise above the LP share, the LP position and any unsold shares go to `treasury`.
+- The raise above the LP share and any unsold shares go to `treasury`. The share-pool LP
+  position goes to VouchMarket, which holds it for the shareholders until delisting.
 - After `endBlock`, anyone calls Uniswap's `LBPStrategy.migrate(auction)` at or after
-  `migrationBlock` to open the share pool; bidders then `exitBid(bidId)` and `claimTokens(bidId)`
-  on the auction. Bidders fund bids through Permit2: approve Permit2 for tUSDC, then
+  `migrationBlock` to open the share pool, then `VouchMarket.registerPosition(share, tokenId)` for
+  each position PositionManager minted to the market in that call (the last ids before
+  `PositionManager.nextTokenId()`; usually one). Bidders then `exitBid(bidId)` and
+  `claimTokens(bidId)` on the auction. Bidders fund bids through Permit2: approve Permit2 for tUSDC, then
   `Permit2.approve(tUSDC, auction, amount, expiration)`, then `auction.submitBid(maxPriceQ96, amount, owner, hookData)`.
 - A $1 floor for an 18-decimal share in 6-decimal tUSDC is `2**96 / 1e12` in Q96, snapped to the tick grid.
 
 Views: `listingOf(share)`, `shareOfNode(node)`, `shares(i)`, `sharesCount()`,
-`sharePoolKey(share, fee, tickSpacing)`, `outstandingShares(share)` (supply less the treasury's and
-the PoolManager's balance), `navPerShare(share)`.
+`sharePoolKey(share, fee, tickSpacing)`, `positionsOf(share)`, `poolPositionAmounts(share) returns (uint256 quoteAmount, uint256 shareAmount)`,
+`outstandingShares(share)` (supply less the treasury's shares and the market position's shares),
+`navPerShare(share)` (treasury NAV plus the position's quote, over outstanding shares).
 
 **Delisting**: `delist(address share)`: anyone when `navPerShare < charter.navFloorPerShare`
 (reason 1), or the guardian at any time (reason 2); otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`.
-It halts the share pool (DelistingHook: swaps revert `PoolIsHalted(PoolId)`) and the treasury's trading.
+It halts the share pool (DelistingHook: swaps and liquidity deposits revert `PoolIsHalted(PoolId)`;
+withdrawals still work) and the treasury's trading.
 
 **Liquidation and redemption**: the guardian calls `CharterSettlement.liquidate` for each asset
 held; then anyone calls `openRedemption(share)` (refused with `NotLiquidated(address asset)` while
-any charter asset is still held), which moves the treasury's tUSDC into VouchMarket and fixes
-`payoutPerShare = pot * 1e18 / outstandingShares`. Holders approve VouchMarket for their shares and
+any charter asset is still held), which closes the market's pool position (its tUSDC joins the pot,
+its shares are burned), moves the treasury's tUSDC into VouchMarket and fixes
+`payoutPerShare = pot * 1e18 / (supply - treasury's shares)`. Holders approve VouchMarket for their shares and
 call `redeem(share, amount) returns (uint256 payout)`; the shares are burned.
 
-Events: `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
+Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
 `Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare)`,
 `RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare)`,
 `Redeemed(bytes32 indexed node, address indexed holder, uint256 shares, uint256 payout)`.
