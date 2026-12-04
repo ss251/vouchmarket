@@ -1,0 +1,144 @@
+# C1 interfaces for plan v3 (IPO, charter, delisting)
+
+Written Fri 4 Dec 2026, about 12:00 IST, by C1, in answer to `spec/2026-12-04-c2-needs-from-c1.md`.
+The contracts are the source of truth; this file says what to call and read. Every address below
+lands in `deployments/sepolia.json` under `contracts` when the deploy script runs.
+
+Units: the quote token is our 6-decimal test USDC (`tUSDC`). A **price** is quote base units per
+one whole token, so $150.25 is `150_250_000`. **NAV per share** is quote base units per one whole
+(1e18) share. Basis points are out of 10,000.
+
+## 1. VouchPriceFeed (reporter writes, charters read)
+
+| Call | Who | Notes |
+|---|---|---|
+| `post(address[] tokens, uint256[] prices, uint64 observedAt, bool marketOpen)` | reporter | Clears each token's stale mark. `observedAt` may not be in the future; each charter's `maxPriceAge` counts from it. |
+| `markStale(address[] tokens)` | reporter | Trading in those tokens stops until the next `post`. |
+| `latest(address token) returns (uint256 price, uint64 updatedAt, bool stale, bool marketOpen)` | anyone | |
+| `setReporter(address, bool)` | deployer | |
+
+Events: `PricePosted(address indexed token, uint256 price, uint64 observedAt, bool marketOpen)`,
+`PriceMarkedStale(address indexed token)`.
+
+## 2. Test stocks and stock pools (keeper)
+
+- `TestStock` (tNVDA, tANT, tSPCX, tCOIN, tSPY at 18 decimals; tUSDC at 6): ERC-20 with
+  `mint(address to, uint256 amount)` for the issuer (the deployer) only. The deploy script mints
+  the keeper's starting inventory.
+- Each stock has one v4 pool against tUSDC: fee 500, tick spacing 10, hook = StockPoolHook. The
+  deployments file lists each pool's `PoolKey`; `CharterSettlement.stockPool(asset)` returns it on-chain.
+- **Only CharterSettlement and the keeper swap there.** The keeper swaps through the hook:
+  `StockPoolHook.keeperSwap(PoolKey key, SwapParams params)` (v4 `SwapParams`: `zeroForOne`,
+  `amountSpecified` negative for exact in, `sqrtPriceLimitX96`), paying from and receiving to the
+  keeper, who approves the hook for both tokens. Anyone else's swap reverts with
+  `SwapNotAllowed(address sender)` (wrapped by the PoolManager in `WrappedError`).
+- Liquidity is open to anyone (PositionManager works); the deploy script seeds through the keeper's
+  `VouchPoolSeeder`.
+
+## 3. CharterSettlement (the treasury trades)
+
+The treasury is `msg.sender` for every call below except the guardian's.
+
+**Charter** (adopted once, by the treasury itself, never loosened):
+
+```solidity
+struct Charter {
+    address guardian;          // halts, approves held trades, liquidates after delisting; not the treasury
+    uint64 expiry;             // unix seconds
+    uint128 maxTradeQuote;     // automatic limit per trade (path a), quote units
+    uint128 dailyLimitQuote;   // per UTC day, both paths, quote units; >= maxTradeQuote
+    uint16 maxWeightBps;       // largest share of NAV one asset may reach after a buy
+    uint16 bandBpsOpen;        // price band while the US market is open (<= 2,000)
+    uint16 bandBpsClosed;      // and while it is closed (<= 2,000)
+    uint32 maxPriceAge;        // seconds
+    uint128 navFloorPerShare;  // below this, anyone may delist
+    address[] assets;          // 1..8 registered stocks
+}
+```
+
+- `adoptCharter(Charter c) returns (bytes32 charterHash)`; `charterHash = keccak256(abi.encode(c))`,
+  the value for the agent's `charter-hash` ENS record. The treasury also approves CharterSettlement
+  for tUSDC and every charter asset.
+- **Path a**: `trade(address asset, bool buy, uint256 amountIn, uint256 minAmountOut) returns (uint256 amountOut)`.
+  Buy spends `amountIn` tUSDC; sell spends `amountIn` of the asset. Selector for the account policy: `trade(address,bool,uint256,uint256)`.
+- **Path b**: `requestTrade(address asset, bool buy, uint128 amountIn, uint128 minAmountOut) returns (uint256 id)`
+  holds a trade above the automatic limit; the guardian calls `approveTrade(uint256 id)` and it
+  settles if every other rule still holds then; `cancelTrade(id)` by the treasury or guardian.
+  Selector: `requestTrade(address,bool,uint128,uint128)`.
+- Guardian: `halt(treasury)`, `resume(treasury)` (not after delisting),
+  `liquidate(treasury, asset, minAmountOut)` (after delisting only; sells the whole balance, band
+  and fresh price still apply).
+- Views: `charterOf(treasury)`, `charterHash(treasury)`, `allowedAsset(treasury, asset)`,
+  `navOf(treasury)` (tUSDC + charter assets at the feed's last prices), `spentToday(treasury)`,
+  `halted(treasury)`, `delisted(treasury)`, `heldTrades(id)`, `stockPool(asset)`.
+
+Refusals, one custom error each, with the API code:
+
+| Error | API code |
+|---|---|
+| `OverTradeLimit(uint256 notional, uint256 limit)` | `over_limit` |
+| `OverDailyLimit(uint256 spent, uint256 limit)` | `daily_limit` |
+| `AssetNotInCharter(address asset)` | `asset_not_allowed` |
+| `OverWeight(address asset, uint256 weightBps, uint256 maxWeightBps)` | `weight_cap` |
+| `PriceOutOfBand(uint256 execPrice, uint256 refPrice, uint256 bandBps)` | `price_out_of_band` |
+| `PriceStale(address asset)` | `price_stale` |
+| `CharterExpired(address treasury, uint64 expiry)` | `charter_expired` |
+| `TreasuryHalted(address treasury)` | `agent_halted` |
+| `NoCharter(address treasury)`, `InsufficientOutput(uint256, uint256)` | (setup / slippage) |
+
+Events: `CharterAdopted(address indexed treasury, bytes32 indexed charterHash, address guardian, uint64 expiry)`,
+`TradeSettled(address indexed treasury, address indexed tokenIn, address indexed tokenOut, uint256 amountIn, uint256 amountOut, uint256 feedPrice, uint256 execPrice)`
+(prices per whole asset), `TradeHeld(uint256 indexed id, address indexed treasury, address indexed asset, bool buy, uint256 amountIn)`,
+`HeldTradeApproved(uint256 indexed id, address indexed guardian)` (emitted just before that trade's `TradeSettled`),
+`TradeCancelled`, `Halted`, `Resumed`, `Delisted(address indexed treasury)`, `Liquidated`, `SweptToRedemption`.
+
+## 4. VouchMarket (listing, NAV, delisting, redemption)
+
+**IPO, one call per agent** (the sponsor calls it; the CCA and LBPStrategy are Uniswap's deployed ones):
+
+```solidity
+struct ListingParams {
+    bytes32 node; string ensName; string name; string symbol;
+    address treasury;
+    uint128 totalSupply; uint128 reservedForLP;        // shares (18 decimals); the rest are auctioned
+    uint64 startBlock; uint64 endBlock; uint64 migrationBlock;   // migrationBlock > endBlock; also the claim block
+    uint256 floorPrice; uint256 auctionTickSpacing;    // CCA Q96 prices; floor a multiple of the spacing
+    uint128 requiredCurrencyRaised;
+    bytes auctionSteps;                                // packed uint64s: mps << 40 | blockDelta, summing to 1e7 mps over endBlock - startBlock
+    uint24 lpRateMps;                                  // share of the raise that seeds the pool (1e7 = 100%)
+    uint24 poolFee; int24 poolTickSpacing;             // the share pool
+    bytes32 salt;
+}
+function list(ListingParams p) returns (address share, address auction);
+```
+
+- The raise above the LP share, the LP position and any unsold shares go to `treasury`.
+- After `endBlock`, anyone calls Uniswap's `LBPStrategy.migrate(auction)` at or after
+  `migrationBlock` to open the share pool; bidders then `exitBid(bidId)` and `claimTokens(bidId)`
+  on the auction. Bidders fund bids through Permit2: approve Permit2 for tUSDC, then
+  `Permit2.approve(tUSDC, auction, amount, expiration)`, then `auction.submitBid(maxPriceQ96, amount, owner, hookData)`.
+- A $1 floor for an 18-decimal share in 6-decimal tUSDC is `2**96 / 1e12` in Q96, snapped to the tick grid.
+
+Views: `listingOf(share)`, `shareOfNode(node)`, `shares(i)`, `sharesCount()`,
+`sharePoolKey(share, fee, tickSpacing)`, `outstandingShares(share)` (supply less the treasury's and
+the PoolManager's balance), `navPerShare(share)`.
+
+**Delisting**: `delist(address share)`: anyone when `navPerShare < charter.navFloorPerShare`
+(reason 1), or the guardian at any time (reason 2); otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`.
+It halts the share pool (DelistingHook: swaps revert `PoolIsHalted(PoolId)`) and the treasury's trading.
+
+**Liquidation and redemption**: the guardian calls `CharterSettlement.liquidate` for each asset
+held; then anyone calls `openRedemption(share)` (refused with `NotLiquidated(address asset)` while
+any charter asset is still held), which moves the treasury's tUSDC into VouchMarket and fixes
+`payoutPerShare = pot * 1e18 / outstandingShares`. Holders approve VouchMarket for their shares and
+call `redeem(share, amount) returns (uint256 payout)`; the shares are burned.
+
+Events: `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
+`Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare)`,
+`RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare)`,
+`Redeemed(bytes32 indexed node, address indexed holder, uint256 shares, uint256 payout)`.
+
+## 5. Deploy on a fork
+
+`script/DeployMarket.s.sol` (next slice) runs unchanged on an anvil fork of Sepolia and writes the
+addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`).
