@@ -36,6 +36,7 @@ const BLOX_ERRORS = parseAbi([
   "error NoPermission(address caller)",
   "error RestrictedOwner(address caller)",
   "error RestrictedBroadcaster(address caller)",
+  "error InvalidNonce(uint256 provided, uint256 expected)",
 ]);
 const opType = (key: string) => {
   const f = CHARTER_FUNCTIONS.find((x) => x.key === key);
@@ -49,7 +50,28 @@ function inputsOf(abi: Abi, name: string) {
 }
 
 /** Signs one guarded call as `signer` and has the relayer submit it. */
-export async function guardedCall(
+export function guardedCall(
+  ctx: TreasuryCtx,
+  signer: Account,
+  call: { target: Address; selector: Hex; opKey: string; params: Hex; innerGas?: bigint },
+): Promise<CallOutcome> {
+  return retryOnStaleNonce(() => sendGuarded(ctx, signer, call), () => Bun.sleep(12_000));
+}
+
+/**
+ * A read just after a send can reach an RPC node a block behind, so the meta request is signed with
+ * the nonce the treasury has just used and the account refuses it with InvalidNonce before running
+ * anything. Signs and sends again on fresh state, at most `tries` times; every other outcome returns.
+ */
+export async function retryOnStaleNonce(send: () => Promise<CallOutcome>, wait: () => Promise<void>, tries = 3): Promise<CallOutcome> {
+  for (let attempt = 1; ; attempt++) {
+    const outcome = await send();
+    if (outcome.ok || !outcome.refusal?.startsWith("InvalidNonce(") || attempt >= tries) return outcome;
+    await wait();
+  }
+}
+
+async function sendGuarded(
   ctx: TreasuryCtx,
   signer: Account,
   call: { target: Address; selector: Hex; opKey: string; params: Hex; innerGas?: bigint },
