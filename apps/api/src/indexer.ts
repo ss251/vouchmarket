@@ -736,7 +736,7 @@ export class Indexer {
     });
     built.sort((a, b) => a.agent.name.localeCompare(b.agent.name));
 
-    const counts: Market["counts"] = { scheduled: 0, auction: 0, listed: 0, delisting: 0, redeemable: 0, closed: 0, failed: 0 };
+    const counts: Market["counts"] = { scheduled: 0, auction: 0, ended: 0, listed: 0, delisting: 0, redeemable: 0, closed: 0, failed: 0 };
     let navTotal = 0n;
     let raisedTotal = 0n;
     let paidTotal = 0n;
@@ -1225,13 +1225,7 @@ export class Indexer {
     const liquidity = l.migration && !delisted && pos ? pos[0] + (sharePrice !== null ? (pos[1] * sharePrice) / SHARE : 0n) : 0n;
     const pool = l.migration ? { poolId: listing.poolId, hook: listed ? getAddress(listed.sharePool.hooks) : zeroAddress, currency: m.quote, feeBps: listed ? Math.round(listed.sharePool.fee / 100) : 0, halted: delisted, liquidityUsd: usd(liquidity) } : null;
 
-    let status: AgentStatus;
-    if (l.redemption) {
-      const redeemed = l.redeems.reduce((s, r) => s + r.shares, 0n);
-      status = l.redemption.outstanding > redeemed ? "redeemable" : "closed";
-    } else if (delisted) status = "delisting";
-    else if (l.migration) status = "listed";
-    else status = ipoStatus === "scheduled" ? "scheduled" : ipoStatus === "failed" ? "failed" : "auction";
+    const status = agentStatus({ ipoStatus, delisted, redemption: l.redemption, redeemed: l.redeems.reduce((s, r) => s + r.shares, 0n) });
 
     return {
       status,
@@ -1379,7 +1373,14 @@ export function spotPrice(sqrtPriceX96: bigint, assetIsToken0: boolean): bigint 
   return assetIsToken0 ? (squared * SHARE) / q192 : (q192 * SHARE) / squared;
 }
 
-function charterSentences(c: RawCharter, symbols: string[]): string[] {
+/** An agent's status: what redemption and delisting have made of it, else its IPO's status, so the agent and IPO routes never disagree. */
+export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemption: { outstanding: bigint } | null; redeemed: bigint }): AgentStatus {
+  if (s.redemption) return s.redemption.outstanding > s.redeemed ? "redeemable" : "closed";
+  if (s.delisted) return "delisting";
+  return s.ipoStatus;
+}
+
+export function charterSentences(c: RawCharter, symbols: string[]): string[] {
   return [
     `May hold only ${symbols.join(", ")} and USDC.`,
     `Trades up to ${group(c.maxTradeQuote)} USDC settle at once. Bigger trades wait for the guardian.`,

@@ -108,7 +108,7 @@ they describe exists (for example a share pool before the IPO clears).
 ### 2.1 Agent lifecycle
 
 ```
-scheduled -> auction -> listed -> delisting -> redeemable -> closed
+scheduled -> auction -> ended -> listed -> delisting -> redeemable -> closed
                   -> failed   (the auction did not raise its minimum; bidders refunded)
 ```
 
@@ -116,11 +116,14 @@ scheduled -> auction -> listed -> delisting -> redeemable -> closed
 |---|---|---|
 | `scheduled` | Name and treasury exist; the IPO has a start time in the future. | none |
 | `auction` | The IPO's Continuous Clearing Auction is taking bids. | none |
+| `ended` | The auction is over and raised its minimum, but migration has not seeded the share pool yet. | none |
 | `listed` | The auction cleared, the share pool is seeded and the agent trades under its charter. | open |
 | `delisting` | The charter's delisting rule fired. The share pool is halted; the treasury's liquidation waits for the guardian's approval. | halted |
 | `redeemable` | Liquidation settled. Holders burn shares for their part of the USDC at NAV. | halted |
 | `closed` | Redemption has ended or every share is redeemed; the ENS name is removed. The agent stays on the delisted shelf. | halted |
 | `failed` | The auction ended below its minimum raise; bids are refundable. | none |
+
+Until an agent is listed its `status` is its IPO's `status` (section 2.11), so `/v1/agents` and `/v1/ipos` never disagree about the same auction.
 
 ### 2.2 AgentSummary
 
@@ -701,7 +704,7 @@ the relayer's own submissions.
     "name": "vouchmarket.eth",
     "chainId": 11155111,
     "marketOpen": false,
-    "counts": { "scheduled": 0, "auction": 1, "listed": 2, "delisting": 0, "redeemable": 1, "closed": 0, "failed": 0 },
+    "counts": { "scheduled": 0, "auction": 1, "ended": 0, "listed": 2, "delisting": 0, "redeemable": 1, "closed": 0, "failed": 0 },
     "totals": { "navUsd": "103211.400000", "raisedUsd": "120000.000000", "paidOutUsd": "26270.400000" },
     "contracts": {
       "liquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",

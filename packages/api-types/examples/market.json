@@ -6,6 +6,7 @@
     "counts": {
       "scheduled": 0,
       "auction": 1,
+      "ended": 0,
       "listed": 2,
       "delisting": 0,
       "redeemable": 1,

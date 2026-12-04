@@ -355,7 +355,7 @@ const market: V<Market> = obj<Market>({
   name: str,
   chainId: exact(11155111) as V<number>,
   marketOpen: bool,
-  counts: obj<Market["counts"]>({ scheduled: int, auction: int, listed: int, delisting: int, redeemable: int, closed: int, failed: int }),
+  counts: obj<Market["counts"]>({ scheduled: int, auction: int, ended: int, listed: int, delisting: int, redeemable: int, closed: int, failed: int }),
   totals: obj<Market["totals"]>({ navUsd: usd, raisedUsd: usd, paidOutUsd: usd }),
   contracts: obj<Market["contracts"]>({
     liquidityLauncher: nullable(address),

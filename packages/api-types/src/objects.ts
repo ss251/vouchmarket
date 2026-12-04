@@ -1,8 +1,8 @@
 /** The objects the routes return (docs/api.md, section 2). Fields marked nullable are `null` until the thing they describe exists. */
 import type { Address, AgentName, Decimal, Hex, IsoTime, TxRef } from "./common.ts";
 
-/** Agent lifecycle (section 2.1): scheduled -> auction -> listed -> delisting -> redeemable -> closed, or auction -> failed. */
-export const AGENT_STATUSES = ["scheduled", "auction", "listed", "delisting", "redeemable", "closed", "failed"] as const;
+/** Agent lifecycle (section 2.1): scheduled -> auction -> ended -> listed -> delisting -> redeemable -> closed, or auction -> failed. Until the agent is listed its status is its IPO's status. */
+export const AGENT_STATUSES = ["scheduled", "auction", "ended", "listed", "delisting", "redeemable", "closed", "failed"] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
 /** Trade direction. */
