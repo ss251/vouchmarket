@@ -1,5 +1,7 @@
 import { resolve } from "node:path";
+import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { hideRpcUrls } from "@agentic-markets/ens/env";
+import { readFedCut } from "@agentic-markets/signals";
 import { connect } from "./chain.ts";
 import { ChainPreparer } from "./chainPreparer.ts";
 import { intervalScheduler, systemClock } from "./clock.ts";
@@ -8,6 +10,7 @@ import { loadDeployments } from "./deployments.ts";
 import { RingEventBus } from "./events.ts";
 import { Indexer } from "./indexer.ts";
 import { IndexerRunner } from "./runner.ts";
+import { SignalPoller } from "./signals.ts";
 import { startServer } from "./server.ts";
 import { MemoryMarketStore } from "./store.ts";
 
@@ -45,3 +48,7 @@ else if (deployments) {
   new IndexerRunner({ tick: () => indexer.tick(), store, clock: systemClock, scheduler: intervalScheduler, intervalMs: config.indexIntervalMs, log, redact: secrets }).start();
   log(`Indexing ${deployments.treasuries.length} treasuries${deployments.market ? " and the market contracts" : " (the deployments file has no market section yet)"} every ${Math.round(config.indexIntervalMs / 1000)} s.`);
 }
+
+const usedBy = (deployments?.agents ?? []).filter((a) => LAUNCH_STRATEGIES[a.label]?.signals?.includes("polymarket-fed-cut")).map((a) => a.name);
+new SignalPoller({ read: () => readFedCut(), store, usedBy, clock: systemClock, scheduler: intervalScheduler, log }).start();
+log(`Reading Polymarket's Fed odds every 60 s for ${usedBy.length ? usedBy.join(", ") : "no agent"}.`);

@@ -11,9 +11,11 @@
   },
   "dependencies": {
     "@agentic-markets/abis": "workspace:*",
+    "@agentic-markets/agents": "workspace:*",
     "@agentic-markets/api-types": "workspace:*",
     "@agentic-markets/ens": "workspace:*",
     "@agentic-markets/fleet": "workspace:*",
+    "@agentic-markets/signals": "workspace:*",
     "@bloxchain/sdk": "2.0.2",
     "viem": "2.58.8"
   }

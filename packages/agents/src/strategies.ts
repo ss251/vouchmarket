@@ -93,6 +93,7 @@ export function fedwatch(opts: { symbol: string; band: number }): Strategy {
     id: "fedwatch",
     summary: "Holds more SPY the likelier a Fed rate cut is on Polymarket.",
     universe: [symbol],
+    signals: ["polymarket-fed-cut"],
     rules: [
       "Target SPY weight rises from nothing at 30 % odds of a cut to the cap at 80 % odds.",
       `Rebalance when SPY is more than ${band} points from its target.`,

@@ -343,12 +343,12 @@ const redeemQuote = obj<RedeemQuote>({ shares: qty, payoutPerShareUsd: usd, payo
 
 export const portfolio: V<Portfolio> = obj<Portfolio>({ address, usdcBalance: usd, valueUsd: usd, pnlUsd: usd, positions: arr(position), bids: arr(bid), approvals: arr(approval) });
 
-export const signal: V<Signal> = obj<Signal>({ id: str, source: str, title: str, url, probability: unit, change24h: fraction, usedBy: arr(agentName), time: isoTime });
+export const signal: V<Signal> = obj<Signal>({ id: str, source: str, title: str, url, probability: unit, change24h: nullable(fraction), usedBy: arr(agentName), time: isoTime });
 
 const health: V<Health> = obj<Health>({
   ok: bool,
   block: int,
-  sources: obj<Health["sources"]>({ sepolia: lit(SOURCE_STATES), robinhood: lit(SOURCE_STATES), hyperliquid: lit(SOURCE_STATES), polymarket: lit(SOURCE_STATES), uniswapApi: lit(SOURCE_STATES) }),
+  sources: obj<Health["sources"]>({ sepolia: lit(SOURCE_STATES), priceFeed: lit(SOURCE_STATES), polymarket: lit(SOURCE_STATES) }),
 });
 
 const market: V<Market> = obj<Market>({

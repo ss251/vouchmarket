@@ -527,8 +527,8 @@ export interface Signal {
   url: string;
   /** 0 to 1, not percent. */
   probability: number;
-  /** 0 to 1, not percent. */
-  change24h: number;
+  /** 0 to 1, not percent; null when Polymarket has no price a day back. */
+  change24h: number | null;
   usedBy: AgentName[];
   time: IsoTime;
 }

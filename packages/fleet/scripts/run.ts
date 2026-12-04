@@ -8,7 +8,9 @@
 //   bun packages/fleet/scripts/run.ts --every 60 [labels...]
 //
 // MIN_CASH_PCT (default 10) is the cash the strategies keep back; PRICE_HISTORY_BLOCKS (default 7200)
-// how far back price posts seed the strategies' averages.
+// how far back price posts seed the strategies' averages. SIGNALS_API_URL, when set, is the VouchMarket
+// API whose /v1/signals gives the Fed-cut odds (for a host that cannot reach Polymarket); unset, the
+// fleet reads Polymarket itself.
 
 import { appendFile } from "node:fs/promises";
 import { erc20Abi, getAddress, namehash, zeroAddress, type Address } from "viem";
@@ -21,7 +23,7 @@ import { readDeployments } from "@agentic-markets/ens/deployments";
 import { hideRpcUrls, isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { agentRequestTrade, agentTrade, type TreasuryCtx } from "@agentic-markets/governed/treasury";
-import { readFedCut } from "@agentic-markets/signals";
+import { readFedCut, readFedCutFrom } from "@agentic-markets/signals";
 import { agentRecords, toCharter, toOrder, toPortfolio } from "../src/observe.ts";
 
 const args = process.argv.slice(2);
@@ -32,6 +34,7 @@ const labels = args.filter((a, i) => !a.startsWith("--") && i !== everyAt + 1);
 const MIN_CASH_PCT = Number(process.env.MIN_CASH_PCT ?? 10);
 const HISTORY_BLOCKS = BigInt(process.env.PRICE_HISTORY_BLOCKS ?? 7200);
 const HISTORY_SECONDS = 86_400;
+const SIGNALS_API_URL = process.env.SIGNALS_API_URL?.trim() || undefined;
 
 const pc = publicClient();
 const mc = await marketContracts();
@@ -78,7 +81,9 @@ async function readMarket(): Promise<Market> {
   }
   const signals: Signals = {};
   try {
-    signals.fedCutProbability = (await readFedCut()).probability;
+    const s = SIGNALS_API_URL ? await readFedCutFrom(SIGNALS_API_URL) : await readFedCut();
+    signals.fedCutProbability = s.probability;
+    console.log(`  fedwatch signal: ${(s.probability * 100).toFixed(1)}% cut odds via ${SIGNALS_API_URL ? new URL(SIGNALS_API_URL).host : "polymarket"}, read ${s.time}`);
   } catch (e) {
     signals.fedCutProbability = null;
     console.log(`  fedwatch signal unavailable: ${hideRpcUrls((e as Error).message.split("\n")[0]!)}`);
@@ -112,6 +117,7 @@ async function runAgent(label: string, m: Market) {
   const decision = strategy.decide(m, portfolio, charter);
   const agent = await loadAccount(`agent-${label}`);
   const entry: Record<string, unknown> = { time: new Date(m.now * 1000).toISOString(), label, decision };
+  if (strategy.signals?.length) entry.signals = m.signals;
   let lastTrade;
   if (decision.kind === "trade") {
     const routing = route(decision, m, portfolio, charter);

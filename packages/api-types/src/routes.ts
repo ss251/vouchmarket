@@ -41,12 +41,14 @@ export interface PageQuery {
 export interface Health {
   ok: boolean;
   block: number;
+  /** Only what this server observes itself (docs/api.md, section 3.9). */
   sources: {
+    /** The indexer's last pass over Sepolia: ok when it read every contract, degraded when some reads failed, down when the chain could not be read. */
     sepolia: SourceState;
-    robinhood: SourceState;
-    hyperliquid: SourceState;
+    /** VouchPriceFeed as the chain shows it: ok while every stock has an unstale post at most 3 minutes old, degraded while some lacks one, down when no stock has a post from the last 15 minutes. */
+    priceFeed: SourceState;
+    /** This server's own reads of Polymarket's Fed odds: ok after a read in the last 3 minutes, degraded while the last good read is under 15 minutes old, down otherwise. */
     polymarket: SourceState;
-    uniswapApi: SourceState;
   };
 }
 

@@ -693,7 +693,7 @@ the relayer's own submissions.
 
 | Route | Returns |
 |---|---|
-| `GET /v1/health` | `{ "ok": true, "block": 12270011, "sources": { "sepolia": "ok", "robinhood": "ok", "hyperliquid": "ok", "polymarket": "ok", "uniswapApi": "ok" } }` (no envelope). Each source is `ok`, `degraded` or `down`. |
+| `GET /v1/health` | `{ "ok": true, "block": 12270011, "sources": { "sepolia": "ok", "priceFeed": "ok", "polymarket": "ok" } }` (no envelope). Each source is `ok`, `degraded` or `down`, and only what this server observes itself: `sepolia` is the indexer's last pass (`degraded` when some reads failed, `down` when the chain could not be read); `priceFeed` is VouchPriceFeed on chain (`ok` while every stock has an unstale post at most 3 minutes old, `down` when no stock has a post from the last 15 minutes); `polymarket` is this server's own reads of the Fed odds (`ok` after a read in the last 3 minutes, `degraded` under 15 minutes, `down` otherwise). The reporter's own sources, Robinhood Chain and Hyperliquid, are not observed here; each price's `sources` and `staleReasons` carry them. |
 | `GET /v1/market` | Market overview, below. |
 
 `GET /v1/market`:
@@ -914,7 +914,7 @@ Sign `typedData` with `eth_signTypedData_v4` and post the signature to `submit` 
 }
 ```
 
-`probability` and `change24h` are 0 to 1, not percent.
+`probability` and `change24h` are 0 to 1, not percent; `change24h` is `null` when Polymarket has no price history for the day. This server reads Polymarket itself every 60 seconds and keeps the last good read when one fails, so check `time` (and `sources.polymarket` on `/v1/health`) before trusting the odds. The fleet takes fedwatch's odds from here when `SIGNALS_API_URL` is set, and refuses a signal more than 5 minutes old.
 
 ### 3.9 Fleet and delistings
 

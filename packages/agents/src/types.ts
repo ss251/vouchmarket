@@ -45,5 +45,7 @@ export type Strategy = {
   summary: string;
   rules: string[];
   universe: string[];
+  /** Ids of the outside signals the strategy reads (docs/api.md, section 3.8). */
+  signals?: string[];
   decide(market: Market, portfolio: Portfolio, charter: Charter): Decision | Hold;
 };

@@ -79,7 +79,7 @@ const keyOf = (name: string, part: string) => name + "|" + part;
 /** An in-memory store the indexer fills through its setters; it starts empty and not ready. */
 export class MemoryMarketStore implements MarketStore {
   private asOfValue: AsOf = { block: 0, time: "1970-01-01T00:00:00Z", stale: true };
-  private healthValue: Health = { ok: false, block: 0, sources: { sepolia: "down", robinhood: "down", hyperliquid: "down", polymarket: "down", uniswapApi: "down" } };
+  private healthValue: Health = { ok: false, block: 0, sources: { sepolia: "down", priceFeed: "down", polymarket: "down" } };
   private marketValue: Market | null = null;
   private fleetValue: Fleet | null = null;
   private readonly agentMap = new Map<string, Agent>();
@@ -103,8 +103,12 @@ export class MemoryMarketStore implements MarketStore {
     this.asOfValue = { ...this.asOfValue, stale: true };
     this.healthValue = { ...this.healthValue, ok: false, sources: { ...this.healthValue.sources, sepolia: "down" } };
   }
-  setHealth(value: Health): void {
-    this.healthValue = value;
+  /** Sets the indexer's view; a source it leaves out keeps the state its own reader last set. */
+  setHealth(value: Omit<Health, "sources"> & { sources: Partial<Health["sources"]> }): void {
+    this.healthValue = { ...value, sources: { ...this.healthValue.sources, ...value.sources } };
+  }
+  setSourceState(source: keyof Health["sources"], state: Health["sources"][keyof Health["sources"]]): void {
+    this.healthValue = { ...this.healthValue, sources: { ...this.healthValue.sources, [source]: state } };
   }
   setMarket(value: Market | null): void {
     this.marketValue = value;

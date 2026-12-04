@@ -25,6 +25,7 @@ import type {
   Position,
   Price,
   PriceHistory,
+  SourceState,
   Trade,
   TreasuryRefusal,
   TxRef,
@@ -793,7 +794,7 @@ export class Indexer {
     this.lastBuilt = built;
     this.portfolios.clear();
     this.o.store.setPortfolioReader((address) => this.portfolioOf(address as Address));
-    store.setHealth({ ok: failed.length === 0, block: Number(head), sources: { sepolia: failed.length === 0 ? "ok" : "degraded", robinhood: "down", hyperliquid: "down", polymarket: "down", uniswapApi: "down" } });
+    store.setHealth({ ok: failed.length === 0, block: Number(head), sources: { sepolia: failed.length === 0 ? "ok" : "degraded", priceFeed: priceFeedState([...live.values()], this.headTime) } });
     store.setAsOf({ block: Number(head), time: isoTime(this.headTime * 1000), stale: failed.length > 0 });
 
     const derived = this.derivedEvents(built, prices);
@@ -1387,6 +1388,17 @@ export function spotPrice(sqrtPriceX96: bigint, assetIsToken0: boolean): bigint 
   const squared = sqrtPriceX96 * sqrtPriceX96;
   const q192 = 2n ** 192n;
   return assetIsToken0 ? (squared * SHARE) / q192 : (q192 * SHARE) / squared;
+}
+
+/** Seconds within which every stock's feed post counts as fresh, and past which a feed with no newer post counts as down. The reporter posts every 60 s. */
+export const FEED_FRESH_SECONDS = 180;
+export const FEED_DOWN_SECONDS = 900;
+
+/** VouchPriceFeed's state at chain time \`now\` (seconds): ok while every stock has an unstale post at most FEED_FRESH_SECONDS old, down when none has posted within FEED_DOWN_SECONDS, degraded between. */
+export function priceFeedState(prices: ReadonlyArray<{ updatedAt: number; stale: boolean }>, now: number): SourceState {
+  const ages = prices.filter((p) => p.updatedAt > 0).map((p) => now - p.updatedAt);
+  if (ages.length === 0 || Math.min(...ages) > FEED_DOWN_SECONDS) return "down";
+  return prices.every((p) => p.updatedAt > 0 && !p.stale && now - p.updatedAt <= FEED_FRESH_SECONDS) ? "ok" : "degraded";
 }
 
 /** An agent's status: what redemption and delisting have made of it, else its IPO's status, so the agent and IPO routes never disagree. */
