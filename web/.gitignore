@@ -7,3 +7,4 @@ test-results
 playwright-report
 shots
 .env*.local
+AGENTS.md
