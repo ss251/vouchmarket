@@ -456,7 +456,7 @@ dashboard shows as badges.
   },
   "checks": [
     { "id": "erc8004", "label": "Registered agent (ERC-8004, linked by ENSIP-25)", "ok": true, "detail": "Agent 11581 in the Sepolia IdentityRegistry names this ENS name, and the name's ENSIP-25 record links back." },
-    { "id": "treasury-consent", "label": "Treasury listed with consent (ENSIP-28)", "ok": true, "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself." },
+    { "id": "treasury-consent", "label": "Accounts listed with consent (ENSIP-28)", "ok": true, "detail": "The agent's own key is listed with its signed consent. The treasury is not listed: its Bloxchain account cannot validate a signature under ERC-1271, so it cannot consent." },
     { "id": "charter-hash", "label": "Charter on the name matches the treasury's", "ok": true, "detail": "0x6d1f…5e4d on both." },
     { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "agent-endpoint[web] is https://vouchmarket.vercel.app/agents/ai-bull. The name lists no MCP endpoint." },
     { "id": "fee-asset", "label": "Fee asset (ENSIP-31)", "ok": true, "detail": "Test USDC on Sepolia." }
@@ -469,7 +469,12 @@ the dashboard should render any it does not know as plain key and value. Agents 
 `nav`, `holdings` and `last-trade` under ENSv2 Enhanced Access Control; they cannot write `addr`,
 `treasury` or `charter-hash`. A check that cannot be evaluated has `ok: null` and says why in
 `detail`. The `erc8004` check fails for an inactive entry (giving the file's own reason) and when
-either ENSIP-25 direction is missing. The `endpoint` check passes when the name's
+either ENSIP-25 direction is missing. The `treasury-consent` check (its id kept for clients that
+key on it) is ENSIP-28: the name's `accounts[<chainId>]` data record lists the agent's own key, and
+`accounts[<chainId>][<account>]` holds that key's EIP-712 consent, which the server recovers and
+checks for this name and chain and against its expiry. It fails for any listed account without valid
+consent and is `ok: null` when nothing is listed. The treasury is never listed: its Bloxchain account
+cannot validate a signature under ERC-1271. The `endpoint` check passes when the name's
 `agent-endpoint[mcp]` is this API's own MCP server for the agent (`PUBLIC_API_URL`, or Railway's
 `RAILWAY_PUBLIC_DOMAIN`), or when it has no MCP endpoint but an `agent-endpoint[web]`; another
 server's MCP endpoint is listed but not called, so it reads `ok: null`.

@@ -101,9 +101,9 @@
         },
         {
           "id": "treasury-consent",
-          "label": "Treasury listed with consent (ENSIP-28)",
+          "label": "Accounts listed with consent (ENSIP-28)",
           "ok": true,
-          "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself."
+          "detail": "The agent's own key is listed with its signed consent. The treasury is not listed: its Bloxchain account cannot validate a signature under ERC-1271, so it cannot consent."
         },
         {
           "id": "charter-hash",
