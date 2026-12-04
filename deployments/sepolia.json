@@ -944,322 +944,493 @@
     }
   },
   "market": {
-    "CharterSettlement": "0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
-    "DelistingHook": "0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
+    "CharterSettlement": "0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A",
+    "DelistingHook": "0x451d47f0Cb17096ecf516BA0E2B0CFBc8fC02880",
     "LBPStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
     "LiquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
     "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
-    "StockPoolHook": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-    "VouchMarket": "0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
-    "VouchPoolSeeder": "0x3E2af99764057eBB454005a49EE0ECd76187abb8",
-    "VouchPriceFeed": "0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
+    "StockPoolHook": "0xD815e19257E6469452260E35C71A1732C7F82080",
+    "VouchMarket": "0x7eC36f33EdfaB50230bD637E80Ecfdd83f6C1855",
+    "VouchPoolSeeder": "0x630E9227911E506B2Fe89CeAf332779A31A62B4f",
+    "VouchPriceFeed": "0x77C6203B5007A5Fbd1b02500F9b8E88e901D4C0B",
     "chainId": 11155111,
     "deployer": "0xD0640A4E28191b213d320E0171f7B9666D3dA522",
     "keeper": "0x3bE1F73B98cEB8699FCbFae56Ce9ca9031d85375",
     "reporter": "0x2704e0313B6bF95b9a2C4e349f18786F5a9C1505",
     "stockPools": {
       "tANT": {
-        "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-        "currency1": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+        "currency0": "0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+        "currency1": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
         "fee": 500,
-        "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-        "poolId": "0x968818cbe710babf9938e0a02994382d0edd9f5572529221f10d436ae93979f6",
+        "hooks": "0xD815e19257E6469452260E35C71A1732C7F82080",
+        "poolId": "0x4b2c93ab96af51e794ebd4dad4878af3994118ca357bc2c76149bc3e988585dd",
         "tickSpacing": 10
       },
       "tCOIN": {
-        "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-        "currency1": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+        "currency0": "0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+        "currency1": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
         "fee": 500,
-        "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-        "poolId": "0x6f5730a3fafaa59377ad232c59403b2f389bba29fbe53bdb716026b980667d61",
+        "hooks": "0xD815e19257E6469452260E35C71A1732C7F82080",
+        "poolId": "0x973a58171a208d8f4f4694e11571e35e805672768163dec621256ec7cc261bc5",
         "tickSpacing": 10
       },
       "tNVDA": {
-        "currency0": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
-        "currency1": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+        "currency0": "0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+        "currency1": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
         "fee": 500,
-        "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-        "poolId": "0xc5d0d8b32c592fadc9f611140d2b1080dcc7417be8e312050330f5ebadb00152",
+        "hooks": "0xD815e19257E6469452260E35C71A1732C7F82080",
+        "poolId": "0x5e84a97cd5004da51166ddab7abb828ca1980487446dd562b45a9192fba04770",
         "tickSpacing": 10
       },
       "tSPCX": {
-        "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-        "currency1": "0x886ACEcaAB559d0036D0249347310f841048b86d",
+        "currency0": "0x598287b88315C06e55D5c503434524B3eE0b76ba",
+        "currency1": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
         "fee": 500,
-        "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-        "poolId": "0xfd1a92139ce6f3f1f9f92b4dd600e466089f94cd17b25f84f7191d88c0c3b055",
+        "hooks": "0xD815e19257E6469452260E35C71A1732C7F82080",
+        "poolId": "0x04cbc9a52641a513b433ede9d0432cf6497ab95948d2261b043baddde29ddcda",
         "tickSpacing": 10
       },
       "tSPY": {
-        "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-        "currency1": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
+        "currency0": "0x841A8777DA4045d5732F13BD5D3762140C92276C",
+        "currency1": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
         "fee": 500,
-        "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-        "poolId": "0x54f76eb6cc501f023f06254ca70d0de5e5dbf33a5623992f7f09b0b7437f162c",
+        "hooks": "0xD815e19257E6469452260E35C71A1732C7F82080",
+        "poolId": "0x15066fbda28ec16101b8a1ab18bb289532e8e826e4e0b9d8e0f5755cdaa05fd2",
         "tickSpacing": 10
       }
     },
-    "tANT": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
-    "tCOIN": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
-    "tNVDA": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
-    "tSPCX": "0x886ACEcaAB559d0036D0249347310f841048b86d",
-    "tSPY": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
-    "tUSDC": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-    "builtFrom": "31dcc96",
+    "tANT": "0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+    "tCOIN": "0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+    "tNVDA": "0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+    "tSPCX": "0x598287b88315C06e55D5c503434524B3eE0b76ba",
+    "tSPY": "0x841A8777DA4045d5732F13BD5D3762140C92276C",
+    "tUSDC": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
+    "builtFrom": "604729a",
     "listingApprovals": {
       "ai-bull": {
         "ensName": "ai-bull.vouchmarket.eth",
         "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
         "treasury": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
         "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0x0a2a0a19dc16fa06e73e387031875b488dce22de911f701f910c14dda17631cf"
+        "tx": "0x142ba6c5aae06279e7d06631c5bc9a7ffa5ed186d38594a66e726279fa1a35b9"
       },
       "fedwatch": {
         "ensName": "fedwatch.vouchmarket.eth",
         "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
         "treasury": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
         "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0x92c4c077f84fb3085965fbdd8111c0644bc4cc708e78cf078fd7136d43f1a976"
+        "tx": "0x85facd50bb45a647503d23053908a30b6c9358d47aacecfd0fdd3d0a189eb28c"
       },
       "momentum": {
         "ensName": "momentum.vouchmarket.eth",
         "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
         "treasury": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
         "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0xc30fcac5403cdfcb967a2ee6dfe897fe3e928dcff06e99fc4b3a336adc325922"
+        "tx": "0x213dcdf308a6707401348fd85b01159bb723129a9c3fc524eb3769dfd65b65fe"
       }
     },
     "verification": {
       "verifier": "sourcify",
       "compiler": "0.8.37+commit.f401782d",
-      "verifiedAt": "2026-12-04T08:00Z",
+      "verifiedAt": "2026-12-04T08:43Z",
       "contracts": {
         "CharterSettlement": {
-          "address": "0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x2Cc468e567ffbAaE6b93937D43514f83707D4f91?tab=contract"
+          "address": "0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A?tab=contract"
         },
         "DelistingHook": {
-          "address": "0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xE8003230D570Ee941CD8DF8c71aE7f979350E880?tab=contract"
+          "address": "0x451d47f0Cb17096ecf516BA0E2B0CFBc8fC02880",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x451d47f0Cb17096ecf516BA0E2B0CFBc8fC02880",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x451d47f0Cb17096ecf516BA0E2B0CFBc8fC02880?tab=contract"
         },
         "StockPoolHook": {
-          "address": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080?tab=contract"
+          "address": "0xD815e19257E6469452260E35C71A1732C7F82080",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xD815e19257E6469452260E35C71A1732C7F82080",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xD815e19257E6469452260E35C71A1732C7F82080?tab=contract"
         },
         "VouchMarket": {
-          "address": "0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xB7b10429a412A58F794E6875702c60Bb4969cCE6?tab=contract"
+          "address": "0x7eC36f33EdfaB50230bD637E80Ecfdd83f6C1855",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x7eC36f33EdfaB50230bD637E80Ecfdd83f6C1855",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x7eC36f33EdfaB50230bD637E80Ecfdd83f6C1855?tab=contract"
         },
         "VouchPoolSeeder": {
-          "address": "0x3E2af99764057eBB454005a49EE0ECd76187abb8",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x3E2af99764057eBB454005a49EE0ECd76187abb8",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x3E2af99764057eBB454005a49EE0ECd76187abb8?tab=contract"
+          "address": "0x630E9227911E506B2Fe89CeAf332779A31A62B4f",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x630E9227911E506B2Fe89CeAf332779A31A62B4f",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x630E9227911E506B2Fe89CeAf332779A31A62B4f?tab=contract"
         },
         "VouchPriceFeed": {
-          "address": "0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4a313d5451E76BC2e41DaAB1188A1843fC937983?tab=contract"
+          "address": "0x77C6203B5007A5Fbd1b02500F9b8E88e901D4C0B",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x77C6203B5007A5Fbd1b02500F9b8E88e901D4C0B",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x77C6203B5007A5Fbd1b02500F9b8E88e901D4C0B?tab=contract"
         },
         "tUSDC": {
-          "address": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x21C143d534727Dbc99968826d1FFB3E89eBB5295?tab=contract"
+          "address": "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A?tab=contract"
         },
         "tNVDA": {
-          "address": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86?tab=contract"
+          "address": "0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48?tab=contract"
         },
         "tANT": {
-          "address": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x598a652bf2C061DbB481b54294ccB6C4168Ac396?tab=contract"
+          "address": "0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+          "sourcify": "https://repo.sourcify.dev/11155111/0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C?tab=contract"
         },
         "tSPCX": {
-          "address": "0x886ACEcaAB559d0036D0249347310f841048b86d",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x886ACEcaAB559d0036D0249347310f841048b86d",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x886ACEcaAB559d0036D0249347310f841048b86d?tab=contract"
+          "address": "0x598287b88315C06e55D5c503434524B3eE0b76ba",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x598287b88315C06e55D5c503434524B3eE0b76ba",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x598287b88315C06e55D5c503434524B3eE0b76ba?tab=contract"
         },
         "tCOIN": {
-          "address": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd?tab=contract"
+          "address": "0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x37E0C08A771e86c31185b327bc56AC1293F079ab?tab=contract"
         },
         "tSPY": {
-          "address": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xD2C9D657dCEB8653f49D640117E41b6f07168F9B?tab=contract"
+          "address": "0x841A8777DA4045d5732F13BD5D3762140C92276C",
+          "sourcify": "https://repo.sourcify.dev/11155111/0x841A8777DA4045d5732F13BD5D3762140C92276C",
+          "blockscout": "https://eth-sepolia.blockscout.com/address/0x841A8777DA4045d5732F13BD5D3762140C92276C?tab=contract"
         }
       }
     }
   },
-  "marketRetired": {
-    "CharterSettlement": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
-    "DelistingHook": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
-    "LBPStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
-    "LiquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
-    "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
-    "StockPoolHook": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-    "VouchMarket": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
-    "VouchPoolSeeder": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
-    "VouchPriceFeed": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
-    "chainId": 11155111,
-    "deployer": "0xD0640A4E28191b213d320E0171f7B9666D3dA522",
-    "keeper": "0x3bE1F73B98cEB8699FCbFae56Ce9ca9031d85375",
-    "reporter": "0x2704e0313B6bF95b9a2C4e349f18786F5a9C1505",
-    "stockPools": {
-      "tANT": {
-        "currency0": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-        "currency1": "0xeeb00315915e0209276E45A1220BF558351b3060",
-        "fee": 500,
-        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-        "poolId": "0x19796d719d68469c504c4831a8b4c91af81007ae5d1b59fbaa7469523538e400",
-        "tickSpacing": 10
-      },
-      "tCOIN": {
-        "currency0": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
-        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-        "fee": 500,
-        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-        "poolId": "0xed35e3e70b983978436f80c49eb8f03f77a1e4c350bf8e9261a5272a07c8a61c",
-        "tickSpacing": 10
-      },
-      "tNVDA": {
-        "currency0": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
-        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-        "fee": 500,
-        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-        "poolId": "0x293d839c1a0c3433274a35cca58a282d061fa1b3eb829d792a70c626708ab176",
-        "tickSpacing": 10
-      },
-      "tSPCX": {
-        "currency0": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
-        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-        "fee": 500,
-        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-        "poolId": "0xc9ed1000dc053e0f55d2c8e33902d38a3100fd2b19c32301c955faad1ca0eabf",
-        "tickSpacing": 10
-      },
-      "tSPY": {
-        "currency0": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
-        "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-        "fee": 500,
-        "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-        "poolId": "0x344d322a95e0f2aa28fdceba3710922bf8b35e203a906a39cf6bca17a9769b13",
-        "tickSpacing": 10
-      }
-    },
-    "tANT": "0xeeb00315915e0209276E45A1220BF558351b3060",
-    "tCOIN": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
-    "tNVDA": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
-    "tSPCX": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
-    "tSPY": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
-    "tUSDC": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-    "listingApprovals": {
-      "ai-bull": {
-        "ensName": "ai-bull.vouchmarket.eth",
-        "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
-        "treasury": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
-        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0xd27257a7f20af2545d5cc90e917324276b511e8cee9c4753bb5ae2d2593666f3"
-      },
-      "fedwatch": {
-        "ensName": "fedwatch.vouchmarket.eth",
-        "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
-        "treasury": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
-        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0xc31fdf72f84e9bcf383e0b2075a2c42e701d47481aaf234fb8c645840dc1961d"
-      },
-      "momentum": {
-        "ensName": "momentum.vouchmarket.eth",
-        "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
-        "treasury": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
-        "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
-        "tx": "0x8c4cee4f18051f735fe82139c14fc36d54f4e5041274cda373793aa3f09b0333"
-      }
-    },
-    "verification": {
-      "verifier": "sourcify",
-      "compiler": "0.8.37+commit.f401782d",
-      "verifiedAt": "2026-12-04T07:36Z",
-      "contracts": {
-        "CharterSettlement": {
-          "address": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6?tab=contract"
-        },
-        "DelistingHook": {
-          "address": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xD103a23aF8013eEf083B17541EF63D5D3d91A880?tab=contract"
-        },
-        "StockPoolHook": {
-          "address": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x4deffBD596F02239003aBC9d12B65f1e271cE080",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4deffBD596F02239003aBC9d12B65f1e271cE080?tab=contract"
-        },
-        "VouchMarket": {
-          "address": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0?tab=contract"
-        },
-        "VouchPoolSeeder": {
-          "address": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa?tab=contract"
-        },
-        "VouchPriceFeed": {
-          "address": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A?tab=contract"
-        },
-        "tUSDC": {
-          "address": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xC5874D890A20194357B37E5ED782B15fd7F2B045",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xC5874D890A20194357B37E5ED782B15fd7F2B045?tab=contract"
-        },
-        "tNVDA": {
-          "address": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x0D0e1F3b622A9fFB17653580626d58C549242A13",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x0D0e1F3b622A9fFB17653580626d58C549242A13?tab=contract"
-        },
+  "marketRetired": [
+    {
+      "CharterSettlement": "0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
+      "DelistingHook": "0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
+      "LBPStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "LiquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "StockPoolHook": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+      "VouchMarket": "0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
+      "VouchPoolSeeder": "0x3E2af99764057eBB454005a49EE0ECd76187abb8",
+      "VouchPriceFeed": "0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
+      "chainId": 11155111,
+      "deployer": "0xD0640A4E28191b213d320E0171f7B9666D3dA522",
+      "keeper": "0x3bE1F73B98cEB8699FCbFae56Ce9ca9031d85375",
+      "reporter": "0x2704e0313B6bF95b9a2C4e349f18786F5a9C1505",
+      "stockPools": {
         "tANT": {
-          "address": "0xeeb00315915e0209276E45A1220BF558351b3060",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xeeb00315915e0209276E45A1220BF558351b3060",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xeeb00315915e0209276E45A1220BF558351b3060?tab=contract"
-        },
-        "tSPCX": {
-          "address": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
-          "sourcify": "https://repo.sourcify.dev/11155111/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7?tab=contract"
+          "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+          "currency1": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+          "fee": 500,
+          "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+          "poolId": "0x968818cbe710babf9938e0a02994382d0edd9f5572529221f10d436ae93979f6",
+          "tickSpacing": 10
         },
         "tCOIN": {
-          "address": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4?tab=contract"
+          "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+          "currency1": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+          "fee": 500,
+          "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+          "poolId": "0x6f5730a3fafaa59377ad232c59403b2f389bba29fbe53bdb716026b980667d61",
+          "tickSpacing": 10
+        },
+        "tNVDA": {
+          "currency0": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
+          "currency1": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+          "fee": 500,
+          "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+          "poolId": "0xc5d0d8b32c592fadc9f611140d2b1080dcc7417be8e312050330f5ebadb00152",
+          "tickSpacing": 10
+        },
+        "tSPCX": {
+          "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+          "currency1": "0x886ACEcaAB559d0036D0249347310f841048b86d",
+          "fee": 500,
+          "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+          "poolId": "0xfd1a92139ce6f3f1f9f92b4dd600e466089f94cd17b25f84f7191d88c0c3b055",
+          "tickSpacing": 10
         },
         "tSPY": {
-          "address": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
-          "sourcify": "https://repo.sourcify.dev/11155111/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
-          "blockscout": "https://eth-sepolia.blockscout.com/address/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb?tab=contract"
+          "currency0": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+          "currency1": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
+          "fee": 500,
+          "hooks": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+          "poolId": "0x54f76eb6cc501f023f06254ca70d0de5e5dbf33a5623992f7f09b0b7437f162c",
+          "tickSpacing": 10
+        }
+      },
+      "tANT": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+      "tCOIN": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+      "tNVDA": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
+      "tSPCX": "0x886ACEcaAB559d0036D0249347310f841048b86d",
+      "tSPY": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
+      "tUSDC": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+      "builtFrom": "31dcc96",
+      "listingApprovals": {
+        "ai-bull": {
+          "ensName": "ai-bull.vouchmarket.eth",
+          "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
+          "treasury": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0x0a2a0a19dc16fa06e73e387031875b488dce22de911f701f910c14dda17631cf"
+        },
+        "fedwatch": {
+          "ensName": "fedwatch.vouchmarket.eth",
+          "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
+          "treasury": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0x92c4c077f84fb3085965fbdd8111c0644bc4cc708e78cf078fd7136d43f1a976"
+        },
+        "momentum": {
+          "ensName": "momentum.vouchmarket.eth",
+          "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
+          "treasury": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0xc30fcac5403cdfcb967a2ee6dfe897fe3e928dcff06e99fc4b3a336adc325922"
+        }
+      },
+      "verification": {
+        "verifier": "sourcify",
+        "compiler": "0.8.37+commit.f401782d",
+        "verifiedAt": "2026-12-04T08:00Z",
+        "contracts": {
+          "CharterSettlement": {
+            "address": "0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x2Cc468e567ffbAaE6b93937D43514f83707D4f91",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x2Cc468e567ffbAaE6b93937D43514f83707D4f91?tab=contract"
+          },
+          "DelistingHook": {
+            "address": "0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xE8003230D570Ee941CD8DF8c71aE7f979350E880",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xE8003230D570Ee941CD8DF8c71aE7f979350E880?tab=contract"
+          },
+          "StockPoolHook": {
+            "address": "0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xbfD5CCE18C021a78A692d6044896a90Ec0cBe080?tab=contract"
+          },
+          "VouchMarket": {
+            "address": "0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xB7b10429a412A58F794E6875702c60Bb4969cCE6",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xB7b10429a412A58F794E6875702c60Bb4969cCE6?tab=contract"
+          },
+          "VouchPoolSeeder": {
+            "address": "0x3E2af99764057eBB454005a49EE0ECd76187abb8",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x3E2af99764057eBB454005a49EE0ECd76187abb8",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x3E2af99764057eBB454005a49EE0ECd76187abb8?tab=contract"
+          },
+          "VouchPriceFeed": {
+            "address": "0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x4a313d5451E76BC2e41DaAB1188A1843fC937983",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x4a313d5451E76BC2e41DaAB1188A1843fC937983?tab=contract"
+          },
+          "tUSDC": {
+            "address": "0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x21C143d534727Dbc99968826d1FFB3E89eBB5295",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x21C143d534727Dbc99968826d1FFB3E89eBB5295?tab=contract"
+          },
+          "tNVDA": {
+            "address": "0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x0efad00D08C9fb5E76BA3c3C90e19C0c70684b86?tab=contract"
+          },
+          "tANT": {
+            "address": "0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x598a652bf2C061DbB481b54294ccB6C4168Ac396",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x598a652bf2C061DbB481b54294ccB6C4168Ac396?tab=contract"
+          },
+          "tSPCX": {
+            "address": "0x886ACEcaAB559d0036D0249347310f841048b86d",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x886ACEcaAB559d0036D0249347310f841048b86d",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x886ACEcaAB559d0036D0249347310f841048b86d?tab=contract"
+          },
+          "tCOIN": {
+            "address": "0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x4B85EdD2EeA771017a53eDc16aFBDAc75d0c66bd?tab=contract"
+          },
+          "tSPY": {
+            "address": "0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xD2C9D657dCEB8653f49D640117E41b6f07168F9B",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xD2C9D657dCEB8653f49D640117E41b6f07168F9B?tab=contract"
+          }
+        }
+      },
+      "retired": {
+        "at": "2026-12-04",
+        "reason": "Replaced by the redeploy from 604729a: a migrate call given too little gas could take LBPStrategy failure branch and skip the share pool, which is what happened to the live ai-bull IPO here.",
+        "failedIpo": {
+          "note": "ai-bull cleared, but its migrate ran out of gas inside PoolManager.modifyLiquidity (gas limit 2,976,827 from estimateGas) and LBPStrategy caught it: the whole raise and the pool reserve went to the treasury and no share pool opened. The listing cannot be repaired on this market.",
+          "share": "0x504DE48fb7E978e6b9096486B4f4aaab166FB1E6",
+          "auction": "0xB5Dbe63880D9d8063bE0E622CaC88584349F3c7b",
+          "sharePoolId": "0x88bef550f8556c6825a6a9bd99d4feb0596ebbf51b7f27322b7d072c9ab128e9",
+          "migrateTx": "0x51abc16b98496eda8472c6a8d0baf55162a518e66cdaa5dd202921986b08f5bb",
+          "toTreasury": {
+            "tUSDC": "8999999999",
+            "shares": "2000000000000000000000"
+          }
         }
       }
     },
-    "builtFrom": "14ccee1",
-    "retired": {
-      "at": "2026-12-04",
-      "reason": "Replaced by the redeploy from 31dcc96 (audit pass 3 lead fixes) before the demo IPO.",
-      "strayListing": {
-        "note": "The agents lane listed ai-bull here before the redeploy reached it; no bids were placed and no tUSDC moved, so the auction ends with no raise.",
-        "tx": "0xae58da8f0204ebd33dd72f2fdc54ed505b4454d71a9a46afaf2eeea65f185318",
-        "VouchMarket": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
-        "share": "0x36971739e0066cfEfc3E27c59fa4d0a6f187e643",
-        "auction": "0xb887E5cC74185D76c772E3A727c43a83F9B164CF"
+    {
+      "CharterSettlement": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+      "DelistingHook": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+      "LBPStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "LiquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "PoolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "StockPoolHook": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+      "VouchMarket": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+      "VouchPoolSeeder": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+      "VouchPriceFeed": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+      "chainId": 11155111,
+      "deployer": "0xD0640A4E28191b213d320E0171f7B9666D3dA522",
+      "keeper": "0x3bE1F73B98cEB8699FCbFae56Ce9ca9031d85375",
+      "reporter": "0x2704e0313B6bF95b9a2C4e349f18786F5a9C1505",
+      "stockPools": {
+        "tANT": {
+          "currency0": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "currency1": "0xeeb00315915e0209276E45A1220BF558351b3060",
+          "fee": 500,
+          "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "poolId": "0x19796d719d68469c504c4831a8b4c91af81007ae5d1b59fbaa7469523538e400",
+          "tickSpacing": 10
+        },
+        "tCOIN": {
+          "currency0": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+          "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "fee": 500,
+          "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "poolId": "0xed35e3e70b983978436f80c49eb8f03f77a1e4c350bf8e9261a5272a07c8a61c",
+          "tickSpacing": 10
+        },
+        "tNVDA": {
+          "currency0": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+          "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "fee": 500,
+          "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "poolId": "0x293d839c1a0c3433274a35cca58a282d061fa1b3eb829d792a70c626708ab176",
+          "tickSpacing": 10
+        },
+        "tSPCX": {
+          "currency0": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+          "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "fee": 500,
+          "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "poolId": "0xc9ed1000dc053e0f55d2c8e33902d38a3100fd2b19c32301c955faad1ca0eabf",
+          "tickSpacing": 10
+        },
+        "tSPY": {
+          "currency0": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+          "currency1": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+          "fee": 500,
+          "hooks": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+          "poolId": "0x344d322a95e0f2aa28fdceba3710922bf8b35e203a906a39cf6bca17a9769b13",
+          "tickSpacing": 10
+        }
+      },
+      "tANT": "0xeeb00315915e0209276E45A1220BF558351b3060",
+      "tCOIN": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+      "tNVDA": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+      "tSPCX": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+      "tSPY": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+      "tUSDC": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+      "listingApprovals": {
+        "ai-bull": {
+          "ensName": "ai-bull.vouchmarket.eth",
+          "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
+          "treasury": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0xd27257a7f20af2545d5cc90e917324276b511e8cee9c4753bb5ae2d2593666f3"
+        },
+        "fedwatch": {
+          "ensName": "fedwatch.vouchmarket.eth",
+          "node": "0x46608af5e7255effbf1dcfbaa1b73b901163d70e44ba3e7add9f543a83b46163",
+          "treasury": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0xc31fdf72f84e9bcf383e0b2075a2c42e701d47481aaf234fb8c645840dc1961d"
+        },
+        "momentum": {
+          "ensName": "momentum.vouchmarket.eth",
+          "node": "0xe22049c2c793dae2698dd8a650d5aa3f87a798a74abf176708642ef78170a8c6",
+          "treasury": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
+          "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+          "tx": "0x8c4cee4f18051f735fe82139c14fc36d54f4e5041274cda373793aa3f09b0333"
+        }
+      },
+      "verification": {
+        "verifier": "sourcify",
+        "compiler": "0.8.37+commit.f401782d",
+        "verifiedAt": "2026-12-04T07:36Z",
+        "contracts": {
+          "CharterSettlement": {
+            "address": "0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x2dcd35AA34e286D3e8d9Cc50B995c10407DD85d6?tab=contract"
+          },
+          "DelistingHook": {
+            "address": "0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xD103a23aF8013eEf083B17541EF63D5D3d91A880",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xD103a23aF8013eEf083B17541EF63D5D3d91A880?tab=contract"
+          },
+          "StockPoolHook": {
+            "address": "0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x4deffBD596F02239003aBC9d12B65f1e271cE080",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x4deffBD596F02239003aBC9d12B65f1e271cE080?tab=contract"
+          },
+          "VouchMarket": {
+            "address": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0?tab=contract"
+          },
+          "VouchPoolSeeder": {
+            "address": "0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xdD09c296120b0A36D78Bfb964183A3bfDB8C90fa?tab=contract"
+          },
+          "VouchPriceFeed": {
+            "address": "0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x4Bbd298907127985BbBD61633482Fd92F7eC6E2A?tab=contract"
+          },
+          "tUSDC": {
+            "address": "0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xC5874D890A20194357B37E5ED782B15fd7F2B045",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xC5874D890A20194357B37E5ED782B15fd7F2B045?tab=contract"
+          },
+          "tNVDA": {
+            "address": "0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x0D0e1F3b622A9fFB17653580626d58C549242A13",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x0D0e1F3b622A9fFB17653580626d58C549242A13?tab=contract"
+          },
+          "tANT": {
+            "address": "0xeeb00315915e0209276E45A1220BF558351b3060",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xeeb00315915e0209276E45A1220BF558351b3060",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xeeb00315915e0209276E45A1220BF558351b3060?tab=contract"
+          },
+          "tSPCX": {
+            "address": "0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+            "sourcify": "https://repo.sourcify.dev/11155111/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0xb402a53bcaaE143a8b82c23a9788C889A907AFF7?tab=contract"
+          },
+          "tCOIN": {
+            "address": "0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x5062BfB44Ab7B60a93D0eEee127C7D197a0AeBC4?tab=contract"
+          },
+          "tSPY": {
+            "address": "0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+            "sourcify": "https://repo.sourcify.dev/11155111/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb",
+            "blockscout": "https://eth-sepolia.blockscout.com/address/0x884b23dcCD236bb171BfE7F1B4b6900C18f563Eb?tab=contract"
+          }
+        }
+      },
+      "builtFrom": "14ccee1",
+      "retired": {
+        "at": "2026-12-04",
+        "reason": "Replaced by the redeploy from 31dcc96 (audit pass 3 lead fixes) before the demo IPO.",
+        "strayListing": {
+          "note": "The agents lane listed ai-bull here before the redeploy reached it; no bids were placed and no tUSDC moved, so the auction ends with no raise.",
+          "tx": "0xae58da8f0204ebd33dd72f2fdc54ed505b4454d71a9a46afaf2eeea65f185318",
+          "VouchMarket": "0x61a97f0e7d2817c4B736D46eC5dafF64Fe7D18B0",
+          "share": "0x36971739e0066cfEfc3E27c59fa4d0a6f187e643",
+          "auction": "0xb887E5cC74185D76c772E3A727c43a83F9B164CF"
+        }
       }
     }
-  }
+  ]
 }
