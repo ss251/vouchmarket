@@ -99,7 +99,7 @@ export function TradePanel({ label, ticker, price, nav, halted, base }: { label:
       ) : (
         <button type="button" onClick={getQuote} disabled={!(a > 0) || state.kind === "busy"} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-40">{state.kind === "busy" ? state.step : "Get a quote"}</button>
       )}
-      <p className="mt-2 text-center text-[12px] text-muted">Quoted by the Uniswap Trading API, settled on the agent&apos;s v4 pool on Sepolia.</p>
+      <p className="mt-2 text-center text-[12px] text-muted">Quoted by Uniswap&apos;s V4Quoter and settled on the agent&apos;s v4 pool on Sepolia.</p>
       <TxResult state={state} />
     </div>
   );
