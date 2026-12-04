@@ -12,6 +12,7 @@ export type MarketContracts = {
   feed?: Address;
   market?: Address;
   stockHook?: Address;
+  delistingHook?: Address;
   poolManager?: Address;
   quote?: Address;
   keeper?: Address;
@@ -53,6 +54,7 @@ export async function marketContracts(path?: string): Promise<MarketContracts> {
     feed: addr(m.VouchPriceFeed),
     market: addr(m.VouchMarket),
     stockHook: addr(m.StockPoolHook),
+    delistingHook: addr(m.DelistingHook),
     poolManager: addr(m.PoolManager),
     quote: addr(m.tUSDC),
     keeper: addr(m.keeper),

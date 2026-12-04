@@ -1,0 +1,134 @@
+// Gate 2, on a Sepolia fork (or Sepolia itself), after gate1.ts: the agent is delisted, its share
+// pool halts, its trading stops, the guardian liquidates its holdings, and every holder redeems at
+// the NAV fixed when redemption opens. Anyone may delist only below the charter's NAV floor; above
+// it the attempt is refused and the guardian delists. Writes a summary to GATE_OUT.
+//
+//   RPC_URL=http://127.0.0.1:8611 DEPLOYMENTS_FILE=... GATE_OUT=... bun packages/fleet/scripts/gate2.ts ai-bull
+
+import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, getAddress, keccak256, namehash, type Account, type Address, type Hex } from "viem";
+import { charterSettlementAbi, delistingHookAbi, vouchMarketAbi } from "@agentic-markets/abis";
+import { readDeployments } from "@agentic-markets/ens/deployments";
+import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
+import { marketContracts } from "@agentic-markets/governed/contracts";
+import { agentTrade, type TreasuryCtx } from "@agentic-markets/governed/treasury";
+
+const label = process.argv[2] ?? "ai-bull";
+const pc = publicClient();
+const local = isLocal();
+const mc = await marketContracts();
+if (!mc.market || !mc.settlement || !mc.quote || !mc.delistingHook) throw new Error("market contracts missing from the deployments file");
+const market = mc.market;
+const settlement = mc.settlement;
+const usdc = mc.quote;
+const gov = (await readDeployments()).governed as { treasuries: Record<string, { account: Address }> };
+const treasury = getAddress(gov.treasuries[label]!.account);
+const relayer = await loadAccount("relayer");
+const guardian = await loadAccount("sentinel");
+const anyone = await loadAccount("rogue");
+const agent = await loadAccount(`agent-${label}`);
+const holders = await Promise.all(["bidder-1", "bidder-2", "bidder-3"].map((r) => loadAccount(r)));
+const ctx: TreasuryCtx = { pc, treasury, settlement, relayer };
+const tx = (h: Hex) => (local ? h : `https://sepolia.etherscan.io/tx/${h}`);
+const usd = (v: bigint) => Number(v) / 1e6;
+const summary: Record<string, unknown> = { label, treasury, chain: local ? "sepolia-fork" : "sepolia" };
+
+if (local) for (const a of [guardian, anyone, ...holders]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
+
+async function send(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) {
+  const wc = walletClient(account);
+  const { request } = await pc.simulateContract({ account, address, abi: abi as never, functionName: functionName as never, args: args as never });
+  const hash = await wc.writeContract(request as never);
+  const r = await pc.waitForTransactionReceipt({ hash });
+  if (r.status !== "success") throw new Error(`${functionName} reverted  ${hash}`);
+  return hash;
+}
+async function refusal(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) {
+  try {
+    await pc.simulateContract({ account, address, abi: abi as never, functionName: functionName as never, args: args as never });
+    return null;
+  } catch (e) {
+    const rev = e instanceof BaseError ? e.walk((x) => x instanceof ContractFunctionRevertedError) : null;
+    return rev instanceof ContractFunctionRevertedError ? (rev.data?.errorName ?? rev.signature ?? "reverted") : (e as Error).message.split("\n")[0]!;
+  }
+}
+
+const share = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "shareOfNode", args: [namehash(`${label}.vouchmarket.eth`)] });
+const listing = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
+const nav = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "navPerShare", args: [share] });
+console.log(`${label}: share ${share}, NAV per share ${usd(nav)} USDC, delisted ${listing.delisted}`);
+if (listing.delisted) throw new Error("already delisted");
+
+// ---- 1. Delisting
+console.log("1. Delisting");
+const early = await refusal(anyone, market, vouchMarketAbi, "delist", [share]);
+let reason: "nav_floor" | "guardian";
+let delistTx: Hex;
+if (early) {
+  console.log(`   anyone's delist refused: ${early}`);
+  delistTx = await send(guardian, market, vouchMarketAbi, "delist", [share]);
+  reason = "guardian";
+} else {
+  delistTx = await send(anyone, market, vouchMarketAbi, "delist", [share]);
+  reason = "nav_floor";
+}
+console.log(`   delisted by ${reason === "guardian" ? "the guardian" : "anyone, below the NAV floor"} at ${usd(nav)} USDC/share  ${tx(delistTx)}`);
+const after = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
+const k = after.sharePool;
+const poolId = keccak256(
+  encodeAbiParameters(
+    [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }],
+    [k.currency0, k.currency1, k.fee, k.tickSpacing, k.hooks],
+  ),
+);
+const poolHalted = await pc.readContract({ address: mc.delistingHook, abi: delistingHookAbi, functionName: "halted", args: [poolId] });
+const treasuryHalted = await pc.readContract({ address: settlement, abi: charterSettlementAbi, functionName: "halted", args: [treasury] });
+console.log(`   share pool ${poolId} halted: ${poolHalted}; treasury trading halted: ${treasuryHalted}`);
+if (!poolHalted || !treasuryHalted) throw new Error("delisting did not halt the pool and the treasury");
+summary.delisting = { share, reason, navPerShareUsd: usd(nav), tx: delistTx, anyoneRefused: early, poolId };
+
+// ---- 2. Trading and redemption stay shut until liquidation
+console.log("2. Trading stops");
+const held = Object.entries(mc.stocks);
+const holdings: [string, Address, bigint][] = [];
+for (const [symbol, asset] of held) {
+  const b = await pc.readContract({ address: asset, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
+  if (b > 0n) holdings.push([symbol, asset, b]);
+}
+const firstAsset = holdings[0]?.[1] ?? Object.values(mc.stocks)[0]!;
+const t = await agentTrade(ctx, agent, { asset: firstAsset, buy: true, amountIn: 10_000_000n, minAmountOut: 0n });
+console.log(`   the agent's trade: ${t.ok ? "ACCEPTED" : `refused with ${t.refusal}`}  ${tx(t.hash)}`);
+if (t.ok) throw new Error("a delisted treasury traded");
+const shut = await refusal(anyone, market, vouchMarketAbi, "openRedemption", [share]);
+console.log(`   redemption before liquidation: ${shut ? `refused with ${shut}` : "OPEN"}`);
+if (holdings.length && !shut) throw new Error("redemption opened before liquidation");
+summary.halted = { tradeTx: t.hash, tradeRefusal: t.refusal, redemptionRefusal: shut };
+
+// ---- 3. Liquidation and redemption
+console.log("3. The guardian liquidates; holders redeem");
+const liquidations: { symbol: string; amount: string; tx: Hex }[] = [];
+for (const [symbol, asset, amount] of holdings) {
+  const h = await send(guardian, settlement, charterSettlementAbi, "liquidate", [treasury, asset, 0n]);
+  liquidations.push({ symbol, amount: amount.toString(), tx: h });
+  console.log(`   sold ${(Number(amount) / 1e18).toFixed(4)} ${symbol}  ${tx(h)}`);
+}
+const pot = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
+const outstanding = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "outstandingShares", args: [share] });
+const openTx = await send(anyone, market, vouchMarketAbi, "openRedemption", [share]);
+const opened = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
+console.log(`   redemption open: pot ${usd(pot)} USDC over ${(Number(outstanding) / 1e18).toFixed(2)} shares = ${usd(opened.payoutPerShare)} USDC/share  ${tx(openTx)}`);
+const redemptions: { holder: Address; shares: string; payoutUsd: number; tx: Hex }[] = [];
+for (const h of holders) {
+  const bal = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
+  if (bal === 0n) continue;
+  await send(h, share, erc20Abi, "approve", [market, bal]);
+  const before = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
+  const rh = await send(h, market, vouchMarketAbi, "redeem", [share, bal]);
+  const paid = (await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] })) - before;
+  const left = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
+  console.log(`   ${h.address} redeemed ${(Number(bal) / 1e18).toFixed(2)} shares for ${usd(paid)} USDC; shares left ${left}  ${tx(rh)}`);
+  if (left !== 0n || paid !== (bal * opened.payoutPerShare) / 10n ** 18n) throw new Error("redemption did not pay at the fixed NAV");
+  redemptions.push({ holder: h.address, shares: bal.toString(), payoutUsd: usd(paid), tx: rh });
+}
+summary.redemption = { liquidations, potUsd: usd(pot), outstanding: outstanding.toString(), payoutPerShareUsd: usd(opened.payoutPerShare), openTx, redemptions };
+console.log(`NAV per share at delisting ${usd(nav)}; paid ${usd(opened.payoutPerShare)} per share. Gate 2 steps all passed.`);
+if (process.env.GATE_OUT) await Bun.write(process.env.GATE_OUT, JSON.stringify(summary, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
