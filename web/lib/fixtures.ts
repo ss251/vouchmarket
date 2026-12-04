@@ -184,6 +184,7 @@ function bullAgent(now: number): Agent {
       "share-token": "eip155:11155111/erc20:0x7cB1e0d1A3F2b5C4e6D8f9a0B1c2D3e4F5a6B7c8",
     }),
     erc8004: { registry: "0x8004A818BFB912233c491871b3d84c89A494BD9e", agentId: "11530" },
+    names: { "0x9A3c1d3Be2fb4a0A51a43cf7bC2D4f6E1a8b7C20": "ai-bull.vouchmarket.eth", [SPONSOR]: "principal.vouchmarket.eth", [GUARDIAN]: "sentinel.vouchmarket.eth" },
     mcpEndpoint: "https://api.vouchmarket.example/agents/ai-bull/mcp",
   };
 }
