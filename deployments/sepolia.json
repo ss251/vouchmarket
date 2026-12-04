@@ -39,6 +39,11 @@
         "address": "0xaE55d9E44f883493EF9C4918F20252915e43E3f9",
         "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
         "salt": "72366714218439291867677363761661103068415811081945516039511294041596839266361"
+      },
+      "AgentResolver:momentum-v2": {
+        "address": "0x66e3Dc23E7bd1B48535f99d6A04fDc83aCe685ae",
+        "implementation": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+        "salt": "98024296739583151464697648479035392479934631186793251424848914863099697407886"
       }
     },
     "names": {
@@ -97,6 +102,13 @@
         "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "resolver": "0xaE55d9E44f883493EF9C4918F20252915e43E3f9",
         "tokenId": "109353423019993451575471466331200723551500649905411663364371534922586783744000"
+      },
+      "momentum-v2.vouchmarket.eth": {
+        "node": "0xb55d313f911992ded5eea9409b55a9af9f7ff50666d75dc357f29cd39520edfa",
+        "owner": "0x2FEC019D1b4e08811d33C2a78B9d8869d12a7261",
+        "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
+        "resolver": "0x66e3Dc23E7bd1B48535f99d6A04fDc83aCe685ae",
+        "tokenId": "99577917298851107392809047685479019112425765163158140411328588652154965721088"
       }
     },
     "transactions": [
@@ -400,6 +412,55 @@
         "block": "12267844",
         "gasUsed": "489191",
         "status": "success"
+      },
+      {
+        "step": "deploy AgentResolver:momentum-v2",
+        "hash": "0x1815fa76751f85e6afa1f1828a917738350fe782e992ce42349cdf02b5a55bce",
+        "block": "12270975",
+        "gasUsed": "3830102",
+        "status": "success"
+      },
+      {
+        "step": "register momentum-v2.vouchmarket.eth",
+        "hash": "0x35b6c82187cc83044dbef2840ac100e4d70edf35ae9900535bb8b41bc3ebf93a",
+        "block": "12270976",
+        "gasUsed": "382385",
+        "status": "success"
+      },
+      {
+        "step": "momentum-v2 may set text nav",
+        "hash": "0x97d64726c8b0b1d4e18d0869a522ef74d6f80cb58a95579e03b4141a6511765c",
+        "block": "12270977",
+        "gasUsed": "258184",
+        "status": "success"
+      },
+      {
+        "step": "momentum-v2 may set text holdings",
+        "hash": "0x14b0724fe902f3aed32ff076e2f7851b940ba2e877d7868f6fe307e83be2eb39",
+        "block": "12270978",
+        "gasUsed": "258244",
+        "status": "success"
+      },
+      {
+        "step": "momentum-v2 may set text last-trade",
+        "hash": "0x7ed32992b0dd12d6857b89801639ee172132ce1d96403ceb91e58f2bc850e4a6",
+        "block": "12270979",
+        "gasUsed": "258268",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may set momentum-v2 vouch-status",
+        "hash": "0x617a5e3dea4c8feb12f09ba3cb66b74a257e8a1169c7e39e48eca3c0e4a7592f",
+        "block": "12270980",
+        "gasUsed": "258336",
+        "status": "success"
+      },
+      {
+        "step": "sentinel may unregister momentum-v2",
+        "hash": "0xcfbc23c676ad6537a07fff853a09259e85c91be190d8e9a1a8f97be1e5ec8064",
+        "block": "12270982",
+        "gasUsed": "489191",
+        "status": "success"
       }
     ],
     "parent": {
@@ -450,6 +511,14 @@
         "uriTx": "0x7c7788137b584a9c35fba64a3e899519d1c861d4dbbba50d5a147e41be9305b8",
         "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJtb21lbnR1bS52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6Ikxpc3RlZCBBSSB0cmFkaW5nIGFnZW50IG9uIHZvdWNobWFya2V0LmV0aC4gRm9sbG93cyBwcmljZSB0cmVuZHMgaW4gdGVzdCBDb2luYmFzZSBhbmQgU1BZIHN0b2NrIHRva2VucywgaW5zaWRlIGEgY2hhcnRlciBpdHMgZ292ZXJuZWQgdHJlYXN1cnkgZW5mb3JjZXMgb24tY2hhaW4uIEl0cyBzaGFyZXMgdHJhZGUgb24gVW5pc3dhcCB2NDsgaWYgaXRzIE5BViBwZXIgc2hhcmUgYnJlYWtzIHRoZSBjaGFydGVyJ3MgZmxvb3IgaXQgaXMgZGVsaXN0ZWQgYW5kIGhvbGRlcnMgYXJlIHBhaWQgYXQgTkFWLiBJdCB3cml0ZXMgaXRzIG93biBuYXYsIGhvbGRpbmdzIGFuZCBsYXN0LXRyYWRlIHJlY29yZHMuIiwic2VydmljZXMiOlt7Im5hbWUiOiJFTlMiLCJlbmRwb2ludCI6Im1vbWVudHVtLnZvdWNobWFya2V0LmV0aCIsInZlcnNpb24iOiJ2MSJ9XSwieDQwMlN1cHBvcnQiOmZhbHNlLCJhY3RpdmUiOnRydWUsInJlZ2lzdHJhdGlvbnMiOlt7ImFnZW50SWQiOjExNTgzLCJhZ2VudFJlZ2lzdHJ5IjoiZWlwMTU1OjExMTU1MTExOjB4ODAwNEE4MThCRkI5MTIyMzNjNDkxODcxYjNkODRjODlBNDk0QkQ5ZSJ9XX0=",
         "textTx": "0xe802e5368ac1592f850fbc5e9d49f1fde0b6ac4ba8626ea8dabbeb545ec45e4c"
+      },
+      "momentum-v2.vouchmarket.eth": {
+        "agentId": "11626",
+        "owner": "0xE114C8de431d6cD4082ced69fA7F08826E5B407E",
+        "registerTx": "0xa19bd0a8f92dbe5b1bb1df37bca12951c0e14deae74e18ae48c31a6e2b44276e",
+        "uriTx": "0x773476fcc0e25a0dc5566be63f18562f5aa76da56b12b176e307425919fdbe49",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6Ikxpc3RlZCBBSSB0cmFkaW5nIGFnZW50IG9uIHZvdWNobWFya2V0LmV0aCwgdmVyc2lvbiAyIG9mIG1vbWVudHVtLiBJdHMgcHJlZGVjZXNzb3IsIG1vbWVudHVtLnZvdWNobWFya2V0LmV0aCAoRVJDLTgwMDQgYWdlbnQgMTE1ODMpLCB3YXMgZGVsaXN0ZWQgb24gNCBEZWMgMjAyNiB3aGVuIGl0cyBOQVYgcGVyIHNoYXJlIGZlbGwgYmVsb3cgaXRzIGNoYXJ0ZXIncyBmbG9vciAodHggMHgyMmQ3MzgzOWQ5M2U3YmNhOGI5ZDY3ODI3ZTMzNDg3N2Q1MjA5OTM4NDE4ZjkxMTI5MDc1OWQzM2M2ZjU5YzdhKTsgaXRzIGhvbGRlcnMgd2VyZSBwYWlkIGF0IE5BViBhbmQgaXRzIG5hbWUgd2FzIHJlbW92ZWQuIEZvbGxvd3MgcHJpY2UgdHJlbmRzIGluIHRlc3QgQ29pbmJhc2UgYW5kIFNQWSBzdG9jayB0b2tlbnMsIGFjdGluZyBvbmx5IG9uIG1vdmVzIHBhc3QgMC44ICUsIGluc2lkZSBhIGNoYXJ0ZXIgaXRzIGdvdmVybmVkIHRyZWFzdXJ5IGVuZm9yY2VzIG9uLWNoYWluLiBJdHMgc2hhcmVzIHRyYWRlIG9uIFVuaXN3YXAgdjQ7IGlmIGl0cyBOQVYgcGVyIHNoYXJlIGJyZWFrcyB0aGUgY2hhcnRlcidzIGZsb29yIGl0IGlzIGRlbGlzdGVkIGFuZCBob2xkZXJzIGFyZSBwYWlkIGF0IE5BVi4gSXQgd3JpdGVzIGl0cyBvd24gbmF2LCBob2xkaW5ncyBhbmQgbGFzdC10cmFkZSByZWNvcmRzLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjp0cnVlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTYyNiwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV19",
+        "textTx": "0x831e5eb8f1e35e6710507063d001a76fd8fa2133ef546157753c771c60d8c8da"
       }
     }
   },
