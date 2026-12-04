@@ -1,0 +1,111 @@
+// An agent's IPO through VouchMarket and Uniswap's Liquidity Launchpad: the sponsor lists the agent
+// (its shares go into a Continuous Clearing Auction whose raise is paid to the agent's treasury),
+// bidders bid through Permit2, and after the auction anyone migrates it, which seeds the share pool.
+
+import {
+  erc20Abi,
+  maxUint256,
+  parseAbi,
+  parseEventLogs,
+  type Account,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
+import { continuousClearingAuctionAbi, lbpStrategyAbi, vouchMarketAbi } from "@agentic-markets/abis";
+import { walletClient } from "@agentic-markets/ens/env";
+import { nodeOf } from "@agentic-markets/ens/names";
+
+export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+export const LBP_STRATEGY: Address = "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000";
+const Q96 = 2n ** 96n;
+const permit2AllowanceAbi = parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
+
+/** $1 per 18-decimal share in 6-decimal USDC, as a Q96 price snapped to a 1 % grid (C1's convention). */
+export function floorPriceQ96(usd = 1): { floor: bigint; tick: bigint } {
+  const tick = Q96 / 10n ** 12n / 100n;
+  return { floor: tick * BigInt(Math.round(usd * 100)), tick };
+}
+
+/** Q96 auction price to USDC per whole share. */
+export const q96ToUsd = (p: bigint) => Number((p * 10n ** 18n) / Q96) / 1e6;
+
+export type IpoPlan = {
+  label: string;
+  parent: string;
+  treasury: Address;
+  supply: bigint;
+  reservedForLP: bigint;
+  blocks: number;
+  floorUsd: number;
+  lpRateMps: number;
+};
+
+async function send(pc: PublicClient, account: Account, req: { address: Address; abi: readonly unknown[]; functionName: string; args: readonly unknown[] }) {
+  const wc = walletClient(account);
+  const hash = await wc.writeContract({ ...req, account, chain: wc.chain } as never);
+  const r = await pc.waitForTransactionReceipt({ hash });
+  if (r.status !== "success") throw new Error(`${req.functionName} reverted: ${hash}`);
+  return r;
+}
+
+export async function listAgent(pc: PublicClient, sponsor: Account, market: Address, p: IpoPlan) {
+  const name = `${p.label}.${p.parent}`;
+  const start = (await pc.getBlockNumber()) + 2n;
+  const end = start + BigInt(p.blocks);
+  const { floor, tick } = floorPriceQ96(p.floorUsd);
+  // 3.5 % of supply per block over the first blocks-1 blocks, the rest in the last block (C1's shape).
+  const per = 350_000n;
+  const first = BigInt(p.blocks - 1);
+  const last = 10_000_000n - per * first;
+  const steps = (`0x${((per << 40n) | first).toString(16).padStart(16, "0")}${((last << 40n) | 1n).toString(16).padStart(16, "0")}`) as Hex;
+  const params = {
+    node: nodeOf(name),
+    ensName: name,
+    name: `${p.label} shares`,
+    symbol: p.label.toUpperCase(),
+    treasury: p.treasury,
+    totalSupply: p.supply,
+    reservedForLP: p.reservedForLP,
+    startBlock: start,
+    endBlock: end,
+    migrationBlock: end + 1n,
+    floorPrice: floor,
+    auctionTickSpacing: tick,
+    requiredCurrencyRaised: 0n,
+    auctionSteps: steps,
+    lpRateMps: p.lpRateMps,
+    poolFee: 3000,
+    poolTickSpacing: 60,
+    salt: nodeOf(name),
+  };
+  const r = await send(pc, sponsor, { address: market, abi: vouchMarketAbi, functionName: "list", args: [params] });
+  const [ev] = parseEventLogs({ abi: vouchMarketAbi, eventName: "AgentListed", logs: r.logs });
+  if (!ev) throw new Error("no AgentListed event");
+  const a = ev.args as { share: Address; auction: Address; poolId: Hex };
+  return { share: a.share, auction: a.auction, poolId: a.poolId, startBlock: start, endBlock: end, floor, tick, listTx: r.transactionHash };
+}
+
+export async function bid(pc: PublicClient, bidder: Account, usdc: Address, auction: Address, maxPriceQ96: bigint, amount: bigint) {
+  const allowance = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [bidder.address, PERMIT2] });
+  if (allowance < amount) await send(pc, bidder, { address: usdc, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] });
+  await send(pc, bidder, { address: PERMIT2, abi: permit2AllowanceAbi, functionName: "approve", args: [usdc, auction, 2n ** 160n - 1n, 2 ** 48 - 1] });
+  const { result: bidId } = await pc.simulateContract({
+    account: bidder,
+    address: auction,
+    abi: continuousClearingAuctionAbi,
+    functionName: "submitBid",
+    args: [maxPriceQ96, amount, bidder.address, "0x"],
+  });
+  const r = await send(pc, bidder, { address: auction, abi: continuousClearingAuctionAbi, functionName: "submitBid", args: [maxPriceQ96, amount, bidder.address, "0x"] });
+  return { hash: r.transactionHash, bidId: bidId as bigint };
+}
+
+export async function migrate(pc: PublicClient, caller: Account, auction: Address) {
+  return send(pc, caller, { address: LBP_STRATEGY, abi: lbpStrategyAbi, functionName: "migrate", args: [auction] });
+}
+
+export async function settleBid(pc: PublicClient, caller: Account, auction: Address, bidId: bigint) {
+  await send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "exitBid", args: [bidId] });
+  return send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "claimTokens", args: [bidId] });
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@agentic-markets/fleet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@agentic-markets/abis": "workspace:*",
+    "@agentic-markets/agents": "workspace:*",
+    "@agentic-markets/ens": "workspace:*",
+    "@agentic-markets/governed": "workspace:*",
+    "@agentic-markets/prices": "workspace:*",
+    "@agentic-markets/reporter": "workspace:*",
+    "viem": "2.58.8"
+  }
+}

@@ -43,6 +43,19 @@
         "viem": "2.58.8",
       },
     },
+    "packages/fleet": {
+      "name": "@agentic-markets/fleet",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agentic-markets/abis": "workspace:*",
+        "@agentic-markets/agents": "workspace:*",
+        "@agentic-markets/ens": "workspace:*",
+        "@agentic-markets/governed": "workspace:*",
+        "@agentic-markets/prices": "workspace:*",
+        "@agentic-markets/reporter": "workspace:*",
+        "viem": "2.58.8",
+      },
+    },
     "packages/governed": {
       "name": "@agentic-markets/governed",
       "version": "0.1.0",
@@ -98,6 +111,8 @@
     "@agentic-markets/api-types": ["@agentic-markets/api-types@workspace:packages/api-types"],
 
     "@agentic-markets/ens": ["@agentic-markets/ens@workspace:packages/ens"],
+
+    "@agentic-markets/fleet": ["@agentic-markets/fleet@workspace:packages/fleet"],
 
     "@agentic-markets/governed": ["@agentic-markets/governed@workspace:packages/governed"],
 
