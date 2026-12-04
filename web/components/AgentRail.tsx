@@ -2,6 +2,7 @@ import type { Agent } from "@/lib/api-types";
 import { fmtDate, fmtUsd, shortHex } from "@/lib/format";
 import { n } from "@/lib/num";
 import { IconCheck, IconShieldOk, IconX } from "./Icons";
+import { EnsVerify } from "./EnsVerify";
 import { Card, ExtLink } from "./ui";
 
 export function CharterCard({ a }: { a: Agent }) {
@@ -72,6 +73,7 @@ export function EnsCard({ a }: { a: Agent }) {
           {Object.entries(e.records.data).map(([k, v]) => (<div key={k}><dt className="text-muted">data: {k}</dt><dd className="break-all font-mono">{v}</dd></div>))}
         </dl>
       </details>
+      <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} />
     </Card>
   );
 }
