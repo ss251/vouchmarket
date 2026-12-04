@@ -9,10 +9,11 @@ The public API runs on Railway in the owner's own workspace, "Sailesh Sivakumar'
 
 ## Build and config
 
-- **Build:** `railway.json` at the repository root selects `deploy/railway/Dockerfile`, health-checks `/v1/health` and restarts the service on failure.
+- **Service settings:** `deploy/railway/service.json` holds them: build from `deploy/railway/Dockerfile`, health-check `/v1/health`, restart on failure, and run one replica. `bun deploy/railway/configure.ts` applies them through Railway's API, and refuses unless the project is in the owner's workspace. Railway's `railway.json` (config as code) is deprecated and new services cannot opt into it, so the settings live on the service itself.
 - **Image:** `oven/bun:1.4.5-slim`, carrying the workspace packages, `apps/` and `deployments/`. It runs `bun install --frozen-lockfile --production`, then starts `bun apps/api/src/main.ts` as the `bun` user.
 - **Settings baked into the image:** `API_HOST=0.0.0.0` and `API_TRUST_PROXY=1`. Railway's edge overwrites `X-Forwarded-For` on every public request, so the rate limiter counts the real client. Railway provides `PORT`.
-- **`RPC_URL`** (service variable) is a comma-separated list tried in order: Alchemy's Sepolia endpoint first, then `https://ethereum-sepolia-rpc.publicnode.com,https://sepolia.gateway.tenderly.co`. Set it with `railway variable set --stdin RPC_URL` so the key never lands on a command line or in a log.
+- **`RPC_URL`** (service variable) is a comma-separated list tried in order: `https://ethereum-sepolia-rpc.publicnode.com`, then `https://sepolia.gateway.tenderly.co`, then the owner's Alchemy endpoint as the last fallback. Set it with `railway variable set --stdin RPC_URL` so the key never lands on a command line or in a log.
+- **Why Alchemy goes last for the API:** Alchemy's free tier allows 30M compute units a month and `eth_getLogs` spans of at most 10 blocks. The indexer reads 1,000-block spans and, measured on 4 Dec, spends about 2,170 CU every 30 s, about 190M CU a month. As the first RPC it would use up the month's allowance in about five days, and every log read would fail on it first. So the API reads from the public RPCs and uses Alchemy only when they fail. On the forge, the signers send transactions through Alchemy first (`SEPOLIA_WRITE_RPC_URLS`); those calls come to about 12M CU a month.
 - **`API_ALLOWED_ORIGINS`** is left unset, so the defaults apply: production, the `vouchmarket-*-ss251s-projects.vercel.app` previews and localhost.
 
 ## Deploy
@@ -21,7 +22,8 @@ Deploy from a clean export of `main`:
 
 ```sh
 V=$(mktemp -d); git archive main | tar -x -C "$V"; cd "$V"
-railway link --workspace 6d2963c5-6012-4b66-9a98-df59719c1ae4 --project vouchmarket --service vouch-api --environment production
+railway link --workspace 6d2963c5-6012-4b66-9a98-df59719c1ae4 --project 970b85e7-79be-4443-8c75-0dda941f851f --service vouch-api --environment production
+bun <checkout>/deploy/railway/configure.ts
 railway up --detach --message "main $(git -C <checkout> rev-parse --short main)"
 ```
 

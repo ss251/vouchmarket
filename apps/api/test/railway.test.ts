@@ -4,21 +4,26 @@ import { join } from "node:path";
 import { matchRoute } from "../src/routes.ts";
 
 const root = join(import.meta.dir, "../../..");
-const config = JSON.parse(readFileSync(join(root, "railway.json"), "utf8")) as { build: { builder: string; dockerfilePath: string }; deploy: { healthcheckPath: string; numReplicas: number } };
-const dockerfile = readFileSync(join(root, config.build.dockerfilePath), "utf8");
+const settings = JSON.parse(readFileSync(join(root, "deploy/railway/service.json"), "utf8")) as {
+  workspaceId: string;
+  service: string;
+  instance: { dockerfilePath: string; healthcheckPath: string; numReplicas: number };
+};
+const dockerfile = readFileSync(join(root, settings.instance.dockerfilePath), "utf8");
 
-describe("Railway deploy config", () => {
-  test("railway.json builds from a Dockerfile that exists", () => {
-    expect(config.build.builder).toBe("DOCKERFILE");
-    expect(existsSync(join(root, config.build.dockerfilePath))).toBe(true);
+describe("Railway service settings", () => {
+  test("target the owner's own workspace and build from a Dockerfile that exists", () => {
+    expect(settings.workspaceId).toBe("6d2963c5-6012-4b66-9a98-df59719c1ae4");
+    expect(settings.service).toBe("vouch-api");
+    expect(existsSync(join(root, settings.instance.dockerfilePath))).toBe(true);
   });
 
-  test("the health check is a real GET route, and one replica keeps the in-memory index and stream in one place", () => {
-    expect(matchRoute("GET", config.deploy.healthcheckPath).kind).toBe("route");
-    expect(config.deploy.numReplicas).toBe(1);
+  test("health-check a real GET route, with one replica so the in-memory index and the stream stay in one place", () => {
+    expect(matchRoute("GET", settings.instance.healthcheckPath).kind).toBe("route");
+    expect(settings.instance.numReplicas).toBe(1);
   });
 
-  test("the image carries what the API imports and starts the API on every interface behind Railway's edge", () => {
+  test("the image carries what the API imports and listens on every interface behind Railway's edge", () => {
     for (const dir of ["packages", "apps", "deployments"]) expect(dockerfile).toContain(`COPY ${dir} ${dir}`);
     expect(dockerfile).toContain("bun install --frozen-lockfile --production");
     expect(dockerfile).toContain("API_HOST=0.0.0.0");
@@ -28,7 +33,8 @@ describe("Railway deploy config", () => {
     expect(existsSync(join(root, "deployments/sepolia.json"))).toBe(true);
   });
 
-  test("the image holds no keys or env files", () => {
+  test("neither the image nor the settings hold keys or env files", () => {
     expect(dockerfile).not.toMatch(/KEY|SECRET|TOKEN|\.env|RPC_URL=/);
+    expect(JSON.stringify(settings)).not.toMatch(/KEY|SECRET|TOKEN|RPC_URL/i);
   });
 });
