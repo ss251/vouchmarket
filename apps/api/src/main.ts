@@ -14,7 +14,7 @@ const log = (message: string) => console.log(`${new Date().toISOString()} ${mess
 const hide = (text: string, secrets: string[]) => secrets.reduce((t, s) => t.split(s).join("[hidden]"), text);
 
 const config = loadConfig(process.env);
-const secrets = config.rpcUrl ? [config.rpcUrl] : [];
+const secrets = config.rpcUrls;
 const deploymentsFile = config.deploymentsFile ?? resolve(import.meta.dir, "../../../deployments/sepolia.json");
 const store = new MemoryMarketStore();
 const bus = new RingEventBus();
@@ -23,7 +23,7 @@ const deployments = await loadDeployments(deploymentsFile).catch((error: Error) 
   log(`Could not read the deployments file: ${hide(error.message, secrets)}`);
   return null;
 });
-const chain = config.rpcUrl ? connect([config.rpcUrl]) : null;
+const chain = config.rpcUrls.length > 0 ? connect(config.rpcUrls) : null;
 
 const server = startServer({
   store,

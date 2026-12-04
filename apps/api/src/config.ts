@@ -18,8 +18,8 @@ export interface Config {
   trustProxy: boolean;
   /** Header that carries the client address when the request arrives from loopback, such as `cf-connecting-ip` (`API_CLIENT_IP_HEADER`). */
   clientIpHeader: string | undefined;
-  /** Sepolia RPC URL (`RPC_URL`); never printed. */
-  rpcUrl: string | undefined;
+  /** Sepolia RPC URLs (`RPC_URL`, comma separated), tried in order when one fails or rate-limits; never printed. */
+  rpcUrls: string[];
   /** Path of the deployments file (`DEPLOYMENTS_FILE`); the repository's own when unset. */
   deploymentsFile: string | undefined;
   /** First block to scan (`INDEXER_START_BLOCK`); the lowest block of the deployments file when unset. */
@@ -48,7 +48,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, PREVIEW_ORIGINS, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean).map(checkOrigin),
     trustProxy: env["API_TRUST_PROXY"] === "1",
     clientIpHeader: env["API_CLIENT_IP_HEADER"]?.trim().toLowerCase() || undefined,
-    rpcUrl: env["RPC_URL"]?.trim() || undefined,
+    rpcUrls: (env["RPC_URL"] ?? "").split(",").map((u) => u.trim()).filter(Boolean),
     deploymentsFile: env["DEPLOYMENTS_FILE"]?.trim() || undefined,
     startBlock: start === undefined || start === "" ? undefined : BigInt(whole("INDEXER_START_BLOCK", start, Number.MAX_SAFE_INTEGER)),
     indexIntervalMs: whole("INDEXER_INTERVAL_MS", env["INDEXER_INTERVAL_MS"] ?? "12000", 3_600_000),

@@ -75,8 +75,9 @@ describe("hosting settings", () => {
   });
   test("RPC_URL, DEPLOYMENTS_FILE and the indexer settings are read from the environment", () => {
     const c = loadConfig({ RPC_URL: " http://rpc.example ", DEPLOYMENTS_FILE: "/x/d.json", INDEXER_START_BLOCK: "123", INDEXER_INTERVAL_MS: "5000" });
-    expect([c.rpcUrl, c.deploymentsFile, c.startBlock, c.indexIntervalMs]).toEqual(["http://rpc.example", "/x/d.json", 123n, 5000]);
-    expect([loadConfig({}).rpcUrl, loadConfig({}).startBlock, loadConfig({}).indexIntervalMs]).toEqual([undefined, undefined, 12000]);
+    expect([c.rpcUrls, c.deploymentsFile, c.startBlock, c.indexIntervalMs]).toEqual([["http://rpc.example"], "/x/d.json", 123n, 5000]);
+    expect([loadConfig({}).rpcUrls, loadConfig({}).startBlock, loadConfig({}).indexIntervalMs]).toEqual([[], undefined, 12000]);
+    expect(loadConfig({ RPC_URL: "https://a.example, https://b.example,," }).rpcUrls).toEqual(["https://a.example", "https://b.example"]);
   });
 });
 
