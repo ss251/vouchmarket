@@ -13,6 +13,7 @@
     "@agentic-markets/governed": "workspace:*",
     "@agentic-markets/prices": "workspace:*",
     "@agentic-markets/reporter": "workspace:*",
+    "@agentic-markets/signals": "workspace:*",
     "viem": "2.58.8"
   }
 }
