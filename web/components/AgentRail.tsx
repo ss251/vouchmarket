@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Agent } from "@/lib/api-types";
 import { fmtDate, fmtUsd, shortHex } from "@/lib/format";
 import { n } from "@/lib/num";
@@ -43,6 +44,22 @@ export function CharterCard({ a }: { a: Agent }) {
   );
 }
 
+const TOKEN = /(https?:\/\/[^\s,;]*[^\s,;.)]|0x[0-9a-fA-F]{40}(?![0-9a-fA-F])|0x[0-9a-fA-F]+(?:…|\.\.\.)[0-9a-fA-F]+|0x[0-9a-fA-F]{12,}|\d{4}-\d{2}-\d{2}(?:T[\d:]+Z)?)/;
+
+function Token({ t }: { t: string }) {
+  const url = t.match(/^(https?:\/\/)(.*)$/);
+  if (url) {
+    const segs = url[2].split(/(?<=\/)|(?=\.)/);
+    return <span className="font-mono text-[11px]" title={t}>{segs.map((s, i) => <Fragment key={i}>{i ? <wbr /> : null}<span className="whitespace-nowrap">{i ? s : url[1] + s}</span></Fragment>)}</span>;
+  }
+  if (t.startsWith("0x")) return <span className="num whitespace-nowrap font-mono text-[11px]" title={t.includes(".") || t.includes("…") ? undefined : t}>{t.includes("...") ? t.replace("...", "…") : shortHex(t)}</span>;
+  return <span className="whitespace-nowrap">{t}</span>;
+}
+
+export function Detail({ text }: { text: string }) {
+  return <>{text.split(new RegExp(TOKEN, "g")).map((p, i) => (i % 2 ? <Token key={i} t={p} /> : p.replaceAll("...", "…")))}</>;
+}
+
 const KNOWN = ["alias", "description", "url", "avatar", "agent-context", "agent-endpoint[mcp]", "agent-endpoint[web]", "treasury", "share-token", "nav", "holdings", "last-trade"];
 
 export function EnsCard({ a }: { a: Agent }) {
@@ -74,7 +91,7 @@ export function EnsCard({ a }: { a: Agent }) {
               </span>
               <span>
                 {label}
-                <span className="block text-[12px] text-muted">{detail}</span>
+                <span className="block text-[12px] text-muted"><Detail text={detail} /></span>
               </span>
             </li>
           );

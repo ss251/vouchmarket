@@ -14,7 +14,7 @@ const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
 const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false });
 
-const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
+const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
 function push(type: MarketEvent["type"], agent: string, data: unknown): MarketEvent {
   const event = { seq: 4200 + state.emitted.length, type, time: asOf().time, agent, data } as MarketEvent;
@@ -52,6 +52,15 @@ function withState(path: string, body: { data: unknown }): unknown {
     if (url.pathname === "/v1/agents" && url.searchParams.get("status") === "listed") return { ...body, data: [] };
     if (url.pathname === "/v1/prices") return { ...body, data: (body.data as Price[]).map((p) => ({ ...p, sources: { ...p.sources, hyperliquid: null } })) };
   }
+  if (state.liveDetails && url.pathname === "/v1/agents/ai-bull") {
+    const a = data as unknown as Agent;
+    const detail: Record<string, string> = {
+      "treasury-consent": "The agent's own key 0xe178F052f59F8537131F10608F96575beFA847F7 is listed with its signed consent, valid until 2027-12-04. The treasury is not listed: its Bloxchain account cannot validate a signature under ERC-1271, so it cannot consent.",
+      "charter-hash": "0x1b5d...a96b on both.",
+      endpoint: "agent-endpoint[mcp] is https://vouch-api-production-3bd738b5.up.railway.app/mcp/ai-bull, this API's MCP server for the agent (Streamable HTTP, read-only tools).",
+    };
+    return { ...body, data: { ...a, ens: { ...a.ens, checks: a.ens.checks.map((c) => ({ ...c, ok: true, label: c.id === "treasury-consent" ? "Accounts listed with consent (ENSIP-28)" : c.label, detail: detail[c.id] ?? c.detail })) } } };
+  }
   if (state.erc8004Inactive && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, erc8004: { ...(data.erc8004 as object), active: false, url: "https://8004scan.io/agents/sepolia/11530" } } };
   if (state.noErc8004 && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, erc8004: null } };
   if (state.noSharePrice && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, sharePriceUsd: null, premiumPct: null } };
@@ -73,7 +82,7 @@ function withState(path: string, body: { data: unknown }): unknown {
 const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__reset": () => {
     for (const c of state.clients) c.end();
-    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, emitted: [], trades: [] });
+    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [], trades: [] });
     return {};
   },
   "/__state": (b) => Object.assign(state, b) && {},
