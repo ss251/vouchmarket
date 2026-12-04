@@ -127,7 +127,11 @@ function list(ListingParams p) returns (address share, address auction);
   which holds it for the shareholders until delisting. Shares the auction did not sell come back to
   VouchMarket: after `endBlock` anyone calls `burnUnsold(share)` to sweep and burn them (`delist`
   calls it too; before `endBlock` it reverts `AuctionNotOver(uint64 endBlock)`).
-- After `endBlock`, anyone calls Uniswap's `LBPStrategy.migrate(auction)` at or after
+- After `endBlock`, anyone calls `VouchMarket.migrate(share)` with at least `MIN_MIGRATION_GAS` (10M; a
+  successful migration costs about 3.1M on Sepolia, and a call with less reverts
+  `MigrationGasTooLow(uint256 gasLeft, uint256 needed)`), which runs Uniswap's `LBPStrategy.migrate(auction)`. A
+  direct `LBPStrategy.migrate` reverts (`AgentShare.MigrateThroughMarket()`), because a starved one would take the
+  strategy's failure branch and open no share pool. Call it at or after
   `migrationBlock` to open the share pool. The DelistingHook sees the strategy mint the pool
   position and the market records it (`PositionRegistered`); nothing else to call, and a position
   anyone else mints to the market never counts. Bidders then `exitBid(bidId)` and
@@ -171,7 +175,7 @@ Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `U
 
 `script/DeployMarket.s.sol` runs unchanged on an anvil fork of Sepolia and on Sepolia, and writes the
 addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`). It is live on
-Sepolia since Fri 4 Dec (redeployed at 13:26 IST), built from main at `31dcc96` with solc 0.8.37 (the script's own build picks
+Sepolia since Fri 4 Dec (redeployed at 14:10 IST), built from main at `604729a` with solc 0.8.37 (the script's own build picks
 it; the test build uses 0.8.26 because v4-core's PoolManager pins it). Every contract is verified on
 Sourcify, with links under `market.verification`. The addresses are under `market` in
 `deployments/sepolia.json`, and
@@ -183,5 +187,8 @@ of deployed code, and about 110,000 gas for a fresh storage slot), so a `forge s
 Sepolia needs `--gas-estimate-multiplier 900` or its transactions run out of gas. Clients that ask
 the RPC node for the estimate, such as viem, get the right numbers.
 
-The first deploy (from `14ccee1`) is kept under `marketRetired` for the record; it holds one stray
-ai-bull listing with no bids and no raise. Use only `market`.
+`marketRetired` is a list of the earlier deploys, kept for the record. The `31dcc96` deploy holds the
+first live ai-bull IPO: its migration ran out of gas inside LBPStrategy's try/catch, so the raise went
+to the treasury with no share pool (`failedIpo`); that listing cannot be repaired, and `604729a` adds
+`VouchMarket.migrate` so it cannot recur. The `14ccee1` deploy holds one stray ai-bull listing with
+no bids and no raise. Use only `market`.
