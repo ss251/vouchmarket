@@ -5,7 +5,7 @@
 //
 //   RPC_URL=http://127.0.0.1:8611 DEPLOYMENTS_FILE=... GATE_OUT=... bun packages/fleet/scripts/gate2.ts ai-bull
 
-import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, getAddress, keccak256, namehash, type Account, type Address, type Hex } from "viem";
+import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, getAddress, keccak256, namehash, parseEventLogs, type Account, type Address, type Hex } from "viem";
 import { charterSettlementAbi, delistingHookAbi, vouchMarketAbi } from "@agentic-markets/abis";
 import { readDeployments } from "@agentic-markets/ens/deployments";
 import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
@@ -111,11 +111,11 @@ for (const [symbol, asset, amount] of holdings) {
   liquidations.push({ symbol, amount: amount.toString(), tx: h });
   console.log(`   sold ${(Number(amount) / 1e18).toFixed(4)} ${symbol}  ${tx(h)}`);
 }
-const pot = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
-const outstanding = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "outstandingShares", args: [share] });
 const openTx = await send(anyone, market, vouchMarketAbi, "openRedemption", [share]);
+const { logs } = await pc.getTransactionReceipt({ hash: openTx });
+const { pot, outstandingShares: outstanding } = parseEventLogs({ abi: vouchMarketAbi, eventName: "RedemptionOpened", logs })[0]!.args;
 const opened = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
-console.log(`   redemption open: pot ${usd(pot)} USDC over ${(Number(outstanding) / 1e18).toFixed(2)} shares = ${usd(opened.payoutPerShare)} USDC/share  ${tx(openTx)}`);
+console.log(`   redemption open: pot ${usd(pot)} USDC (treasury and pool position) over ${(Number(outstanding) / 1e18).toFixed(2)} shares = ${usd(opened.payoutPerShare)} USDC/share  ${tx(openTx)}`);
 const redemptions: { holder: Address; shares: string; payoutUsd: number; tx: Hex }[] = [];
 for (const h of holders) {
   const bal = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
