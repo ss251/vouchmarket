@@ -19,6 +19,7 @@ export const charterSettlementAbi = parseAbi([
   "function stockPool(address asset) view returns ((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks))",
   "function heldTrades(uint256 id) view returns (address treasury, address asset, bool buy, bool open, uint128 amountIn, uint128 minAmountOut)",
   "function navOf(address treasury) view returns (uint256 nav)",
+  "function spentToday(address treasury) view returns (uint256)",
   "function trade(address asset, bool buy, uint256 amountIn, uint256 minAmountOut) returns (uint256 amountOut)",
   "function requestTrade(address asset, bool buy, uint128 amountIn, uint128 minAmountOut) returns (uint256 id)",
   "function approveTrade(uint256 id) returns (uint256 amountOut)",
@@ -46,13 +47,24 @@ export const charterSettlementAbi = parseAbi([
   "error ZeroAmount()",
 ]);
 
+/** A price is quote-token base units for one whole token: $150.25 with 6-decimal USDC is 150_250_000. */
 export const vouchPriceFeedAbi = parseAbi([
-  "function post(address[] assets, uint128[] prices, bool marketOpen)",
-  "function markStale(address asset)",
-  "function priceOf(address asset) view returns ((uint128 price, uint64 updatedAt, bool marketOpen, bool stale))",
+  "function post(address[] tokens, uint256[] prices, uint64 observedAt, bool marketOpen)",
+  "function markStale(address[] tokens)",
+  "function priceOf(address token) view returns ((uint128 price, uint64 updatedAt, bool marketOpen, bool stale))",
   "function isReporter(address reporter) view returns (bool)",
-  "event PricePosted(address indexed asset, uint128 price, bool marketOpen, uint64 updatedAt)",
-  "event MarkedStale(address indexed asset, uint64 at)",
+  "event PricePosted(address indexed token, uint256 price, uint64 observedAt, bool marketOpen)",
+  "event PriceMarkedStale(address indexed token)",
+  "error OnlyReporter(address caller)",
+  "error InvalidPrice(address token, uint256 price)",
+  "error ObservedInFuture(uint64 observedAt)",
+]);
+
+export const stockPoolHookAbi = parseAbi([
+  "function keeperSwap((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) key, (bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96) params) returns (int256 delta)",
+  "function keeper() view returns (address)",
+  "function settlement() view returns (address)",
+  "event KeeperSwap(bytes32 indexed poolId, bool zeroForOne, int128 amount0, int128 amount1)",
 ]);
 
 /** The settlement's custom errors, mapped to the refusal codes of docs/api.md, section 2.6. */
