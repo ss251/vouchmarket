@@ -8,7 +8,7 @@ describe("the share pool's price", () => {
     for (const [name, value] of Object.entries(abi)) {
       if (typeof value !== "string" || !value.startsWith("0x") || value.length !== 42) continue;
       expect({ name, ok: isAddress(value, { strict: true }) }).toEqual({ name, ok: true });
-      expect(value).toBe(getAddress(value));
+      expect(value as string).toBe(getAddress(value));
     }
   });
   test("a listed agent's pool slot gives its share price in quote units, share as token0", () => {
