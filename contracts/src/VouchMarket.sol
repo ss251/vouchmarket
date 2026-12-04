@@ -2,6 +2,14 @@
 pragma solidity ^0.8.26;
 
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
+import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
+import {PositionInfo, PositionInfoLibrary} from "@uniswap/v4-periphery/src/libraries/PositionInfoLibrary.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
@@ -29,16 +37,22 @@ import {
 ///         with the LBPStrategy: the shares are sold in a Continuous Clearing Auction (CCA) in the
 ///         quote token, and when it clears, LBPStrategy opens the agent's v4 share pool at the
 ///         clearing price with this market's DelistingHook. `lpRateMps` of the raise seeds that
-///         pool; the rest of the raise, the pool position and any unsold shares go to the agent's
-///         governed treasury.
+///         pool, and this market holds the pool position for the shareholders until delisting; the
+///         rest of the raise and any unsold shares go to the agent's governed treasury.
+///
+///         NAV per share counts the treasury's holdings and the quote side of the market's pool
+///         position, over the shares outside the treasury and that position.
 ///
 ///         When an agent fails, `delist` halts its share pool and its trading: anyone may call it
 ///         once NAV per share falls below the charter's floor, and the guardian may call it at any
 ///         time. The guardian liquidates the holdings through CharterSettlement (review before
-///         settle), `openRedemption` moves the treasury's quote balance into this contract and fixes
-///         the payout per share, and holders `redeem`: they burn shares and receive that payout.
+///         settle), `openRedemption` closes the market's pool position (burning its shares), moves the
+///         treasury's quote balance into this contract and fixes the payout per share, and holders
+///         `redeem`: they burn shares and receive that payout.
 contract VouchMarket {
     using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
+    using PositionInfoLibrary for PositionInfo;
     using SafeERC20 for IERC20;
 
     struct ListingParams {
@@ -82,12 +96,16 @@ contract VouchMarket {
     address public immutable lbpStrategy;
     address public immutable quote;
     CharterSettlement public immutable settlement;
+    IPositionManager public immutable positionManager;
+    uint256 public constant MAX_POSITIONS = 4;
     /// @notice Wires the delisting hook once.
     address public immutable deployer;
 
     address public delistingHook;
     mapping(address share => Listing) internal _listings;
     mapping(bytes32 node => address share) public shareOfNode;
+    mapping(address share => uint256[]) internal _positions;
+    mapping(uint256 tokenId => address share) public positionShare;
     address[] public shares;
 
     event AgentListed(
@@ -100,6 +118,7 @@ contract VouchMarket {
         address sponsor,
         uint256 totalSupply
     );
+    event PositionRegistered(address indexed share, uint256 indexed tokenId);
     event Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare);
     event RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare);
     event Redeemed(bytes32 indexed node, address indexed holder, uint256 shares, uint256 payout);
@@ -118,18 +137,21 @@ contract VouchMarket {
     error RedemptionNotOpen(address share);
     error TreasuryCannotRedeem();
     error ZeroShares();
+    error InvalidPosition(uint256 tokenId);
 
     constructor(
         ILiquidityLauncher _launcher,
         address _lbpStrategy,
         address _quote,
         CharterSettlement _settlement,
+        IPositionManager _positionManager,
         address _deployer
     ) {
         launcher = _launcher;
         lbpStrategy = _lbpStrategy;
         quote = _quote;
         settlement = _settlement;
+        positionManager = _positionManager;
         deployer = _deployer;
     }
 
@@ -176,21 +198,76 @@ contract VouchMarket {
         );
     }
 
-    // ---------------------------------------------------------------- NAV
+    // ---------------------------------------------------------------- pool position
 
-    /// @notice Shares held by the public: supply less what the treasury holds and what sits in the
-    ///         v4 PoolManager (the share pool's reserves, which the treasury's position owns).
-    function outstandingShares(address share) public view returns (uint256) {
-        IERC20 s = IERC20(share);
-        address pm = address(DelistingHook(delistingHook).poolManager());
-        return s.totalSupply() - s.balanceOf(_listings[share].treasury) - s.balanceOf(pm);
+    /// @notice Record a share-pool position LBPStrategy minted to this market at migration.
+    ///         Anyone may call it; the position must be this market's and in the agent's share pool.
+    function registerPosition(address share, uint256 tokenId) external {
+        Listing storage l = _listing(share);
+        if (positionShare[tokenId] != address(0) || _positions[share].length >= MAX_POSITIONS) {
+            revert InvalidPosition(tokenId);
+        }
+        if (IERC721(address(positionManager)).ownerOf(tokenId) != address(this)) revert InvalidPosition(tokenId);
+        (PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
+        if (PoolId.unwrap(key.toId()) != PoolId.unwrap(l.sharePool.toId())) revert InvalidPosition(tokenId);
+        positionShare[tokenId] = share;
+        _positions[share].push(tokenId);
+        emit PositionRegistered(share, tokenId);
     }
 
-    /// @notice NAV per whole share in quote units, from the treasury's holdings at the reporter's prices.
+    function positionsOf(address share) external view returns (uint256[] memory) {
+        return _positions[share];
+    }
+
+    /// @notice What the market's pool positions for `share` hold right now, rounded down.
+    function poolPositionAmounts(address share) public view returns (uint256 quoteAmount, uint256 shareAmount) {
+        uint256[] storage ids = _positions[share];
+        if (ids.length == 0) return (0, 0);
+        PoolKey memory key = _listings[share].sharePool;
+        (uint160 sqrtP,,,) = IPoolManager(address(DelistingHook(delistingHook).poolManager())).getSlot0(key.toId());
+        uint256 amount0;
+        uint256 amount1;
+        for (uint256 i; i < ids.length; ++i) {
+            (uint256 a0, uint256 a1) = _positionAmounts(ids[i], sqrtP);
+            amount0 += a0;
+            amount1 += a1;
+        }
+        (quoteAmount, shareAmount) = Currency.unwrap(key.currency0) == quote ? (amount0, amount1) : (amount1, amount0);
+    }
+
+    function _positionAmounts(uint256 tokenId, uint160 sqrtP) internal view returns (uint256 a0, uint256 a1) {
+        uint128 liquidity = positionManager.getPositionLiquidity(tokenId);
+        PositionInfo info = positionManager.positionInfo(tokenId);
+        uint160 sqrtL = TickMath.getSqrtPriceAtTick(info.tickLower());
+        uint160 sqrtU = TickMath.getSqrtPriceAtTick(info.tickUpper());
+        if (sqrtP <= sqrtL) {
+            a0 = SqrtPriceMath.getAmount0Delta(sqrtL, sqrtU, liquidity, false);
+        } else if (sqrtP < sqrtU) {
+            a0 = SqrtPriceMath.getAmount0Delta(sqrtP, sqrtU, liquidity, false);
+            a1 = SqrtPriceMath.getAmount1Delta(sqrtL, sqrtP, liquidity, false);
+        } else {
+            a1 = SqrtPriceMath.getAmount1Delta(sqrtL, sqrtU, liquidity, false);
+        }
+    }
+
+    // ---------------------------------------------------------------- NAV
+
+    /// @notice Shares held outside the treasury and the market's pool position.
+    function outstandingShares(address share) public view returns (uint256) {
+        (, uint256 inPool) = poolPositionAmounts(share);
+        IERC20 s = IERC20(share);
+        uint256 held = s.balanceOf(_listings[share].treasury) + inPool;
+        uint256 supply = s.totalSupply();
+        return supply > held ? supply - held : 0;
+    }
+
+    /// @notice NAV per whole share in quote units: the treasury's holdings at the reporter's prices
+    ///         plus the quote side of the market's pool position.
     function navPerShare(address share) public view returns (uint256) {
         uint256 out = outstandingShares(share);
         if (out == 0) return 0;
-        return settlement.navOf(_listings[share].treasury) * 1e18 / out;
+        (uint256 inPool,) = poolPositionAmounts(share);
+        return (settlement.navOf(_listings[share].treasury) + inPool) * 1e18 / out;
     }
 
     // ---------------------------------------------------------------- delisting and redemption
@@ -227,8 +304,12 @@ contract VouchMarket {
         for (uint256 i; i < assets.length; ++i) {
             if (IERC20(assets[i]).balanceOf(l.treasury) != 0) revert NotLiquidated(assets[i]);
         }
-        uint256 out = outstandingShares(share);
-        uint256 pot = settlement.sweepToRedemption(l.treasury);
+        uint256 before = IERC20(quote).balanceOf(address(this));
+        _closePositions(share, l.sharePool);
+        AgentShare(share).burn(IERC20(share).balanceOf(address(this)));
+        settlement.sweepToRedemption(l.treasury);
+        uint256 pot = IERC20(quote).balanceOf(address(this)) - before;
+        uint256 out = IERC20(share).totalSupply() - IERC20(share).balanceOf(l.treasury);
         l.redemptionOpen = true;
         l.payoutPerShare = out == 0 ? 0 : pot * 1e18 / out;
         emit RedemptionOpened(l.node, pot, out, l.payoutPerShare);
@@ -245,6 +326,19 @@ contract VouchMarket {
         payout = amount * l.payoutPerShare / 1e18;
         IERC20(quote).safeTransfer(msg.sender, payout);
         emit Redeemed(l.node, msg.sender, amount, payout);
+    }
+
+    /// @dev Burn every registered pool position; its quote and shares come to this market.
+    function _closePositions(address share, PoolKey memory key) internal {
+        uint256[] storage ids = _positions[share];
+        for (uint256 i; i < ids.length; ++i) {
+            bytes memory actions = abi.encodePacked(uint8(Actions.BURN_POSITION), uint8(Actions.TAKE_PAIR));
+            bytes[] memory params = new bytes[](2);
+            params[0] = abi.encode(ids[i], uint128(0), uint128(0), bytes(""));
+            params[1] = abi.encode(key.currency0, key.currency1, address(this));
+            positionManager.modifyLiquidities(abi.encode(actions, params), block.timestamp);
+        }
+        delete _positions[share];
     }
 
     function _listing(address share) internal view returns (Listing storage l) {
@@ -285,7 +379,7 @@ contract VouchMarket {
             migrationBlock: p.migrationBlock,
             reservedTokenAmountForLP: p.reservedForLP,
             recipient: p.treasury,
-            positionRecipient: p.treasury,
+            positionRecipient: address(this),
             poolParameters: PoolParameters({fee: p.poolFee, tickSpacing: p.poolTickSpacing, hook: delistingHook}),
             positionDefinitions: abi.encode(new PositionDefinition[](0)),
             lpAllocationSchedule: abi.encode(brackets)
