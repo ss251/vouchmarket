@@ -19,7 +19,7 @@ approvals, relays the signed approval through the governed treasury's broadcaste
 | Prefix | Every route starts with `/v1`. Within v1, fields may be added but are never renamed, retyped or removed. |
 | Chain | Sepolia, chain id `11155111`, for every write and every on-chain read the API serves. Robinhood Chain and Hyperliquid are read only, for prices. |
 | Format | JSON, UTF-8. Requests with a body send `Content-Type: application/json`. |
-| CORS | `GET` routes and the stream allow any origin. `POST` routes allow the dashboard's origins, set in the server's environment. |
+| CORS | `GET` routes and the stream allow any origin. `POST` routes allow the dashboard's origins, set in the server's environment (`API_ALLOWED_ORIGINS`). `OPTIONS` preflights are answered for every route. |
 | Auth | None. Nothing the API does needs the caller's identity: reads are public and writes are signed by the caller's wallet. |
 | Rate limit | 20 requests per second per IP, burst 60. Over it: `429`. The stream counts as one request. |
 
@@ -40,7 +40,9 @@ approvals, relays the signed approval through the governed treasury's broadcaste
 - **Addresses** are EIP-55 checksummed. Transaction hashes are lower-case hex. Every on-chain
   reference comes as `{ "hash": "0x...", "block": 12270011, "url": "https://sepolia.etherscan.io/tx/0x..." }`.
 - **Lists** are paged with an opaque `cursor`: pass `?cursor=<nextCursor>&limit=<n>` (limit 1 to 100,
-  default 25). `nextCursor` is `null` on the last page. Newest first unless a route says otherwise.
+  default 25). `nextCursor` is `null` on the last page. Newest first unless a route says otherwise. Every route whose
+  `data` is an array (agents, trades, IPOs, bids, approvals, prices, signals, delistings) adds
+  `nextCursor` and accepts `cursor` and `limit`; `GET /v1/events` pages by `after` instead.
 
 ### 1.2 Envelope
 
@@ -73,6 +75,11 @@ Every error is
 
 `message` is a plain sentence the dashboard may show as is. `code` is stable; branch on it, never on
 the message.
+
+`details.resource` on `not_found` is one of `agent`, `ipo`, `approval`, `price`, `delisting` (the agent is not
+delisted) or `route`. `details.field` on `bad_request` and `invalid_address` is the query parameter, path
+parameter or body field at fault; `body` means the body as a whole (not JSON, or not an object).
+`rate_limited` carries `details.retryAfterSeconds`, the same number as the `Retry-After` header.
 
 | HTTP | `code` | When |
 |---|---|---|
@@ -643,7 +650,7 @@ constants.
 
 | Route | Query | Returns |
 |---|---|---|
-| `GET /v1/agents` | `status` (comma list of section 2.1 values; default every status but `closed`), `sort` (`return` default, `alpha`, `nav`, `premium`, `listed`), `cursor`, `limit` | `AgentSummary[]`, sorted descending. The leaderboard is `?status=listed`. |
+| `GET /v1/agents` | `status` (comma list of section 2.1 values; default every status but `closed`), `sort` (`return` default, `alpha` for `alphaPct`, `nav`, `premium`, `listed` for `listedAt`; agents with no value sort last), `cursor`, `limit` | `AgentSummary[]`, sorted descending. The leaderboard is `?status=listed`. |
 | `GET /v1/agents/:name` | | `Agent` |
 | `GET /v1/agents/:name/holdings` | | `{ "cashUsd": "...", "holdings": Holding[] }` |
 | `GET /v1/agents/:name/charter` | | `Charter` |
@@ -832,7 +839,7 @@ Everything the stream sends (section 4) is also kept as a list, so a page can ca
 
 | Route | Query | Returns |
 |---|---|---|
-| `GET /v1/events` | `after` (a sequence number; default the newest 50), `types` (comma list), `agent`, `limit` (default 50, at most 200) | `{ "events": Event[], "last": 4182 }`, oldest first. |
+| `GET /v1/events` | `after` (a sequence number; default the newest 50), `types` (comma list), `agent`, `limit` (default 50, at most 200) | `{ "events": Event[], "last": 4182 }` as `data` of the usual envelope, oldest first. `Event` is the object on the stream's `data:` line (section 4). Without `after`, the newest `limit` events; with it, the first `limit` events after it. `last` is the newest sequence number the server holds. |
 
 ## 4. Live updates
 
@@ -860,6 +867,10 @@ data: {"seq":4183,"type":"trade","time":"2026-12-04T11:40:02Z","agent":"ai-bull.
 - A `: keep-alive` comment is sent every 15 seconds so proxies keep the connection open.
 - The server sends `retry: 3000` once, so a dropped connection retries after 3 seconds.
 - Each event's `data` is the full current object, not a diff: replace what you hold.
+- `agent` on the event is the full name of the agent it concerns, `null` for `price` and `reset`; the
+  `agent` filter matches it. The `reset` event is sent with the newest sequence number as its `id`, so
+  the next reconnect resumes from there. A `Last-Event-ID` newer than the server's newest event (the
+  server restarted) also gets `reset`.
 
 | `event` | `data.data` | Sent when |
 |---|---|---|
