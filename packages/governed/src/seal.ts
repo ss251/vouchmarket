@@ -19,8 +19,34 @@ import { SETUP_ONLY_GRANTS } from "./charterPolicy.ts";
 
 const BATCH_GAS = 30_000_000n;
 
-/** Removes the setup-only grants the treasury still holds. Returns the transaction, or null when it was already sealed. */
-export async function sealTreasury(pc: PublicClient, account: Address, sponsor: Account, relayer: Account): Promise<{ hash: Hex; removed: string[] } | null> {
+/**
+ * Removes the setup-only grants the treasury still holds. Returns the transaction, or null when it was already sealed.
+ * A public RPC can answer the nonce read and the send's simulation from nodes a block apart, so the
+ * simulation refuses with InvalidNonce before anything is sent; the seal is then read and signed again.
+ */
+export async function sealTreasury(
+  pc: PublicClient,
+  account: Address,
+  sponsor: Account,
+  relayer: Account,
+  wait: () => Promise<void> = () => Bun.sleep(12_000),
+): Promise<{ hash: Hex; removed: string[] } | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await sealOnce(pc, account, sponsor, relayer);
+    } catch (error) {
+      if (attempt >= 3 || !isStaleNonce(error)) throw error;
+      await wait();
+    }
+  }
+}
+
+/** True for EngineBlox's InvalidNonce, as viem reports a reverted call or simulation. */
+export function isStaleNonce(error: unknown): boolean {
+  return error instanceof Error && /\bInvalidNonce\b|0x06427aeb/.test(error.message);
+}
+
+async function sealOnce(pc: PublicClient, account: Address, sponsor: Account, relayer: Account): Promise<{ hash: Hex; removed: string[] } | null> {
   const reader = rbac(pc, account);
   reader.setReadSender(sponsor.address);
   const actions: RoleConfigAction[] = [];
