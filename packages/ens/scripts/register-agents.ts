@@ -3,16 +3,19 @@
 //   registry -> name: the agent's registration file lists its ENS name (and MCP endpoint, if any);
 //   name -> registry: text `agent-registration[<ERC-7930 registry>][<agentId>]` = "1" on the name.
 // Each agent key registers itself (so the agent's wallet is its own key); the market key, which
-// administers the resolvers, writes the ENSIP-25 record. Safe to re-run.
+// administers the resolvers, writes the ENSIP-25 record. Safe to re-run. A delisted agent's file
+// keeps active: false and its delisting note; a re-run never reactivates it.
 //
-//   bun packages/ens/scripts/register-agents.ts          # plan
-//   bun packages/ens/scripts/register-agents.ts --yes    # send
+//   bun packages/ens/scripts/register-agents.ts                     # plan
+//   bun packages/ens/scripts/register-agents.ts --yes               # send
+//   bun packages/ens/scripts/register-agents.ts --yes momentum-v2   # only the named labels
 
 import { join } from "node:path";
 import { getAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, permissionedResolverAbi } from "@agentic-markets/abis";
 import { readDeployments, writeEnsSection } from "../src/deployments.ts";
 import { isLocal, loadAccount, publicClient, walletClient } from "../src/env.ts";
+import { readRegistrationFile, registrationFile } from "../src/erc8004.ts";
 import { encodeEntry } from "../src/erc7930.ts";
 import { dnsEncode } from "../src/names.ts";
 import { readRecords } from "../src/read.ts";
@@ -20,6 +23,7 @@ import { readRecords } from "../src/read.ts";
 type AgentState = { agentId: string; owner: Address; registerTx?: Hex; uriTx?: Hex; textTx?: Hex; uri?: string };
 
 const send = process.argv.includes("--yes");
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (isLocal() && !process.env.DEPLOYMENTS_FILE) throw new Error("Against a local node, set DEPLOYMENTS_FILE.");
 const pc = publicClient();
 const chainId = await pc.getChainId();
@@ -34,9 +38,8 @@ ens.agents ??= {};
 
 /** ENSIP-25 wants the registry as an ERC-7930 interoperable address. */
 const registry7930 = encodeEntry({ chainId: BigInt(chainId), token: erc8004IdentityRegistryAddress });
-const registryCaip = `eip155:${chainId}:${erc8004IdentityRegistryAddress}`;
 
-const agents = [
+const all = [
   {
     role: "buyer",
     name: `${cfg.buyer.label}.${parent}`,
@@ -56,22 +59,11 @@ const agents = [
     resolver: getAddress(ens.contracts[`AgentResolver:${t.label}`].address),
   })),
 ];
+const agents = only.length ? all.filter((a) => only.includes(a.name.slice(0, -`.${parent}`.length))) : all;
+if (only.length && agents.length !== only.length) throw new Error(`unknown label in ${only.join(", ")}`);
 
 const market = await loadAccount("deployer");
 const marketWc = walletClient(market);
-
-function registrationFile(a: (typeof agents)[number], mcp: string | undefined, agentId: string) {
-  const doc = {
-    type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
-    name: a.name,
-    description: a.description,
-    services: [{ name: "ENS", endpoint: a.name, version: "v1" }, ...(mcp ? [{ name: "MCP", endpoint: mcp, version: "2025-06-18" }] : [])],
-    x402Support: false,
-    active: true,
-    registrations: [{ agentId: Number(agentId), agentRegistry: registryCaip }],
-  };
-  return `data:application/json;base64,${Buffer.from(JSON.stringify(doc)).toString("base64")}`;
-}
 
 async function wait(hash: Hex, label: string) {
   const r = await pc.waitForTransactionReceipt({ hash });
@@ -109,9 +101,14 @@ for (const a of agents) {
   }
   const state = ens.agents[a.name] as AgentState;
 
-  const rec = await readRecords(pc, a.name, { coinTypes: [], texts: ["agent-endpoint[mcp]"], datas: [] });
-  const uri = registrationFile(a, rec.texts["agent-endpoint[mcp]"] || undefined, agentId);
   const current = await pc.readContract({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [BigInt(agentId)] });
+  const delisting = readRegistrationFile(current)?.delisting;
+  if (delisting) {
+    console.log(`  skip: delisted ${delisting.date} (${delisting.tx}); its file stays active: false`);
+    continue;
+  }
+  const rec = await readRecords(pc, a.name, { coinTypes: [], texts: ["agent-endpoint[mcp]"], datas: [] });
+  const uri = registrationFile({ chainId, agentId, name: a.name, description: a.description, mcp: rec.texts["agent-endpoint[mcp]"] || undefined });
   if (current === uri) console.log("  skip registration file: up to date");
   else {
     const hash = await wc.writeContract({

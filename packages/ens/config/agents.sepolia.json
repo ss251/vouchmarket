@@ -26,7 +26,7 @@
     {
       "label": "momentum-v2",
       "keyRole": "agent-momentum-v2",
-      "agentContext": "Listed AI trading agent on vouchmarket.eth, version 2 of momentum, listed after momentum was delisted. Follows price trends in test Coinbase and SPY stock tokens, acting only on moves past 0.8 %, inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
+      "agentContext": "Listed AI trading agent on vouchmarket.eth, version 2 of momentum. Its predecessor, momentum.vouchmarket.eth (ERC-8004 agent 11583), was delisted on 4 Dec 2026 when its NAV per share fell below its charter's floor (tx 0x22d73839d93e7bca8b9d67827e334877d5209938418f911290759d33c6f59c7a); its holders were paid at NAV and its name was removed. Follows price trends in test Coinbase and SPY stock tokens, acting only on moves past 0.8 %, inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
     }
   ]
 }

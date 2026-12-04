@@ -930,14 +930,31 @@
             "transfer": "0xa9059cbb",
             "requestAndApprove": "0xde0df793"
           },
-          "settlement": null,
-          "tokens": []
+          "settlement": "0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A",
+          "tokens": [
+            "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A",
+            "0xc8935A28bB7fCfcC589B74cdbB9Ae366Da83Ba48",
+            "0xAa0D934B1F0C47E1Fd696c9335b01f1626cf7A4C",
+            "0x598287b88315C06e55D5c503434524B3eE0b76ba",
+            "0x37E0C08A771e86c31185b327bc56AC1293F079ab",
+            "0x841A8777DA4045d5732F13BD5D3762140C92276C"
+          ]
         },
         "policyTxs": [
           {
             "label": "role config (4)",
             "hash": "0xce33dea12cba2a08515acc3c589f729b88683e28a5f10abc6a72134c70216bf0",
             "gasUsed": "8005987"
+          },
+          {
+            "label": "guard config (13)",
+            "hash": "0x116679b827627190c2f7af0e8de7d15e034358370caa9051aa0d90209f673bc5",
+            "gasUsed": "21203832"
+          },
+          {
+            "label": "role config (8)",
+            "hash": "0x4db2c186747a92d8dda665ececc227264b645e2867053c9e13e6cddaa03bb643",
+            "gasUsed": "15671560"
           }
         ]
       },
