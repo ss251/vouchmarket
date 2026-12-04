@@ -128,10 +128,10 @@ export function fedwatch(opts: { symbol: string; band: number }): Strategy {
 }
 
 /** Follows the 15-minute average against the 1-hour average. */
-export function momentum(opts: { universe: string[]; thresholdPct: number }): Strategy {
+export function momentum(opts: { universe: string[]; thresholdPct: number; id?: string }): Strategy {
   const { universe, thresholdPct } = opts;
   return {
-    id: "momentum",
+    id: opts.id ?? "momentum",
     summary: "Follows trends in Coinbase and SPY: in when the short average leads, out when it lags.",
     universe,
     rules: [
@@ -173,9 +173,10 @@ export function momentum(opts: { universe: string[]; thresholdPct: number }): St
   };
 }
 
-/** The three launch agents, by ENS label. */
+/** The fleet's agents, by ENS label. momentum-v2 lists after momentum is delisted and trades only on stronger trends. */
 export const LAUNCH_STRATEGIES: Record<string, Strategy> = {
   "ai-bull": trendBuyer({ id: "ai-bull", summary: "Holds AI and space companies: NVIDIA, Anthropic and SpaceX.", universe: ["tNVDA", "tANT", "tSPCX"], entryPct: 1.5 }),
   fedwatch: fedwatch({ symbol: "tSPY", band: 5 }),
   momentum: momentum({ universe: ["tCOIN", "tSPY"], thresholdPct: 0.4 }),
+  "momentum-v2": momentum({ id: "momentum-v2", universe: ["tCOIN", "tSPY"], thresholdPct: 0.8 }),
 };

@@ -1,18 +1,24 @@
 // Gate 2, on a Sepolia fork (or Sepolia itself), after gate1.ts: the agent is delisted, its share
 // pool halts, its trading stops, the guardian liquidates its holdings, and every holder redeems at
 // the NAV fixed when redemption opens. Anyone may delist only below the charter's NAV floor; above
-// it the attempt is refused and the guardian delists. Writes a summary to GATE_OUT.
+// it the attempt is refused and the guardian delists. Then the sentinel removes the agent's ENS name.
+// Writes a summary to GATE_OUT.
 //
-//   RPC_URL=http://127.0.0.1:8611 DEPLOYMENTS_FILE=... GATE_OUT=... bun packages/fleet/scripts/gate2.ts ai-bull
+//   RPC_URL=http://127.0.0.1:8611 DEPLOYMENTS_FILE=... GATE_OUT=... bun packages/fleet/scripts/gate2.ts ai-bull [--floor-only]
+//
+// An agent the fleet loop has already delisted below its floor goes straight to liquidation.
+// --floor-only refuses to let the guardian delist: the run stops while the agent is above its floor.
+// STEP_PAUSE_SECONDS (default 0) waits between steps so each lands on a watching dashboard on its own.
 
-import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, getAddress, keccak256, namehash, parseEventLogs, type Account, type Address, type Hex } from "viem";
-import { charterSettlementAbi, delistingHookAbi, vouchMarketAbi } from "@agentic-markets/abis";
+import { BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, getAddress, keccak256, namehash, parseEventLogs, zeroAddress, type Account, type Address, type Hex } from "viem";
+import { charterSettlementAbi, delistingHookAbi, userRegistryAbi, vouchMarketAbi } from "@agentic-markets/abis";
 import { readDeployments } from "@agentic-markets/ens/deployments";
 import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { agentTrade, type TreasuryCtx } from "@agentic-markets/governed/treasury";
 
 const label = process.argv[2] ?? "ai-bull";
+const floorOnly = process.argv.includes("--floor-only");
 const pc = publicClient();
 const local = isLocal();
 const mc = await marketContracts();
@@ -20,7 +26,10 @@ if (!mc.market || !mc.settlement || !mc.quote || !mc.delistingHook) throw new Er
 const market = mc.market;
 const settlement = mc.settlement;
 const usdc = mc.quote;
-const gov = (await readDeployments()).governed as { treasuries: Record<string, { account: Address }> };
+const deployments = await readDeployments();
+const gov = deployments.governed as { treasuries: Record<string, { account: Address }> };
+const ensName = (deployments.ens as { names: Record<string, { registry: Address; tokenId: string }> }).names[`${label}.vouchmarket.eth`];
+if (!ensName) throw new Error(`${label}.vouchmarket.eth is not in the deployments file`);
 const treasury = getAddress(gov.treasuries[label]!.account);
 const relayer = await loadAccount("relayer");
 const guardian = await loadAccount("sentinel");
@@ -31,6 +40,8 @@ const ctx: TreasuryCtx = { pc, treasury, settlement, relayer };
 const tx = (h: Hex) => (local ? h : `https://sepolia.etherscan.io/tx/${h}`);
 const usd = (v: bigint) => Number(v) / 1e6;
 const summary: Record<string, unknown> = { label, treasury, chain: local ? "sepolia-fork" : "sepolia" };
+const PAUSE_MS = local ? 0 : Number(process.env.STEP_PAUSE_SECONDS ?? 0) * 1000;
+const pause = () => (PAUSE_MS > 0 ? Bun.sleep(PAUSE_MS) : Promise.resolve());
 
 if (local) for (const a of [guardian, anyone, ...holders]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
 
@@ -56,14 +67,23 @@ const share = await pc.readContract({ address: market, abi: vouchMarketAbi, func
 const listing = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
 const nav = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "navPerShare", args: [share] });
 console.log(`${label}: share ${share}, NAV per share ${usd(nav)} USDC, delisted ${listing.delisted}`);
-if (listing.delisted) throw new Error("already delisted");
 
 // ---- 1. Delisting
 console.log("1. Delisting");
-const early = await refusal(anyone, market, vouchMarketAbi, "delist", [share]);
+const early = listing.delisted ? null : await refusal(anyone, market, vouchMarketAbi, "delist", [share]);
 let reason: "nav_floor" | "guardian";
 let delistTx: Hex;
-if (early) {
+let delistNav = nav;
+if (listing.delisted) {
+  const node = namehash(`${label}.vouchmarket.eth`);
+  const [ev] = await pc.getContractEvents({ address: market, abi: vouchMarketAbi, eventName: "Delisted", args: { node }, fromBlock: (await pc.getBlockNumber()) - 50_000n });
+  if (!ev) throw new Error("delisted, but no Delisted event in the last 50,000 blocks");
+  delistTx = ev.transactionHash;
+  delistNav = ev.args.navPerShare!;
+  reason = ev.args.reason === 1 ? "nav_floor" : "guardian";
+} else if (early && floorOnly) {
+  throw new Error(`${label} is above its floor (${early}); --floor-only leaves it listed`);
+} else if (early) {
   console.log(`   anyone's delist refused: ${early}`);
   delistTx = await send(guardian, market, vouchMarketAbi, "delist", [share]);
   reason = "guardian";
@@ -71,7 +91,7 @@ if (early) {
   delistTx = await send(anyone, market, vouchMarketAbi, "delist", [share]);
   reason = "nav_floor";
 }
-console.log(`   delisted by ${reason === "guardian" ? "the guardian" : "anyone, below the NAV floor"} at ${usd(nav)} USDC/share  ${tx(delistTx)}`);
+console.log(`   delisted by ${reason === "guardian" ? "the guardian" : "anyone, below the NAV floor"} at ${usd(delistNav)} USDC/share  ${tx(delistTx)}`);
 const after = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
 const k = after.sharePool;
 const poolId = keccak256(
@@ -84,7 +104,8 @@ const poolHalted = await pc.readContract({ address: mc.delistingHook, abi: delis
 const treasuryHalted = await pc.readContract({ address: settlement, abi: charterSettlementAbi, functionName: "halted", args: [treasury] });
 console.log(`   share pool ${poolId} halted: ${poolHalted}; treasury trading halted: ${treasuryHalted}`);
 if (!poolHalted || !treasuryHalted) throw new Error("delisting did not halt the pool and the treasury");
-summary.delisting = { share, reason, navPerShareUsd: usd(nav), tx: delistTx, anyoneRefused: early, poolId };
+summary.delisting = { share, reason, navPerShareUsd: usd(delistNav), tx: delistTx, anyoneRefused: early, poolId };
+await pause();
 
 // ---- 2. Trading and redemption stay shut until liquidation
 console.log("2. Trading stops");
@@ -102,6 +123,7 @@ const shut = await refusal(anyone, market, vouchMarketAbi, "openRedemption", [sh
 console.log(`   redemption before liquidation: ${shut ? `refused with ${shut}` : "OPEN"}`);
 if (holdings.length && !shut) throw new Error("redemption opened before liquidation");
 summary.halted = { tradeTx: t.hash, tradeRefusal: t.refusal, redemptionRefusal: shut };
+await pause();
 
 // ---- 3. Liquidation and redemption
 console.log("3. The guardian liquidates; holders redeem");
@@ -111,10 +133,12 @@ for (const [symbol, asset, amount] of holdings) {
   liquidations.push({ symbol, amount: amount.toString(), tx: h });
   console.log(`   sold ${(Number(amount) / 1e18).toFixed(4)} ${symbol}  ${tx(h)}`);
 }
+if (liquidations.length) await pause();
 const openTx = await send(anyone, market, vouchMarketAbi, "openRedemption", [share]);
 const { logs } = await pc.getTransactionReceipt({ hash: openTx });
 const { pot, outstandingShares: outstanding } = parseEventLogs({ abi: vouchMarketAbi, eventName: "RedemptionOpened", logs })[0]!.args;
 const opened = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
+await pause();
 console.log(`   redemption open: pot ${usd(pot)} USDC (treasury and pool position) over ${(Number(outstanding) / 1e18).toFixed(2)} shares = ${usd(opened.payoutPerShare)} USDC/share  ${tx(openTx)}`);
 const redemptions: { holder: Address; shares: string; payoutUsd: number; tx: Hex }[] = [];
 for (const h of holders) {
@@ -130,5 +154,17 @@ for (const h of holders) {
   redemptions.push({ holder: h.address, shares: bal.toString(), payoutUsd: usd(paid), tx: rh });
 }
 summary.redemption = { liquidations, potUsd: usd(pot), outstanding: outstanding.toString(), payoutPerShareUsd: usd(opened.payoutPerShare), openTx, redemptions };
-console.log(`NAV per share at delisting ${usd(nav)}; paid ${usd(opened.payoutPerShare)} per share. Gate 2 steps all passed.`);
+await pause();
+
+// ---- 4. The sentinel removes the name
+console.log("4. The sentinel removes the agent's name");
+const unregisterTx = await send(guardian, ensName.registry, userRegistryAbi, "unregister", [BigInt(ensName.tokenId)]);
+const [owner, resolver] = await Promise.all([
+  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "findOwner", args: [label] }),
+  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "getResolver", args: [label] }),
+]);
+console.log(`   ${label}.vouchmarket.eth unregistered: owner ${owner}, resolver ${resolver}  ${tx(unregisterTx)}`);
+if (owner !== zeroAddress || resolver !== zeroAddress) throw new Error("the name still resolves after unregister");
+summary.nameRemoved = { name: `${label}.vouchmarket.eth`, tx: unregisterTx };
+console.log(`NAV per share at delisting ${usd(delistNav)}; paid ${usd(opened.payoutPerShare)} per share. Gate 2 steps all passed.`);
 if (process.env.GATE_OUT) await Bun.write(process.env.GATE_OUT, JSON.stringify(summary, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));

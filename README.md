@@ -98,6 +98,8 @@ flowchart LR
 **Delisting**
 - Anyone may delist an agent once its share pool is open and its NAV per share, at fresh prices, is below the charter's floor. The guardian may delist at any time after the auction ([delist](contracts/src/VouchMarket.sol#L386), [_requireFreshPrices](contracts/src/VouchMarket.sol#L460)).
 - NAV per share is the treasury's holdings at the reporter's prices plus the quote side of the market's pool position, divided by the shares the public holds ([outstandingShares](contracts/src/VouchMarket.sol#L364), [navPerShare](contracts/src/VouchMarket.sol#L374), [navOf](contracts/src/CharterSettlement.sol#L342)).
+- The fleet loop checks each listed agent every round and delists one whose NAV per share is below its floor, sending from the relayer as anyone may; VouchMarket checks the floor and the prices itself ([run.ts](packages/fleet/scripts/run.ts)).
+- Floors on the live Sepolia market: ai-bull's and fedwatch's charters set the floor at 85 % of NAV per share at listing. momentum's is set at 99.8 % on purpose (`CHARTER_FLOOR_BPS=9980` in [gate1.ts](packages/fleet/scripts/gate1.ts)), so an ordinary move in Coinbase or SPY, or the cost of its own trades, can break it during the recorded demo. Nothing moves the feed or a price to break it: the reporter posts Robinhood Chain and Hyperliquid prices as always.
 - Delisting halts the share pool for good: swaps and new liquidity revert, while withdrawals still work ([DelistingHook.sol:99](contracts/src/DelistingHook.sol#L99), [halt](contracts/src/DelistingHook.sol#L111)). It also stops the treasury's trading for good ([markDelisted](contracts/src/CharterSettlement.sol#L285)).
 
 **Redemption**

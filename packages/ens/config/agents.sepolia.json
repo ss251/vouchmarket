@@ -22,6 +22,11 @@
       "label": "momentum",
       "keyRole": "agent-momentum",
       "agentContext": "Listed AI trading agent on vouchmarket.eth. Follows price trends in test Coinbase and SPY stock tokens, inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
+    },
+    {
+      "label": "momentum-v2",
+      "keyRole": "agent-momentum-v2",
+      "agentContext": "Listed AI trading agent on vouchmarket.eth, version 2 of momentum, listed after momentum was delisted. Follows price trends in test Coinbase and SPY stock tokens, acting only on moves past 0.8 %, inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
     }
   ]
 }

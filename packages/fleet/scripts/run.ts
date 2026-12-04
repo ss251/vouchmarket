@@ -3,6 +3,8 @@
 // for a decision, routes it (automatic, held for the guardian, or refused by the charter before it is
 // sent), sends it through the treasury from the agent's own key, and writes the agent's nav, holdings
 // and last-trade records on its ENS name. Each decision is appended to FLEET_LOG as one JSON line.
+// An agent whose NAV per share is below its charter's floor is delisted first, from the relayer as
+// anyone may, and VouchMarket checks the floor and the prices itself.
 //
 //   bun packages/fleet/scripts/run.ts --once [labels...]
 //   bun packages/fleet/scripts/run.ts --every 60 [labels...]
@@ -91,6 +93,23 @@ async function readMarket(): Promise<Market> {
   return { now, marketOpen, quotes, signals };
 }
 
+/** Delists an agent below its floor. Returns null when VouchMarket refuses (stale prices, say), so the round goes on. */
+async function delistBelowFloor(label: string, share: Address, nav: bigint, floor: bigint) {
+  const what = `NAV per share ${Number(nav) / 1e6} is below its floor ${Number(floor) / 1e6}`;
+  try {
+    const { request } = await pc.simulateContract({ account: relayer, address: market, abi: vouchMarketAbi, functionName: "delist", args: [share] });
+    const hash = await walletClient(relayer).writeContract(request);
+    const receipt = await pc.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error(`delist reverted ${hash}`);
+    const entry = { time: new Date().toISOString(), label, delisting: { reason: "nav_floor", navPerShareUsd: Number(nav) / 1e6, floorUsd: Number(floor) / 1e6, tx: hash } };
+    if (process.env.FLEET_LOG) await appendFile(process.env.FLEET_LOG, JSON.stringify(entry) + "\n");
+    return { label, status: `delisted: ${what} ${hash}` };
+  } catch (e) {
+    console.log(`  ${label}: ${what}, but delisting was refused: ${hideRpcUrls((e as { shortMessage?: string }).shortMessage ?? (e as Error).message.split("\n")[0]!)}`);
+    return null;
+  }
+}
+
 async function runAgent(label: string, m: Market) {
   const strategy = LAUNCH_STRATEGIES[label]!;
   const treasury = getAddress(treasuries[label]!.account);
@@ -106,6 +125,11 @@ async function runAgent(label: string, m: Market) {
   if (delisted) return { label, status: "delisted" };
   if (halted) return { label, status: "halted" };
   if (raw.expiry === 0n) return { label, status: "no charter" };
+  const navNow = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "navPerShare", args: [share] });
+  if (navNow < raw.navFloorPerShare) {
+    const below = await delistBelowFloor(label, share, navNow, raw.navFloorPerShare);
+    if (below) return below;
+  }
   const charter = toCharter(raw, symbolOf, spent, MIN_CASH_PCT);
   const read = async () => {
     const cash = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });

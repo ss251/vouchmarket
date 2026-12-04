@@ -7,6 +7,11 @@
 //   RPC_URL=http://127.0.0.1:8611 DEPLOYMENTS_FILE=... GATE_OUT=... bun packages/fleet/scripts/gate1.ts ai-bull
 //
 // Before it: C1's DeployMarket on the chain, report.ts and keep.ts once, configure-treasuries.ts.
+//
+// CHARTER_FLOOR_BPS (default 8500) sets the charter's NAV floor as a share of the NAV per share at
+// listing; AUCTION_BLOCKS (default 21) is the auction's length; STEP_PAUSE_SECONDS (default 0) waits
+// between steps so each lands on a watching dashboard on its own. A strategy that holds at listing
+// ends the run after the charter: the fleet loop trades it from there.
 
 import { erc20Abi, getAddress, maxUint256, parseUnits, type Account, type Address, type Hex } from "viem";
 import { charterSettlementAbi, continuousClearingAuctionAbi, testStockAbi, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
@@ -39,6 +44,12 @@ const strategy = LAUNCH_STRATEGIES[label]!;
 const universe = strategy.universe.filter((s) => mc.stocks[s]);
 const summary: Record<string, unknown> = { label, treasury, chain: local ? "sepolia-fork" : "sepolia" };
 const tx = (h: Hex) => (local ? h : `https://sepolia.etherscan.io/tx/${h}`);
+const FLOOR_BPS = BigInt(process.env.CHARTER_FLOOR_BPS ?? 8500);
+if (FLOOR_BPS <= 0n || FLOOR_BPS > 10_000n) throw new Error("CHARTER_FLOOR_BPS must be 1 to 10000");
+const AUCTION_BLOCKS = Number(process.env.AUCTION_BLOCKS ?? 21);
+if (!Number.isInteger(AUCTION_BLOCKS) || AUCTION_BLOCKS < 2 || AUCTION_BLOCKS > 29) throw new Error("AUCTION_BLOCKS must be 2 to 29: the auction releases 3.5 % of supply a block");
+const PAUSE_MS = local ? 0 : Number(process.env.STEP_PAUSE_SECONDS ?? 0) * 1000;
+const pause = () => (PAUSE_MS > 0 ? Bun.sleep(PAUSE_MS) : Promise.resolve());
 
 async function untilBlock(target: bigint) {
   const now = await pc.getBlockNumber();
@@ -73,7 +84,7 @@ const listing = await listAgent(pc, sponsor, mc.market, {
   treasury,
   supply: parseUnits("10000", 18),
   reservedForLP: parseUnits("2000", 18),
-  blocks: 21,
+  blocks: AUCTION_BLOCKS,
   floorUsd: 1,
   lpRateMps: 5_000_000,
 });
@@ -86,6 +97,7 @@ for (const [i, b] of bidders.entries()) {
   bids.push({ bidder: b.address, id: r.bidId, maxUsd: q96ToUsd(max), amount: amounts[i]!.toString(), hash: r.hash });
   console.log(`   bid ${amounts[i]} USDC at up to ${q96ToUsd(max)} from ${b.address}  ${tx(r.hash)}`);
   if (local) await untilBlock((await pc.getBlockNumber()) + 2n);
+  else if (i < bidders.length - 1) await Bun.sleep(Math.min(PAUSE_MS, 45_000));
 }
 await untilBlock(listing.endBlock + 2n);
 const m = await migrate(pc, relayer, listing.auction, mc.market, listing.share);
@@ -98,6 +110,7 @@ console.log(`   cleared at ${q96ToUsd(clearing)} USDC/share; raised ${Number(rai
 console.log(`   bidders hold ${holders.map((h) => (Number(h) / 1e18).toFixed(2)).join(", ")} shares`);
 const navPerShare = await pc.readContract({ address: mc.market, abi: vouchMarketAbi, functionName: "navPerShare", args: [listing.share] });
 console.log(`   market holds pool positions ${m.positions.join(", ")}; NAV per share ${Number(navPerShare) / 1e6} against the clearing price ${q96ToUsd(clearing)}`);
+await pause();
 summary.ipo = { ...listing, clearingUsd: q96ToUsd(clearing), raisedUsd: Number(raised) / 1e6, toTreasuryUsd: Number(toTreasury) / 1e6, migrateTx: m.transactionHash, positions: m.positions, navPerShareUsd: Number(navPerShare) / 1e6, bids, holders: holders.map(String) };
 
 // ---- 2. Charter, adopted by the sponsor through the treasury
@@ -112,7 +125,7 @@ const charterParams = {
   bandBpsOpen: 100,
   bandBpsClosed: 300,
   maxPriceAge: 900,
-  navFloorPerShare: navPerShare ? (navPerShare * 85n) / 100n : parseUnits("0.5", 6),
+  navFloorPerShare: navPerShare ? (navPerShare * FLOOR_BPS) / 10_000n : parseUnits("0.5", 6),
   assets: universe.map((s) => mc.stocks[s]!),
 };
 const steps: [string, () => Promise<CallOutcome>][] = [
@@ -132,6 +145,8 @@ console.log(`   sealed: ${sealed ? `removed ${sealed.removed.join("; ")}  ${tx(s
 if (sealed) charterTxs.seal = sealed.hash;
 const charterHash = await pc.readContract({ address: mc.settlement, abi: charterSettlementAbi, functionName: "charterHash", args: [treasury] });
 summary.charter = { params: { ...charterParams, assets: universe }, hash: charterHash, txs: charterTxs };
+console.log(`   NAV floor ${Number(charterParams.navFloorPerShare) / 1e6} USDC/share, ${Number(FLOOR_BPS) / 100} % of the NAV per share at listing`);
+await pause();
 
 // ---- 3. The agent decides and trades at the reporter's price
 console.log("3. The agent trades under its charter");
@@ -155,7 +170,12 @@ const charter: Charter = {
   minCashPct: 10,
 };
 const decision = strategy.decide(market, portfolio, charter);
-if (decision.kind !== "trade") throw new Error(`strategy held: ${decision.reason}`);
+if (decision.kind !== "trade") {
+  console.log(`   decision: hold - ${decision.reason}  The fleet loop trades from here.`);
+  summary.decision = decision;
+  if (process.env.GATE_OUT) await Bun.write(process.env.GATE_OUT, JSON.stringify(summary, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  process.exit(0);
+}
 console.log(`   decision: ${decision.reason}  (route: ${route(decision, market, portfolio, charter).path})`);
 const asset = mc.stocks[decision.symbol]!;
 const before = await pc.readContract({ address: asset, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
