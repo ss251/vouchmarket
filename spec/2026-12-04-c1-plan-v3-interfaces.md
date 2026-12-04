@@ -164,7 +164,15 @@ Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `U
 `RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare)`,
 `Redeemed(bytes32 indexed node, address indexed holder, uint256 shares, uint256 payout)`.
 
-## 5. Deploy on a fork
+## 5. Deploy
 
-`script/DeployMarket.s.sol` (next slice) runs unchanged on an anvil fork of Sepolia and writes the
-addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`).
+`script/DeployMarket.s.sol` runs unchanged on an anvil fork of Sepolia and on Sepolia, and writes the
+addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`). It is live on
+Sepolia since Fri 4 Dec: the addresses are under `market` in `deployments/sepolia.json`, and
+`market.listingApprovals` records the registrar's approvals for ai-bull, fedwatch and momentum
+(sponsor: the principal account; treasuries: the governed accounts).
+
+Sepolia now prices new code and new storage far above Foundry's local EVM (about 1,560 gas per byte
+of deployed code, and about 110,000 gas for a fresh storage slot), so a `forge script` broadcast to
+Sepolia needs `--gas-estimate-multiplier 900` or its transactions run out of gas. Clients that ask
+the RPC node for the estimate, such as viem, get the right numbers.
