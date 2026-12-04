@@ -45,9 +45,21 @@ const pause = () => (PAUSE_MS > 0 ? Bun.sleep(PAUSE_MS) : Promise.resolve());
 
 if (local) for (const a of [guardian, anyone, ...holders]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
 
+/** Simulates, sends and waits. A public RPC can answer from a node a block behind the last receipt, so a failed simulation is tried again twice, a block apart. */
 async function send(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) {
   const wc = walletClient(account);
-  const { request } = await pc.simulateContract({ account, address, abi: abi as never, functionName: functionName as never, args: args as never });
+  const simulate = () => pc.simulateContract({ account, address, abi: abi as never, functionName: functionName as never, args: args as never });
+  let sim;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      sim = await simulate();
+      break;
+    } catch (e) {
+      if (attempt >= 3 || local) throw e;
+      await Bun.sleep(12_000);
+    }
+  }
+  const { request } = sim;
   const hash = await wc.writeContract(request as never);
   const r = await pc.waitForTransactionReceipt({ hash });
   if (r.status !== "success") throw new Error(`${functionName} reverted  ${hash}`);
