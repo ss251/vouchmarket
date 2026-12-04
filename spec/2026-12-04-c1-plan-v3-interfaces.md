@@ -171,7 +171,7 @@ Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `U
 
 `script/DeployMarket.s.sol` runs unchanged on an anvil fork of Sepolia and on Sepolia, and writes the
 addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`). It is live on
-Sepolia since Fri 4 Dec, built from main at `14ccee1` with solc 0.8.37 (the script's own build picks
+Sepolia since Fri 4 Dec (redeployed at 13:26 IST), built from main at `31dcc96` with solc 0.8.37 (the script's own build picks
 it; the test build uses 0.8.26 because v4-core's PoolManager pins it). Every contract is verified on
 Sourcify, with links under `market.verification`. The addresses are under `market` in
 `deployments/sepolia.json`, and
@@ -183,6 +183,5 @@ of deployed code, and about 110,000 gas for a fresh storage slot), so a `forge s
 Sepolia needs `--gas-estimate-multiplier 900` or its transactions run out of gas. Clients that ask
 the RPC node for the estimate, such as viem, get the right numbers.
 
-Three later changes are on main but not in the Sepolia deploy: `liquidatePart`, the fresh-price
-rule for NAV-floor delisting, and the feed ignoring older prices (audit pass 3 leads). They reach
-Sepolia only with a redeploy.
+The first deploy (from `14ccee1`) is kept under `marketRetired` for the record; it holds one stray
+ai-bull listing with no bids and no raise. Use only `market`.

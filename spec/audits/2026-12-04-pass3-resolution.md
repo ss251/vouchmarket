@@ -32,4 +32,4 @@ a Sepolia fork against Uniswap's deployed Launchpad, PoolManager, PositionManage
 | The daily limit resets at 00:00 UTC, so an agent can spend two limits in two seconds | By design. |
 | The treasury could transfer shares that `out` excluded and redeem them | Bounded by fix 7: redemption never pays past the listing's pot or its counted shares, but such shares would take payout meant for the last holders. The governed account grants no share transfer. |
 
-The three lead fixes above landed after the Sepolia deploy at `14ccee1`, so the deployed contracts do not have them yet; a redeploy brings them.
+The three lead fixes are in the Sepolia market redeployed from `31dcc96` (addresses under `market` in `deployments/sepolia.json`).
