@@ -106,11 +106,11 @@ Check "Review window" only if the owner wants to count the earlier buyer account
 **Overall developer experience with @bloxchain/sdk, @bloxchain/contracts, and docs** (required; 1 = major blockers, 5 = smooth end to end): **[owner]**
 
 **What caused the most friction or took the longest to get working?** (required)
-> 1. Gas on Sepolia: minting a BasicAccount clone took about 77M gas, and the role-configuration batches took 19.7M gas (11 actions) and 8.0M gas (4 actions), so each treasury needed a lot of faucet ETH and batches had to be sized carefully.
+> 1. Gas on Sepolia: minting a BasicAccount clone took about 76.7M gas. Role-configuration batches took 19.7M gas (11 actions), 15.7M (8 actions) and 8.0M (4 actions), and guard-configuration batches 21.2M (13 actions) and 8.4M (9 actions). So each treasury needed a lot of faucet ETH, and batches had to be sized carefully.
 > 2. Refusals: a meta-transaction refused by the policy reverts the outer call, and we had to replay it at its block to name the account's own error (SignerNotAuthorized). When the outer call succeeds, the inner call's outcome has to be read from the receipt's events (assertInnerSuccess or our own parse) before we can call it done.
 > 3. Signing: the meta-transaction digest is signed raw, without the EIP-191 prefix that most wallet signing helpers add by default.
 > 4. Policies have no amount thresholds, so per-trade and daily limits live in our own settlement contract and the account only decides who may call what.
-> 5. Locking the setup: to stop the owner from revoking the settlement's token allowance or approving another spender later, we remove the setup-only approve grants after setup ("sealing"). A built-in one-way lock for a grant would make that simpler.
+> 5. Locking the setup: to stop the owner from revoking the settlement's token allowance or approving another spender later, we remove the setup-only approve grants after setup ("sealing"). But role-configuration batches support only one-shot meta approval, with no time-delay path, so the owner can re-grant a removed permission (or grant itself transfer) in one transaction that takes effect at once. We document that limitation. A time-delayed path for role configuration, or a one-way lock on a grant, would let an account promise its owner cannot withdraw.
 
 **Do you plan to continue this project after the hackathon?** (required; Yes / Maybe / No): **[owner]**
 
