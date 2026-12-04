@@ -97,7 +97,8 @@ contract MarketPiecesTest is CharterFixture {
     }
 
     function test_agentShareMintsOnceAndBurns() public {
-        AgentShare s = new AgentShare("ai-bull shares", "BULL", 1_000e18, address(this), address(treasury));
+        AgentShare s =
+            new AgentShare("ai-bull shares", "BULL", 1_000e18, address(this), address(treasury), address(0xBEEF));
         assertEq(s.totalSupply(), 1_000e18);
         assertEq(s.treasury(), address(treasury));
         s.burn(400e18);

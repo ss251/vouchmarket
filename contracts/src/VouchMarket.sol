@@ -117,6 +117,13 @@ contract VouchMarket {
     /// @notice A charter asset worth less than this (1 tUSDC) at the reporter's price does not block
     ///         redemption, so nobody can stop it by sending a delisted treasury a few wei of a stock.
     uint256 public constant REDEMPTION_DUST_QUOTE = 1e6;
+    /// @notice The gas `migrate` must be called with. LBPStrategy catches any failure inside its
+    ///         migration and pays the raise to the treasury with no share pool, so a migration that
+    ///         runs out of gas must never start. On Sepolia it needs about 3-4M (state is priced far
+    ///         above Foundry's local EVM); this leaves a margin and stays under the 16.7M tx cap.
+    uint256 public constant MIN_MIGRATION_GAS = 10_000_000;
+    /// @dev Transient slot holding the share whose migration this contract is running.
+    bytes32 internal constant MIGRATING_SLOT = keccak256("vouchmarket.migrating");
     /// @notice The registrar: wires the delisting hook once and approves listings.
     address public immutable deployer;
 
@@ -168,6 +175,7 @@ contract VouchMarket {
     error ZeroShares();
     error AuctionNotOver(uint64 endBlock);
     error PriceStale(address asset);
+    error MigrationGasTooLow(uint256 gasLeft, uint256 needed);
 
     constructor(
         ILiquidityLauncher _launcher,
@@ -214,7 +222,7 @@ contract VouchMarket {
         if (a.treasury != p.treasury || a.sponsor != msg.sender) revert NotApproved(p.node);
         delete listingApproval[p.node];
 
-        share = address(new AgentShare(p.name, p.symbol, p.totalSupply, address(this), p.treasury));
+        share = address(new AgentShare(p.name, p.symbol, p.totalSupply, address(this), p.treasury, lbpStrategy));
 
         bytes memory configData = abi.encode(_migratorParams(p, share), abi.encode(_auctionParams(p)));
         IERC20(share).safeTransfer(address(launcher), p.totalSupply);
@@ -263,6 +271,35 @@ contract VouchMarket {
         uint256 amount = IERC20(share).balanceOf(address(this));
         AgentShare(share).burn(amount);
         emit UnsoldSharesBurned(share, amount);
+    }
+
+    // ---------------------------------------------------------------- migration
+
+    /// @notice Runs Uniswap's LBPStrategy.migrate for `share` once its migration block is reached:
+    ///         opens the share pool, seeds it and pays the rest of the raise to the treasury. Anyone
+    ///         may call it, with at least MIN_MIGRATION_GAS. The share refuses the strategy's
+    ///         payment to the treasury outside this call, so a direct migrate with too little gas
+    ///         cannot take the strategy's failure branch.
+    function migrate(address share) external {
+        Listing storage l = _listing(share);
+        uint256 left = gasleft();
+        if (left < MIN_MIGRATION_GAS) revert MigrationGasTooLow(left, MIN_MIGRATION_GAS);
+        bytes32 slot = MIGRATING_SLOT;
+        assembly ("memory-safe") {
+            tstore(slot, share)
+        }
+        ILBPStrategy(lbpStrategy).migrate(l.auction);
+        assembly ("memory-safe") {
+            tstore(slot, 0)
+        }
+    }
+
+    /// @notice The share whose migration is running through `migrate`, or zero.
+    function migratingShare() external view returns (address share) {
+        bytes32 slot = MIGRATING_SLOT;
+        assembly ("memory-safe") {
+            share := tload(slot)
+        }
     }
 
     // ---------------------------------------------------------------- pool position

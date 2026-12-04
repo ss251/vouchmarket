@@ -240,7 +240,7 @@ contract AgentIPOForkTest is Test {
         vm.expectRevert(abi.encodeWithSelector(VouchMarket.NotMigrated.selector, share));
         market.openRedemption(share);
 
-        ILBPStrategy(LBP_STRATEGY).migrate(address(auction));
+        market.migrate(share);
         assertEq(market.positionsOf(share).length, 0, "no share pool position");
         uint256 raised = auction.currencyRaised();
         assertEq(usdc.balanceOf(address(treasury)), raised, "the failed migration paid the raise to the treasury");
@@ -257,6 +257,44 @@ contract AgentIPOForkTest is Test {
         uint256 out = IERC20(share).totalSupply() + held - IERC20(share).balanceOf(address(treasury));
         assertEq(payout, held * raised / out, "holders share the whole raise pro rata");
         emit log_named_decimal_uint("payout per share after a failed migration, USDC", payout * 1e18 / held, 6);
+    }
+
+    /// @notice The live ai-bull IPO on Sepolia: migrate ran with a gas limit from estimateGas,
+    ///         PoolManager.modifyLiquidity ran out of gas inside LBPStrategy's try, and the catch paid
+    ///         the whole raise to the treasury and opened no share pool. Foundry prices storage far
+    ///         below Sepolia, so the test makes modifyLiquidity fail the same way (empty revert data).
+    ///         A direct migrate must not be able to take that branch; the IPO stays pending.
+    function test_migrationThatFailsInsideCannotSkipTheSharePool() public {
+        (address share, IContinuousClearingAuction auction,) = _listAndBid();
+        bytes32 poolId = PoolId.unwrap(market.sharePoolKey(share, SHARE_POOL_FEE, SHARE_POOL_SPACING).toId());
+
+        vm.mockCallRevert(address(PM), abi.encodeWithSelector(IPoolManager.modifyLiquidity.selector), "");
+        (bool ok,) = LBP_STRATEGY.call(abi.encodeCall(ILBPStrategy.migrate, (address(auction))));
+        vm.clearMockedCalls();
+
+        assertFalse(ok, "the failure branch does not complete");
+        assertEq(ILBPStrategy(LBP_STRATEGY).registeredPoolIds(poolId), address(auction), "migration still pending");
+        assertEq(usdc.balanceOf(address(treasury)), 0, "no raise reached the treasury");
+    }
+
+    /// @notice Migration runs through VouchMarket, which refuses a call without the gas a migration
+    ///         needs on Sepolia. A direct call to LBPStrategy is refused whatever its gas.
+    function test_migrationRunsThroughTheMarketWithEnoughGas() public {
+        (address share, IContinuousClearingAuction auction,) = _listAndBid();
+        uint256 floor = market.MIN_MIGRATION_GAS();
+
+        vm.expectRevert();
+        ILBPStrategy(LBP_STRATEGY).migrate(address(auction));
+
+        (bool ok, bytes memory err) = address(market).call{gas: floor - 1}(abi.encodeCall(VouchMarket.migrate, (share)));
+        assertFalse(ok, "too little gas is refused");
+        assertEq(bytes4(err), VouchMarket.MigrationGasTooLow.selector);
+
+        market.migrate(share);
+        assertEq(market.positionsOf(share).length, 1, "the share pool position is recorded");
+        assertGt(usdc.balanceOf(address(treasury)), 0, "the treasury got its part of the raise");
+        assertLt(usdc.balanceOf(address(treasury)), auction.currencyRaised(), "and the pool got the rest");
+        assertEq(market.migratingShare(), address(0), "the migration flag is cleared");
     }
 
     /// @notice The agent buys tNVDA at the reporter's price under its charter, and the charter
@@ -514,7 +552,7 @@ contract AgentIPOForkTest is Test {
     function _runIpo() internal returns (address share, IContinuousClearingAuction auction) {
         uint256[3] memory bidIds;
         (share, auction, bidIds) = _listAndBid();
-        ILBPStrategy(LBP_STRATEGY).migrate(address(auction));
+        market.migrate(share);
         _claim(auction, bidIds);
     }
 
