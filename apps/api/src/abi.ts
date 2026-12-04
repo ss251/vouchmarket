@@ -54,4 +54,4 @@ export const lbpReads = parseAbi([
 ]);
 
 /** The Uniswap v4 StateView on Sepolia. */
-export const STATE_VIEW = "0xe1Dd9c3fA50EDB962E442f60DfBc432e24537E4C" as const;
+export const STATE_VIEW = "0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C" as const;

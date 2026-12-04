@@ -936,8 +936,10 @@ Everything the stream sends (section 4) is also kept as a list, so a page can ca
 
 The dashboard gets live updates from one Server-Sent Events stream. It needs no library: the
 browser's `EventSource` reconnects on its own and resumes from the last event it saw.
-The hosted server's edge closes a stream after 15 minutes. The browser then reconnects after the
-`retry:` delay and sends `Last-Event-ID`, so no event is lost.
+The hosted server's edge can close a stream at any time: runs have seen closes after 1.3, 9.5 and
+15 minutes, and every deploy closes open streams. A client must expect it and reconnect: the browser's
+`EventSource` does so after the `retry:` delay and sends `Last-Event-ID`, and the server replays what
+the client missed, so no event is lost.
 
 ```
 GET /v1/stream?types=trade,nav,ipo&agent=ai-bull

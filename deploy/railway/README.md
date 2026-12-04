@@ -31,4 +31,4 @@ The indexer starts from the deployments' first block, so a new deployment needs 
 
 ## Live stream
 
-`/v1/stream` is Server-Sent Events, with a keep-alive comment every 15 seconds. Railway's edge holds a request open for up to 15 minutes while data flows, then closes it. The browser's EventSource reconnects after the `retry:` delay and sends `Last-Event-ID`, and the server replays what the client missed.
+`/v1/stream` is Server-Sent Events, with a keep-alive comment every 15 seconds. Railway's edge can close it at any time (closes after 1.3, 9.5 and 15 minutes have been seen, and each deploy closes open streams). The browser's EventSource reconnects after the `retry:` delay and sends `Last-Event-ID`, and the server replays what the client missed.
