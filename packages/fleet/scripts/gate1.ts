@@ -17,6 +17,7 @@ import { readDeployments } from "@agentic-markets/ens/deployments";
 import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { agentTrade, sponsorAdoptCharter, sponsorApprove, type CallOutcome, type TreasuryCtx } from "@agentic-markets/governed/treasury";
+import { sealTreasury } from "@agentic-markets/governed/seal";
 import { bid, listAgent, migrate, PERMIT2, q96ToUsd, settleBid } from "../src/ipo.ts";
 
 const label = process.argv[2] ?? "ai-bull";
@@ -126,6 +127,9 @@ for (const [what, run] of steps) {
   charterTxs[what] = r.hash;
   console.log(`   ok  ${what}  ${tx(r.hash)}`);
 }
+const sealed = await sealTreasury(pc, treasury, sponsor, relayer);
+console.log(`   sealed: ${sealed ? `removed ${sealed.removed.join("; ")}  ${tx(sealed.hash)}` : "already sealed"}`);
+if (sealed) charterTxs.seal = sealed.hash;
 const charterHash = await pc.readContract({ address: mc.settlement, abi: charterSettlementAbi, functionName: "charterHash", args: [treasury] });
 summary.charter = { params: { ...charterParams, assets: universe }, hash: charterHash, txs: charterTxs };
 
@@ -168,7 +172,9 @@ const outside = Object.keys(mc.stocks).find((s) => !universe.includes(s))!;
 const refusals = [
   { what: `over the ${charter.autoLimitUsd} USDC automatic limit`, run: () => agentTrade(ctx, agent, { asset, buy: true, amountIn: parseUnits("1500", 6), minAmountOut: 0n }) },
   { what: `${outside}, outside the charter`, run: () => agentTrade(ctx, agent, { asset: mc.stocks[outside]!, buy: true, amountIn: parseUnits("100", 6), minAmountOut: 0n }) },
+  { what: "the sponsor revoking the settlement's tUSDC allowance", run: () => sponsorApprove(ctx, sponsor, usdc, 0n) },
 ];
+const allowanceBefore = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [treasury, mc.settlement] });
 summary.refusals = [];
 for (const r of refusals) {
   const usdcBefore = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
@@ -178,6 +184,9 @@ for (const r of refusals) {
   if (o.ok || usdcAfter !== usdcBefore) throw new Error(`refusal did not hold: ${r.what}`);
   (summary.refusals as unknown[]).push({ what: r.what, hash: o.hash, error: o.refusal });
 }
+const allowanceAfter = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [treasury, mc.settlement] });
+console.log(`   the settlement's tUSDC allowance: ${allowanceAfter === allowanceBefore ? "unchanged" : "CHANGED"}`);
+if (allowanceAfter !== allowanceBefore) throw new Error("the sponsor changed the settlement's allowance");
 const nav = await pc.readContract({ address: mc.settlement, abi: charterSettlementAbi, functionName: "navOf", args: [treasury] });
 summary.navUsd = Number(nav) / 1e6;
 console.log(`Treasury NAV ${Number(nav) / 1e6} USDC. Gate 1 steps all passed.`);
