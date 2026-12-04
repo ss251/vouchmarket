@@ -4,7 +4,9 @@
 //
 //   agent key   may only sign trade and requestTrade on the settlement. No transfer, no approve.
 //   sponsor     (the account owner) signs the one-time charter adoption and token allowances; it
-//               holds no grant that moves funds, so it cannot withdraw the treasury.
+//               holds no grant that moves funds, so it cannot withdraw the treasury. The allowance
+//               grants are for setup only: once the settlement holds its allowances, sealing removes
+//               them, so nobody can revoke the settlement's allowance or approve another spender.
 //   relayer     (broadcaster) submits signed requests and pays gas; signs nothing.
 
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS as GC, TxAction } from "@bloxchain/sdk";
@@ -48,7 +50,8 @@ export const CHARTER_FUNCTIONS: CharterFunction[] = [
   { key: "approve", signature: APPROVE_SIG, operationName: "VOUCH_TOKEN_APPROVE", supported: ONE_SHOT, target: "tokens" },
 ];
 
-export type CharterGrant = { selector: Hex; actions: TxAction[]; why: string };
+/** setupOnly: removed by sealing once the setup that needed it is done. */
+export type CharterGrant = { selector: Hex; actions: TxAction[]; why: string; setupOnly?: true };
 export type CharterRole = { name: string; protected: boolean; wallet?: "agent"; grants: CharterGrant[] };
 
 export const CHARTER_ROLES: CharterRole[] = [
@@ -67,7 +70,7 @@ export const CHARTER_ROLES: CharterRole[] = [
     protected: true,
     grants: [
       { selector: CSEL.adoptCharter, actions: [A.SIGN_META_REQUEST_AND_APPROVE], why: "adopt the charter, once" },
-      { selector: CSEL.approve, actions: [A.SIGN_META_REQUEST_AND_APPROVE], why: "let the settlement move the treasury's tokens" },
+      { selector: CSEL.approve, actions: [A.SIGN_META_REQUEST_AND_APPROVE], why: "let the settlement move the treasury's tokens", setupOnly: true },
     ],
   },
   {
@@ -77,6 +80,7 @@ export const CHARTER_ROLES: CharterRole[] = [
       { selector: CSEL.trade, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit the agent's signed trade" },
       { selector: CSEL.requestTrade, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit the agent's signed held request" },
       { selector: CSEL.adoptCharter, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit the sponsor's signed charter" },
+      // Kept after sealing, like transfer: a refused allowance then names the signer that lacks permission.
       { selector: CSEL.approve, actions: [A.EXECUTE_META_REQUEST_AND_APPROVE], why: "submit the sponsor's signed allowance" },
       // Execute step only: nobody may sign a transfer, so a refused withdrawal names the signer
       // that lacks permission (the sponsor or the agent) rather than stopping at the relayer.
@@ -84,3 +88,9 @@ export const CHARTER_ROLES: CharterRole[] = [
     ],
   },
 ];
+
+/** The policy after sealing: every setup-only grant removed. */
+export const SEALED_CHARTER_ROLES: CharterRole[] = CHARTER_ROLES.map((r) => ({ ...r, grants: r.grants.filter((g) => !g.setupOnly) }));
+
+/** The grants sealing removes, by role. */
+export const SETUP_ONLY_GRANTS = CHARTER_ROLES.flatMap((r) => r.grants.filter((g) => g.setupOnly).map((g) => ({ role: r.name, ...g })));

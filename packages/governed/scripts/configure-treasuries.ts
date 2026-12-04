@@ -4,6 +4,8 @@
 //
 //   bun packages/governed/scripts/configure-treasuries.ts [label]          # plan
 //   bun packages/governed/scripts/configure-treasuries.ts [label] --yes    # apply
+//   bun packages/governed/scripts/configure-treasuries.ts [label] --seal --yes
+//       # after the sponsor's allowances: remove the setup-only grants for good (src/seal.ts)
 //
 // Targets: contracts.CharterSettlement, contracts.quote (test USDC) and contracts.stocks.<symbol>
 // in the deployments file.
@@ -32,11 +34,13 @@ import { getAddress, type Address, type Hex } from "viem";
 import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { readDeployments, writeSection } from "@agentic-markets/ens/deployments";
 import { explorerTx, guard, official, permission, rbac, roleHash, signMeta } from "../src/blox.ts";
-import { CHARTER_FUNCTIONS, CHARTER_ROLES, CSEL } from "../src/charterPolicy.ts";
+import { CHARTER_FUNCTIONS, CHARTER_ROLES, CSEL, SEALED_CHARTER_ROLES } from "../src/charterPolicy.ts";
+import { sealTreasury } from "../src/seal.ts";
 import { marketContracts } from "../src/contracts.ts";
 
 const args = process.argv.slice(2);
 const send = args.includes("--yes");
+const seal = args.includes("--seal");
 const only = args.find((a) => !a.startsWith("--"));
 if (isLocal() && !process.env.DEPLOYMENTS_FILE) throw new Error("Against a local node, set DEPLOYMENTS_FILE.");
 
@@ -47,7 +51,7 @@ const mc = await marketContracts();
 const tokenTargets = [mc.quote, ...Object.values(mc.stocks)].filter((a): a is Address => !!a);
 console.log(`Settlement ${mc.settlement ?? "(not deployed yet: its selectors wait)"}; tokens ${tokenTargets.length ? tokenTargets.join(", ") : "(none yet)"}`);
 
-const gov = (await readDeployments()).governed as { treasuries?: Record<string, { account: Address; policyTxs?: unknown[] }> } | undefined;
+const gov = (await readDeployments()).governed as { treasuries?: Record<string, { account: Address; policyTxs?: unknown[]; sealed?: boolean }> } | undefined;
 const treasuries = Object.entries(gov?.treasuries ?? {}).filter(([label]) => !only || label === only);
 if (!treasuries.length) throw new Error("No treasuries recorded; run mint-treasuries.ts first.");
 const sameSel = (a: Hex, b: Hex) => a.toLowerCase() === b.toLowerCase();
@@ -85,7 +89,7 @@ for (const [label, t] of treasuries) {
   const roleActions: RoleConfigAction[] = [];
   const supportedRoles = new Set((await reader.getSupportedRoles()).map((h) => h.toLowerCase()));
   const willRegister = new Set(guardActions.length ? CHARTER_FUNCTIONS.map((f) => CSEL[f.key].toLowerCase()) : []);
-  for (const role of CHARTER_ROLES) {
+  for (const role of seal || t.sealed ? SEALED_CHARTER_ROLES : CHARTER_ROLES) {
     const hash = roleHash(role.name);
     const exists = supportedRoles.has(hash.toLowerCase());
     if (!role.protected && !exists) {
@@ -112,6 +116,7 @@ for (const [label, t] of treasuries) {
       plan.push(`grant ${role.name} ${grant.selector} [${grant.actions.map(txActionName).join(", ")}]: ${grant.why}`);
     }
   }
+  if (seal) plan.push("seal: remove every setup-only grant still held");
   for (const line of plan) console.log(`  ${line}`);
   if (!plan.length) console.log("  nothing to do");
   if (!send || !plan.length) continue;
@@ -149,6 +154,13 @@ for (const [label, t] of treasuries) {
     const signed = await signMeta(pc, account, unsigned, sponsor);
     await submit(`role config (${roleActions.length})`, () => rbac(pc, account, walletClient(relayer)).roleConfigBatchRequestAndApprove(signed, { from: relayer.address, gas: BATCH_GAS }));
   }
+  if (seal) {
+    const s = await sealTreasury(pc, account, sponsor, relayer);
+    if (s) {
+      txs.push({ label: `seal (${s.removed.join("; ")})`, hash: s.hash, gasUsed: "" });
+      console.log(`  ok  sealed: removed ${s.removed.join("; ")}  ${s.hash}`);
+    } else console.log("  already sealed");
+  }
   results[label] = txs;
   for (const x of txs) console.log(`  ${x.label}: ${explorerTx(x.hash)}`);
 }
@@ -159,6 +171,7 @@ if (send && Object.keys(results).length) {
     const t = fresh.treasuries[label];
     t.policy = { roles: Object.fromEntries(CHARTER_ROLES.map((r) => [r.name, roleHash(r.name)])), selectors: CSEL, settlement: mc.settlement ?? null, tokens: tokenTargets };
     t.policyTxs = [...(t.policyTxs ?? []), ...txs];
+    if (seal) t.sealed = true;
   }
   await writeSection("governed", fresh);
 }
