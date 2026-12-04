@@ -451,6 +451,41 @@ contract AgentIPOForkTest is Test {
         emit log_named_decimal_uint("holder payout, USDC", payout, 6);
     }
 
+    /// @notice Anyone's NAV-floor delisting counts the holdings at fresh prices only: a price the
+    ///         reporter marked stale, or one older than the charter accepts, refuses it.
+    function test_navDelistingNeedsFreshPrices() public {
+        (address share,) = _runIpo();
+        navFloor = market.navPerShare(share) * 97 / 100;
+        _adoptCharter();
+        _postPrices(false);
+        _trade(address(nvda), true, 1_000e6);
+        _crashNvda();
+        assertLt(market.navPerShare(share), navFloor, "NAV per share broke the floor");
+
+        vm.prank(reporter);
+        feed.markStale(_one(address(nvda)));
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.PriceStale.selector, address(nvda)));
+        vm.prank(outsider);
+        market.delist(share);
+
+        uint256 price = feed.priceOf(address(nvda)).price;
+        address[] memory assets = _one(address(nvda));
+        uint256[] memory prices = new uint256[](1);
+        prices[0] = price;
+        vm.prank(reporter);
+        feed.post(assets, prices, uint64(block.timestamp), false);
+        vm.warp(block.timestamp + 15 minutes + 1);
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.PriceStale.selector, address(nvda)));
+        vm.prank(outsider);
+        market.delist(share);
+
+        vm.prank(reporter);
+        feed.post(assets, prices, uint64(block.timestamp), false);
+        vm.prank(outsider);
+        market.delist(share);
+        assertTrue(market.listingOf(share).delisted, "delisted once the price is fresh");
+    }
+
     /// @dev The keeper moves the tNVDA pool to about half its price and the reporter posts the new price.
     function _crashNvda() internal {
         bool nvdaIs0 = Currency.unwrap(nvdaPool.currency0) == address(nvda);

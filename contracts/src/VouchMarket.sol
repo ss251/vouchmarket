@@ -18,6 +18,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 
 import {AgentShare} from "./AgentShare.sol";
 import {CharterSettlement} from "./CharterSettlement.sol";
+import {VouchPriceFeed} from "./VouchPriceFeed.sol";
 import {DelistingHook} from "./DelistingHook.sol";
 import {
     AuctionParameters,
@@ -166,6 +167,7 @@ contract VouchMarket {
     error TreasuryCannotRedeem();
     error ZeroShares();
     error AuctionNotOver(uint64 endBlock);
+    error PriceStale(address asset);
 
     constructor(
         ILiquidityLauncher _launcher,
@@ -343,7 +345,7 @@ contract VouchMarket {
 
     /// @notice Delist an agent: halt its share pool and its trading for good. After the auction,
     ///         the guardian may call it any time; anyone may call it once the share pool is open and
-    ///         NAV per share is below the charter's floor.
+    ///         NAV per share, at fresh prices, is below the charter's floor.
     function delist(address share) external {
         Listing storage l = _listing(share);
         if (l.delisted) revert AlreadyDelisted(share);
@@ -358,6 +360,7 @@ contract VouchMarket {
             if (nav >= c.navFloorPerShare || outstandingShares(share) == 0) {
                 revert AboveNavFloor(nav, c.navFloorPerShare);
             }
+            _requireFreshPrices(l.treasury, c);
             reason = REASON_NAV_FLOOR;
         }
         l.delisted = true;
@@ -413,6 +416,19 @@ contract VouchMarket {
         l.sharesLeft -= amount;
         IERC20(quote).safeTransfer(msg.sender, payout);
         emit Redeemed(l.node, msg.sender, amount, payout);
+    }
+
+    /// @dev A NAV-floor delisting counts the treasury's holdings at the feed's prices, so each one
+    ///      worth more than dust must be priced inside the charter's age limit and not marked stale.
+    function _requireFreshPrices(address treasury, CharterSettlement.Charter memory c) internal view {
+        VouchPriceFeed feed = settlement.feed();
+        for (uint256 i; i < c.assets.length; ++i) {
+            address a = c.assets[i];
+            VouchPriceFeed.Price memory q = feed.priceOf(a);
+            uint256 value = IERC20(a).balanceOf(treasury) * q.price / settlement.assetUnit(a);
+            if (value < REDEMPTION_DUST_QUOTE) continue;
+            if (q.stale || q.updatedAt + c.maxPriceAge < block.timestamp) revert PriceStale(a);
+        }
     }
 
     /// @dev Burn every registered pool position; its quote and shares come to this market.
