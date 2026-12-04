@@ -56,6 +56,7 @@ export interface AgentLedger {
   delist: { block: bigint; hash: Hex; time: number; reason: number; navPerShare: bigint; by: Address } | null;
   redemption: { block: bigint; hash: Hex; time: number; pot: bigint; outstanding: bigint; payoutPerShare: bigint } | null;
   redeems: Array<{ holder: Address; shares: bigint; payout: bigint }>;
+  nameRemoved: { block: bigint; hash: Hex; time: number } | null;
   refusals: Map<string, TreasuryRefusal>;
   status: AgentStatus | null;
   ipoStatus: IpoStatus | null;
@@ -80,6 +81,7 @@ export const newLedger = (name: string, label: string): AgentLedger => ({
   delist: null,
   redemption: null,
   redeems: [],
+  nameRemoved: null,
   refusals: new Map(),
   status: null,
   ipoStatus: null,

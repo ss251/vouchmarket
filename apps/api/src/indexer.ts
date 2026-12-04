@@ -1,4 +1,4 @@
-import { erc20Abi, getAddress, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
+import { erc20Abi, getAddress, keccak256, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
 import { charterSettlementAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { decodePaymentPreference } from "@agentic-markets/ens/erc7930";
 import { PERMIT2 } from "@agentic-markets/fleet/ipo";
@@ -30,7 +30,7 @@ import type {
   TreasuryRefusal,
   TxRef,
 } from "@agentic-markets/api-types";
-import { auctionEvents, auctionReads, feedEvents, marketEvents, poolManagerEvents, settlementEvents, stateViewAbi, STATE_VIEW, treasuryEvents } from "./abi.ts";
+import { auctionEvents, auctionReads, feedEvents, marketEvents, poolManagerEvents, registryEvents, settlementEvents, stateViewAbi, STATE_VIEW, treasuryEvents } from "./abi.ts";
 import type { Chain, ChainLog } from "./chain.ts";
 import { MAX_LOG_RANGE } from "./chain.ts";
 import { isoTime } from "./clock.ts";
@@ -221,16 +221,18 @@ export class Indexer {
 
     const auctions = [...this.byAuction.keys()].map(address);
     const treasuries = [...this.byTreasury.keys()].map(address);
-    const [marketLogs, settlementLogs, feedLogs, auctionLogs, poolLogs, treasuryLogs] = await Promise.all([
+    const registries = [...new Set(this.o.deployments.agents.flatMap((a) => (a.registry ? [a.registry] : [])))];
+    const [marketLogs, settlementLogs, feedLogs, auctionLogs, poolLogs, treasuryLogs, registryLogs] = await Promise.all([
       Promise.resolve(listings),
       market ? this.logs([market.settlement], settlementEvents, from, to) : [],
       market ? this.logs([market.feed], feedEvents, from, to) : [],
       this.logs(auctions, auctionEvents, from, to),
       market?.poolManager ? this.logs([market.poolManager], poolManagerEvents, from, to) : [],
       this.logs(treasuries, treasuryEvents, from, to),
+      this.logs(registries, registryEvents, from, to),
     ]);
 
-    const all = [...marketLogs, ...settlementLogs, ...feedLogs, ...auctionLogs, ...poolLogs].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex);
+    const all = [...marketLogs, ...settlementLogs, ...feedLogs, ...auctionLogs, ...poolLogs, ...registryLogs].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex);
     const heldApprovedIn = new Map<string, bigint>();
     for (const log of all) {
       if (this.applied.has(logKey(log))) continue;
@@ -279,7 +281,10 @@ export class Indexer {
           this.onRedemptionOpened(log, time);
           break;
         case "Redeemed":
-          this.onRedeemed(log);
+          this.onRedeemed(log, time);
+          break;
+        case "LabelUnregistered":
+          this.onUnregistered(log, time);
           break;
         default:
           break;
@@ -558,9 +563,24 @@ export class Indexer {
     this.emit("delisting", l.name, time, this.delistingObject(l, true)!);
   }
 
-  private onRedeemed(log: ChainLog): void {
+  private onRedeemed(log: ChainLog, time: number): void {
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
-    l?.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]) });
+    if (!l) return;
+    l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]) });
+    const d = this.delistingObject(l, true);
+    if (d) this.emit("delisting", l.name, time, d);
+  }
+
+  /** An ENSv2 token id is the label's hash with its low 32 bits replaced by a version, so the name is matched on the rest. */
+  private onUnregistered(log: ChainLog, time: number): void {
+    const id = bigint(log.args["tokenId"]) >> 32n;
+    const registry = lower(log.address);
+    const entry = this.o.deployments.agents.find((a) => a.registry && lower(a.registry) === registry && BigInt(keccak256(toBytes(a.label))) >> 32n === id);
+    const l = entry ? this.agents.get(entry.name) : undefined;
+    if (!l) return;
+    l.nameRemoved = { block: log.blockNumber, hash: log.transactionHash, time };
+    const d = this.delistingObject(l, l.redemption !== null);
+    if (d) this.emit("delisting", l.name, time, d);
   }
 
   private async scanTreasuryCalls(from: bigint, to: bigint, logs: ChainLog[]): Promise<void> {
@@ -699,7 +719,7 @@ export class Indexer {
             closesAt: isoTime((l.redemption.time + (this.o.redemptionWindowSeconds ?? 172_800)) * 1000),
           }
         : null,
-      nameRemovedAt: null,
+      nameRemovedAt: l.nameRemoved ? isoTime(l.nameRemoved.time * 1000) : null,
       replacement: next?.name ?? null,
     };
   }

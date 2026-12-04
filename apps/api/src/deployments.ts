@@ -29,8 +29,8 @@ export interface Deployments {
   chainId: number;
   market: MarketContracts | null;
   treasuries: TreasuryDeployment[];
-  /** Labels of the agents whose names the ENS lane wired, with each one's resolver. */
-  agents: Array<{ label: string; name: string; node: Hex; resolver: Address }>;
+  /** Labels of the agents whose names the ENS lane wired, with each one's resolver and the registry that holds the name. */
+  agents: Array<{ label: string; name: string; node: Hex; resolver: Address; registry: Address | null }>;
   /** The lowest block of any recorded ENS deployment transaction: nothing of the market is older. */
   firstBlock: bigint | null;
 }
@@ -79,7 +79,7 @@ export function parseDeployments(raw: unknown): Deployments {
     const resolver = address(entry);
     const named = Object.entries(names).find(([name]) => name.split(".")[0] === label);
     const node = named ? text(object(named[1])["node"]) : null;
-    if (resolver && named && node) agents.push({ label, name: named[0], node: node as Hex, resolver });
+    if (resolver && named && node) agents.push({ label, name: named[0], node: node as Hex, resolver, registry: address(object(named[1])["registry"]) });
   }
 
   let firstBlock: bigint | null = null;

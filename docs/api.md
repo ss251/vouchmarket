@@ -469,7 +469,9 @@ the dashboard should render any it does not know as plain key and value. Agents 
 | `liquidation.status` | `pending_approval`, `settled` |
 
 `redemption` is *nullable* until liquidation settles; `nameRemovedAt` and `replacement` are
-*nullable* until those happen. While `liquidation.status` is `pending_approval`, `liquidation.settledAt`
+*nullable* until those happen. `redemption` counts every `Redeemed` log of the market, and `nameRemovedAt` is
+the time of the `LabelUnregistered` log in which the registry gives up the agent's name. Both are read from
+the chain, so a server that starts after the fact still reports them. While `liquidation.status` is `pending_approval`, `liquidation.settledAt`
 is `null` and `proceedsUsd` is `"0.000000"`.
 
 ### 2.10 Approval

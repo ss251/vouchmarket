@@ -33,6 +33,9 @@ export const poolManagerEvents = parseAbi([
 
 export const treasuryEvents = ENGINE_BLOX_EVENTS_ABI;
 
+/** ENSv2 UserRegistry: the sentinel unregistering a delisted agent's name. */
+export const registryEvents = parseAbi(["event LabelUnregistered(uint256 indexed tokenId, address indexed sender)"]);
+
 export const auctionReads = parseAbi([
   "function startBlock() view returns (uint64)",
   "function endBlock() view returns (uint64)",
