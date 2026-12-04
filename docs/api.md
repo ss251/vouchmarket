@@ -156,7 +156,10 @@ What the leaderboard, the IPO tab and the delisted shelf render.
 }
 ```
 
-- `returnPct` is the change in NAV per share since listing, against `ipoPriceUsd` (the clearing price).
+- `returnPct` is the change in NAV per share since listing, against `ipoPriceUsd`: the raise over the
+  shares sold, which is the NAV per share at listing, because the treasury and VouchMarket's share-pool
+  position together hold the whole raise. The auction's final clearing price can sit above it, since
+  earlier blocks clear lower.
   `spyReturnPct` is tSPY's change at the reporter's price over the same window, and `alphaPct` the
   difference. Before listing all three are `null`.
 - `premiumPct` is `sharePriceUsd / navPerShareUsd - 1`, in percent; negative is a discount.
@@ -524,7 +527,9 @@ Trade for `kind` `trade` and `null` for a `liquidation`, which is several sales.
 | `listed` | The raise went to the treasury and the share pool is seeded. `result` is set. |
 | `failed` | Ended under `minRaiseUsd`; every bid is refundable. |
 
-`raiseTo` is always the agent's governed treasury. Once listed:
+`raiseTo` is always the agent's governed treasury. Once listed, `toPoolUsd` is the part of the raise
+that seeded the share pool; VouchMarket holds that position for the shareholders, so it counts
+towards NAV and joins the pot at redemption. `finalPriceUsd` is the final clearing price.
 
 ```json
 "result": {
