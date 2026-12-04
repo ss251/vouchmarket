@@ -140,7 +140,7 @@ else {
   console.log(`   the agent's trade: ${t.ok ? "ACCEPTED" : `refused with ${t.refusal}`}  ${tx(t.hash)}`);
   if (t.ok) throw new Error("a delisted treasury traded");
   const shut = await refusal(anyone, market, vouchMarketAbi, "openRedemption", [share]);
-  console.log(`   redemption before liquidation: ${shut ? `refused with ${shut}` : "OPEN"}`);
+  console.log(holdings.length ? `   redemption before liquidation: ${shut ? `refused with ${shut}` : "OPEN"}` : "   the holdings are already sold, so redemption may open");
   if (holdings.length && !shut) throw new Error("redemption opened before liquidation");
   summary.halted = { tradeTx: t.hash, tradeRefusal: t.refusal, redemptionRefusal: shut };
   await pause();
