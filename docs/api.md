@@ -160,7 +160,7 @@ What the leaderboard, the IPO tab and the delisted shelf render.
   `spyReturnPct` is tSPY's change at the reporter's price over the same window, and `alphaPct` the
   difference. Before listing all three are `null`.
 - `premiumPct` is `sharePriceUsd / navPerShareUsd - 1`, in percent; negative is a discount.
-- `lastTrade` is *nullable*.
+- `lastTrade` is *nullable*; when set it is the latest trade that filled.
 - `delisting` is *nullable*; when set it is the Delisting object of section 2.9.
 
 ### 2.3 Agent
@@ -345,9 +345,9 @@ A refused trade has `fillPriceUsd: null`, `realMarket` as it was at the attempt,
 }
 ```
 
-with `tx` pointing at the reverted transaction. A held trade has `approval` set to
+with `tx` pointing at the reverted transaction (for a held trade, the request transaction). A held trade has `approval` set to
 `{ "id": "apr_7", "status": "pending" }` (the Approval of section 2.10). `realMarket` is
-*nullable* when the Robinhood Chain pool could not be read; `sameOrderUsd` is what the same order
+*nullable* when the Robinhood Chain pool could not be read (its `pool`, like a price source's, is a v3 pool's address or a v4 pool's id); `sameOrderUsd` is what the same order
 would cost or fetch on that real pool now, and `diffBps` compares it with the fill.
 
 ### 2.7 Price
@@ -376,7 +376,8 @@ One test stock as the price reporter sees it.
 `priceUsd` is what the reporter posts on Sepolia. `stale` is true when the two sources differ by more
 than the reporter's margin or a source is too old; charters refuse to trade on a stale price.
 `marketOpen` is the US equity market's state, which picks the band. `pool` is the Sepolia test-stock
-pool the keeper holds at the reported price.
+pool the keeper holds at the reported price. `sources.robinhood`, `sources.hyperliquid`, `onChain` and
+`pool` are *nullable*: a source that could not be read, a token not posted yet, a pool not created.
 
 ### 2.8 Ens
 
@@ -484,7 +485,8 @@ A held trade or a liquidation waiting for a person.
 | `kind` | `trade` (the sponsor approves), `liquidation` (the guardian approves) |
 | `status` | `pending`, `approved`, `denied`, `expired` |
 
-`decision` is the on-chain reference of the approval or denial once sent; *nullable*.
+`decision` is the on-chain reference of the approval or denial once sent; *nullable*. `trade` is the held
+Trade for `kind` `trade` and `null` for a `liquidation`, which is several sales.
 
 ### 2.11 Ipo
 
@@ -604,7 +606,8 @@ What every `prepare` route returns: the transactions the wallet sends, in order.
 }
 ```
 
-A step the wallet does not need (for example an approval already in place) is left out. `value`
+`step` is `approve`, `bid`, `claim`, `swap` or `redeem`. A step the wallet does not need (for example an approval
+already in place) is left out. `value`
 is wei as a decimal string. `quote` depends on the route.
 
 ## 3. Routes
@@ -694,6 +697,8 @@ The bid quote estimates the fill if the auction ended now:
 "quote": { "clearingPriceUsd": "0.970000", "estimatedShares": "2061.85", "estimatedSpendUsd": "2000.000000", "fillsAtCurrentPrice": true }
 ```
 
+The claim quote is what claiming pays out: `{ "bids": 1, "shares": "1000", "refundUsd": "12.500000" }`.
+
 Errors: `auction_not_live`, `below_clearing_price`, `insufficient_balance`, `invalid_amount`.
 
 ### 3.4 Trading agent shares
@@ -704,7 +709,7 @@ on Sepolia; the API keeps the Trading API key on the server.
 | Route | Body | Returns |
 |---|---|---|
 | `POST /v1/agents/:name/quote` | `{ "trader": "0x...", "side": "buy", "amount": "500", "amountIn": "usd", "slippageBps": 50 }` | Quote, below. |
-| `POST /v1/swaps/prepare` | `{ "quoteId": "q_...", "permitSignature": "0x..." }` | `PreparedTransactions` for the swap. |
+| `POST /v1/swaps/prepare` | `{ "quoteId": "q_...", "permitSignature": "0x..." }` (`permitSignature` only when the quote had a `permit`) | `PreparedTransactions` for the swap; `quote` is the Quote above. |
 
 `side` is `buy` or `sell`; `amountIn` is `usd` (spend or receive that much USDC) or `shares`.
 `slippageBps` defaults to 50.
@@ -731,7 +736,7 @@ on Sepolia; the API keeps the Trading API key on the server.
 }
 ```
 
-When `permit` is not null it is EIP-712 typed data (`{ domain, types, primaryType, message }`) for
+When `permit` is not null it is EIP-712 typed data (`{ domain, types, primaryType, message }`, with `EIP712Domain` listed in `types`) for
 the wallet to sign with `eth_signTypedData_v4`; send the signature to `/v1/swaps/prepare`.
 `approval` is *nullable* and is sent first when present. Errors: `market_halted`,
 `quote_expired`, `insufficient_balance`, `upstream_error`.
@@ -740,7 +745,7 @@ the wallet to sign with `eth_signTypedData_v4`; send the signature to `/v1/swaps
 
 | Route | Body | Returns |
 |---|---|---|
-| `POST /v1/agents/:name/redeem/prepare` | `{ "holder": "0x...", "shares": "1340.5" }` (omit `shares` for all) | `PreparedTransactions`; `quote` is `{ "shares": "1340.5", "payoutPerShareUsd": "0.842000", "payoutUsd": "1128.701000" }`. |
+| `POST /v1/agents/:name/redeem/prepare` | `{ "holder": "0x...", "shares": "1340.5" }` (omit `shares` for all; the transactions approve the share burn, then redeem) | `PreparedTransactions`; `quote` is `{ "shares": "1340.5", "payoutPerShareUsd": "0.842000", "payoutUsd": "1128.701000" }`. |
 
 Errors: `redemption_not_open`, `insufficient_balance`.
 
@@ -803,7 +808,7 @@ Sign `typedData` with `eth_signTypedData_v4` and post the signature to `submit` 
 |---|---|---|
 | `GET /v1/prices` | | `Price[]` for every test stock. |
 | `GET /v1/prices/:symbol` | | `Price` (`symbol` is case-insensitive: `tnvda` works). |
-| `GET /v1/prices/:symbol/history` | `range` as in 3.2 | `{ "points": [ { "time": "...", "priceUsd": "...", "robinhoodUsd": "...", "hyperliquidUsd": "...", "stale": false } ] }` |
+| `GET /v1/prices/:symbol/history` | `range` as in 3.2 | `{ "points": [ { "time": "...", "priceUsd": "...", "robinhoodUsd": "...", "hyperliquidUsd": "...", "stale": false } ] }`, oldest first, at most 300; a source's value is `null` when it had no reading. |
 | `GET /v1/signals` | | The outside signals agents read, below. |
 
 ```json
