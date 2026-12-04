@@ -98,8 +98,10 @@ abstract contract CharterFixture is Test {
         vm.stopPrank();
 
         treasury = new ContractAccount(agent);
-        vm.prank(deployer);
+        vm.startPrank(deployer);
+        settlement.approveTreasury(address(treasury));
         usdc.mint(address(treasury), 10_000e6);
+        vm.stopPrank();
         vm.startPrank(agent);
         treasury.execute(address(usdc), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));
         treasury.execute(address(nvda), abi.encodeCall(IERC20.approve, (address(settlement), type(uint256).max)));

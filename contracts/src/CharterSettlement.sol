@@ -77,6 +77,8 @@ contract CharterSettlement is IUnlockCallback {
 
     mapping(address treasury => Charter) internal _charters;
     mapping(address treasury => bytes32) public charterHash;
+    /// @notice Treasuries allowed to adopt a charter (and so to trade in the stock pools).
+    mapping(address treasury => bool) public approvedTreasury;
     mapping(address treasury => mapping(address asset => bool)) public allowedAsset;
     mapping(address treasury => bool) public halted;
     mapping(address treasury => bool) public delisted;
@@ -87,6 +89,7 @@ contract CharterSettlement is IUnlockCallback {
     uint256 public nextHeldTradeId;
 
     event StockPoolRegistered(address indexed asset, bytes32 indexed poolId);
+    event TreasuryApproved(address indexed treasury);
     event CharterAdopted(address indexed treasury, bytes32 indexed charterHash, address guardian, uint64 expiry);
     /// @notice `feedPrice` and `execPrice` are quote units per whole asset.
     event TradeSettled(
@@ -112,6 +115,7 @@ contract CharterSettlement is IUnlockCallback {
     error InvalidPool();
     error InvalidCharter();
     error CharterAlreadyAdopted(address treasury);
+    error TreasuryNotApproved(address treasury);
     error NoCharter(address treasury);
     error CharterExpired(address treasury, uint64 expiry);
     error TreasuryHalted(address treasury);
@@ -168,9 +172,21 @@ contract CharterSettlement is IUnlockCallback {
 
     // ---------------------------------------------------------------- charter
 
-    /// @notice The calling treasury adopts its charter. Once only; it can never be loosened.
+    /// @notice Allow a treasury to adopt a charter. The registrar calls it directly, or VouchMarket
+    ///         calls it when the registrar approves the treasury's listing.
+    function approveTreasury(address treasury) external {
+        if ((msg.sender != registrar && msg.sender != delister) || msg.sender == address(0)) {
+            revert OnlyRegistrar(msg.sender);
+        }
+        approvedTreasury[treasury] = true;
+        emit TreasuryApproved(treasury);
+    }
+
+    /// @notice The calling treasury adopts its charter. Once only; it can never be loosened. Only an
+    ///         approved treasury may adopt one, so no outside address can trade in the stock pools.
     function adoptCharter(Charter calldata c) external returns (bytes32 hash) {
         address treasury = msg.sender;
+        if (!approvedTreasury[treasury]) revert TreasuryNotApproved(treasury);
         if (charterHash[treasury] != bytes32(0)) revert CharterAlreadyAdopted(treasury);
         uint256 n = c.assets.length;
         if (

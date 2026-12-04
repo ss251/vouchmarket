@@ -7,6 +7,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {CharterSettlement} from "../src/CharterSettlement.sol";
 import {CharterFixture} from "./utils/CharterFixture.t.sol";
+import {ContractAccount} from "./utils/ContractAccount.t.sol";
 
 contract CharterSettlementTest is CharterFixture {
     // ---------------------------------------------------------------- wiring
@@ -52,6 +53,23 @@ contract CharterSettlementTest is CharterFixture {
         c.maxTradeQuote = 1_000_000e6;
         vm.expectRevert(abi.encodeWithSelector(CharterSettlement.CharterAlreadyAdopted.selector, address(treasury)));
         adopt(c);
+    }
+
+    function test_onlyApprovedTreasuriesAdoptCharters() public {
+        ContractAccount other = new ContractAccount(agent);
+        CharterSettlement.Charter memory c = defaultCharter();
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(CharterSettlement.TreasuryNotApproved.selector, address(other)));
+        other.execute(address(settlement), abi.encodeCall(CharterSettlement.adoptCharter, (c)));
+
+        vm.expectRevert(abi.encodeWithSelector(CharterSettlement.OnlyRegistrar.selector, address(this)));
+        settlement.approveTreasury(address(other));
+
+        vm.prank(delister);
+        settlement.approveTreasury(address(other));
+        vm.prank(agent);
+        other.execute(address(settlement), abi.encodeCall(CharterSettlement.adoptCharter, (c)));
+        assertEq(settlement.charterHash(address(other)), keccak256(abi.encode(c)));
     }
 
     function test_refusesInvalidCharters() public {
