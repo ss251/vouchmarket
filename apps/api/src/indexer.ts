@@ -36,7 +36,7 @@ import { isoTime } from "./clock.ts";
 import type { Clock } from "./clock.ts";
 import type { Deployments } from "./deployments.ts";
 import type { EventBus } from "./events.ts";
-import { fixed, percentChange, q96ToUsd, quantity, usd, valueOf } from "./format.ts";
+import { fixed, percentChange, priceText, q96ToUsd, quantity, sharesText, usd, usdText, valueOf } from "./format.ts";
 import { newLedger } from "./ledger.ts";
 import type { AgentLedger, BidRecord, PricePost } from "./ledger.ts";
 import { callOf, decodeCallArguments, decodeMetaCall, decodeRevert, refusalOf } from "./refusals.ts";
@@ -381,7 +381,7 @@ export class Indexer {
       ...base,
       path: "auto",
       status: "filled",
-      reason: `${buy ? "Bought" : "Sold"} ${base.quantity} ${symbol} for ${base.notionalUsd} USDC at ${base.fillPriceUsd}.`,
+      reason: `${buy ? "Bought" : "Sold"} ${sharesText(base.quantity)} ${symbol} for ${usdText(base.notionalUsd)} USDC at ${priceText(base.fillPriceUsd!)}.`,
       rule: { id: "unreported", inputs: {} },
       realMarket: null,
       refusal: null,
@@ -439,7 +439,7 @@ export class Indexer {
       reporterPriceUsd: usd(price),
       path: "held",
       status: "held",
-      reason: `${buy ? "Wants to buy" : "Wants to sell"} ${usd(notional)} USDC of ${symbol}, above the automatic limit.`,
+      reason: `${buy ? "Wants to buy" : "Wants to sell"} ${usdText(usd(notional))} USDC of ${symbol}, above the automatic limit.`,
       rule: { id: "unreported", inputs: {} },
       realMarket: null,
       refusal: null,
@@ -447,7 +447,7 @@ export class Indexer {
       tx: ref(log.transactionHash, log.blockNumber),
       time: isoTime(time * 1000),
     };
-    const approval = this.approvalFor(l, "trade", time, log.transactionHash, log.blockNumber, `${l.label} wants to ${trade.side} ${trade.notionalUsd} USDC of ${symbol}, above its automatic limit.`, trade);
+    const approval = this.approvalFor(l, "trade", time, log.transactionHash, log.blockNumber, `${l.label} wants to ${trade.side} ${usdText(trade.notionalUsd)} USDC of ${symbol}, above its automatic limit.`, trade);
     trade.approval = { id: approval.id, status: "pending" };
     l.trades.set(id, trade);
     l.held.set(String(log.args["id"]), { tradeId: id, approvalId: approval.id });
@@ -638,7 +638,7 @@ export class Indexer {
           reporterPriceUsd: usd(price),
           path: kind === "trade" ? "auto" : "held",
           status: "refused",
-          reason: `Tried to ${args.buy ? "buy" : "sell"} ${usd(notional)} USDC of ${symbol ?? args.asset}.`,
+          reason: `Tried to ${args.buy ? "buy" : "sell"} ${usdText(usd(notional))} USDC of ${symbol ?? args.asset}.`,
           rule: { id: "unreported", inputs: {} },
           realMarket: null,
           refusal,
@@ -665,8 +665,8 @@ export class Indexer {
       reason: d.reason === 1 ? "nav_floor" : "guardian_halt",
       message:
         d.reason === 1
-          ? `NAV per share fell to ${usd(d.navPerShare)} USDC, below the charter's floor.`
-          : `The guardian halted the agent at a NAV per share of ${usd(d.navPerShare)} USDC.`,
+          ? `NAV per share fell to ${priceText(usd(d.navPerShare))} USDC, below the charter's floor.`
+          : `The guardian halted the agent at a NAV per share of ${priceText(usd(d.navPerShare))} USDC.`,
       triggeredAt: isoTime(d.time * 1000),
       triggeredBy: d.by,
       trigger: ref(d.hash, d.block),

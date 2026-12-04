@@ -38,3 +38,28 @@ export const percentChange = (now: bigint, base: bigint): number | null => {
 /** USD value of `amount` of an asset at `price` (quote units per whole asset), in quote units. */
 export const valueOf = (amount: bigint, price: bigint, assetDecimals: number): bigint => (amount * price) / TEN ** BigInt(assetDecimals);
 
+
+/**
+ * A decimal string rounded half up to `places` with thousands separators, the way the dashboard writes
+ * numbers (web/lib/format.ts). Trailing zeros are trimmed down to `minPlaces`.
+ */
+export function pretty(decimal: string, places: number, minPlaces = places): string {
+  const negative = decimal.startsWith("-");
+  const [whole = "0", frac = ""] = (negative ? decimal.slice(1) : decimal).split(".");
+  const digits = frac.padEnd(places + 1, "0");
+  const scaled = BigInt(whole + digits.slice(0, places)) + (digits.charCodeAt(places) >= 53 ? 1n : 0n);
+  const text = scaled.toString().padStart(places + 1, "0");
+  let fraction = text.slice(text.length - places);
+  while (fraction.length > minPlaces && fraction.endsWith("0")) fraction = fraction.slice(0, -1);
+  const grouped = text.slice(0, text.length - places).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (negative && /[1-9]/.test(grouped + fraction) ? "-" : "") + grouped + (fraction ? "." + fraction : "");
+}
+
+/** USD as the dashboard's fmtUsd writes it, without the dollar sign: `1,000.00`. */
+export const usdText = (decimal: string): string => pretty(decimal, 2);
+
+/** A share or token quantity to four places with the trailing zeros trimmed: `6.9583`. */
+export const sharesText = (decimal: string): string => pretty(decimal, 4, 0);
+
+/** A price as the dashboard's fmtSharePrice writes it: four places under 10, two from there: `0.8420`, `143.71`. */
+export const priceText = (decimal: string): string => pretty(decimal, Number(decimal) < 10 ? 4 : 2);

@@ -27,7 +27,7 @@ import { isoTime } from "./clock.ts";
 import type { Clock } from "./clock.ts";
 import type { Deployments } from "./deployments.ts";
 import { ApiException, badRequest } from "./errors.ts";
-import { fixed, q96ToUsd, quantity } from "./format.ts";
+import { fixed, priceText, q96ToUsd, quantity, sharesText, usdText } from "./format.ts";
 import type { Preparer } from "./preparer.ts";
 import type { MarketStore } from "./store.ts";
 
@@ -99,13 +99,6 @@ interface StoredQuote {
   expiresAtSeconds: number;
 }
 
-const thousands = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const pretty = (decimal: string, places = 2) => {
-  const [whole = "0", frac = ""] = decimal.split(".");
-  const trimmed = frac.replace(/0+$/, "");
-  return thousands(whole) + (trimmed ? "." + trimmed.slice(0, Math.max(places, trimmed.length)) : "");
-};
-
 export interface ChainPreparerOptions {
   chain: Chain;
   store: MarketStore;
@@ -157,8 +150,8 @@ export class ChainPreparer implements Preparer {
       const [floor, tick, clearing] = await Promise.all([this.auctionRead(auction, "floorPrice"), this.auctionRead(auction, "tickSpacing"), this.auctionRead(auction, "clearingPrice")]);
       const raw = (parseUnits(request.maxPriceUsd, QUOTE_DECIMALS) * Q96) / 10n ** 18n;
       const maxPrice = tick > 0n ? (raw / tick) * tick : raw;
-      if (maxPrice < floor) throw badRequest("maxPriceUsd", `The auction's floor price is ${pretty(ipo.floorPriceUsd)} USDC.`);
-      if (maxPrice <= clearing) throw new ApiException("below_clearing_price", `A bid at up to ${pretty(request.maxPriceUsd)} USDC a share could never fill; the clearing price is ${pretty(q96ToUsd(clearing))}.`, { clearingPriceUsd: q96ToUsd(clearing) });
+      if (maxPrice < floor) throw badRequest("maxPriceUsd", `The auction's floor price is ${priceText(ipo.floorPriceUsd)} USDC.`);
+      if (maxPrice <= clearing) throw new ApiException("below_clearing_price", `A bid at up to ${priceText(request.maxPriceUsd)} USDC a share could never fill; the clearing price is ${priceText(q96ToUsd(clearing))}.`, { clearingPriceUsd: q96ToUsd(clearing) });
       await this.balanceCheck(currency, bidder, budget, QUOTE_DECIMALS);
 
       const [erc20Allowance, permit] = await Promise.all([
@@ -166,11 +159,11 @@ export class ChainPreparer implements Preparer {
         this.read<readonly [bigint, number, number]>(PERMIT2, permit2Abi, "allowance", [bidder, currency, auction]),
       ]);
       const transactions: PreparedTransaction[] = [];
-      if (erc20Allowance < budget) transactions.push(this.tx("approve", `Let Permit2 move up to ${pretty(request.budgetUsd)} USDC for the auction.`, currency, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] })));
+      if (erc20Allowance < budget) transactions.push(this.tx("approve", `Let Permit2 move up to ${usdText(request.budgetUsd)} USDC for the auction.`, currency, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] })));
       if (permit[0] < budget || permit[1] <= Math.floor(this.o.clock.now() / 1000)) {
-        transactions.push(this.tx("approve", `Let the auction take up to ${pretty(request.budgetUsd)} USDC.`, PERMIT2, encodeFunctionData({ abi: permit2Abi, functionName: "approve", args: [currency, auction, MAX_UINT160, MAX_UINT48] })));
+        transactions.push(this.tx("approve", `Let the auction take up to ${usdText(request.budgetUsd)} USDC.`, PERMIT2, encodeFunctionData({ abi: permit2Abi, functionName: "approve", args: [currency, auction, MAX_UINT160, MAX_UINT48] })));
       }
-      transactions.push(this.tx("bid", `Bid ${pretty(request.budgetUsd)} USDC for ${ipo.agent.split(".")[0]!.toUpperCase()} at up to ${pretty(request.maxPriceUsd)} USDC a share.`, auction, encodeFunctionData({ abi: continuousClearingAuctionAbi, functionName: "submitBid", args: [maxPrice, budget, bidder, "0x"] })));
+      transactions.push(this.tx("bid", `Bid ${usdText(request.budgetUsd)} USDC for ${ipo.agent.split(".")[0]!.toUpperCase()} at up to ${priceText(request.maxPriceUsd)} USDC a share.`, auction, encodeFunctionData({ abi: continuousClearingAuctionAbi, functionName: "submitBid", args: [maxPrice, budget, bidder, "0x"] })));
       const shares = clearing > 0n ? (budget * Q96) / clearing : 0n;
       return { chainId: CHAIN_ID, transactions, quote: { clearingPriceUsd: q96ToUsd(clearing), estimatedShares: quantity(shares, 18), estimatedSpendUsd: fixed(budget, QUOTE_DECIMALS, 6), fillsAtCurrentPrice: maxPrice > clearing } };
     });
@@ -312,7 +305,7 @@ export class ChainPreparer implements Preparer {
     );
     const data = encodeFunctionData({ abi: routerAbi, functionName: "execute", args: [("0x" + commands.join("")) as Hex, inputs, BigInt(now + QUOTE_TTL_SECONDS * 2)] });
     const q = stored.quote;
-    const description = q.side === "buy" ? `Swap ${pretty(q.inUsd)} USDC for about ${pretty(q.outShares)} shares.` : `Swap ${pretty(q.outShares)} shares for about ${pretty(q.inUsd)} USDC.`;
+    const description = q.side === "buy" ? `Swap ${usdText(q.inUsd)} USDC for about ${sharesText(q.outShares)} shares.` : `Swap ${sharesText(q.outShares)} shares for about ${usdText(q.inUsd)} USDC.`;
     return { chainId: CHAIN_ID, transactions: [this.tx("swap", description, UNIVERSAL_ROUTER, data)], quote: q };
   }
 
@@ -330,8 +323,8 @@ export class ChainPreparer implements Preparer {
       const payout = (shares * payoutPerShare) / SHARE;
       const allowance = await this.read<bigint>(share, erc20Abi, "allowance", [holder, m.market]);
       const transactions: PreparedTransaction[] = [];
-      if (allowance < shares) transactions.push(this.tx("approve", `Let the redemption contract burn ${pretty(quantity(shares, 18))} ${agent.share.symbol}.`, share, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [m.market, shares] })));
-      transactions.push(this.tx("redeem", `Redeem ${pretty(quantity(shares, 18))} ${agent.share.symbol} for ${pretty(fixed(payout, QUOTE_DECIMALS, 6))} USDC.`, m.market, encodeFunctionData({ abi: vouchMarketAbi, functionName: "redeem", args: [share, shares] })));
+      if (allowance < shares) transactions.push(this.tx("approve", `Let the redemption contract burn ${sharesText(quantity(shares, 18))} ${agent.share.symbol}.`, share, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [m.market, shares] })));
+      transactions.push(this.tx("redeem", `Redeem ${sharesText(quantity(shares, 18))} ${agent.share.symbol} for ${usdText(fixed(payout, QUOTE_DECIMALS, 6))} USDC.`, m.market, encodeFunctionData({ abi: vouchMarketAbi, functionName: "redeem", args: [share, shares] })));
       return { chainId: CHAIN_ID, transactions, quote: { shares: quantity(shares, 18), payoutPerShareUsd: redemption.payoutPerShareUsd, payoutUsd: fixed(payout, QUOTE_DECIMALS, 6) } };
     });
   }
