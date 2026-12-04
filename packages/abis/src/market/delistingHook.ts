@@ -17,6 +17,11 @@ export const delistingHookAbi = [
         "name": "_delister",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "_positionManager",
+        "type": "address",
+        "internalType": "contract IPositionManager"
       }
     ],
     "stateMutability": "nonpayable"
@@ -987,6 +992,19 @@ export const delistingHookAbi = [
         "name": "",
         "type": "address",
         "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "positionManager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IPositionManager"
       }
     ],
     "stateMutability": "view"

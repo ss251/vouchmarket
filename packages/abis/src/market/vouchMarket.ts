@@ -77,6 +77,42 @@ export const vouchMarketAbi = [
   },
   {
     "type": "function",
+    "name": "REDEMPTION_DUST_QUOTE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "approveListing",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "sponsor",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "burnUnsold",
     "inputs": [
       {
@@ -271,6 +307,30 @@ export const vouchMarketAbi = [
   },
   {
     "type": "function",
+    "name": "listingApproval",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "sponsor",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "listingOf",
     "inputs": [
       {
@@ -332,6 +392,16 @@ export const vouchMarketAbi = [
           },
           {
             "name": "payoutPerShare",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "potLeft",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "sharesLeft",
             "type": "uint256",
             "internalType": "uint256"
           },
@@ -513,6 +583,51 @@ export const vouchMarketAbi = [
   },
   {
     "type": "function",
+    "name": "recordPosition",
+    "inputs": [
+      {
+        "name": "key",
+        "type": "tuple",
+        "internalType": "struct PoolKey",
+        "components": [
+          {
+            "name": "currency0",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "currency1",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "fee",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "hooks",
+            "type": "address",
+            "internalType": "contract IHooks"
+          }
+        ]
+      },
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "redeem",
     "inputs": [
       {
@@ -533,24 +648,6 @@ export const vouchMarketAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "registerPosition",
-    "inputs": [
-      {
-        "name": "share",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "tokenId",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
     "stateMutability": "nonpayable"
   },
   {
@@ -587,6 +684,25 @@ export const vouchMarketAbi = [
         "name": "node",
         "type": "bytes32",
         "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "shareOfTreasury",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "outputs": [
@@ -768,6 +884,31 @@ export const vouchMarketAbi = [
   },
   {
     "type": "event",
+    "name": "ListingApproved",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "treasury",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "sponsor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "PositionRegistered",
     "inputs": [
       {
@@ -916,6 +1057,22 @@ export const vouchMarketAbi = [
   },
   {
     "type": "error",
+    "name": "ExceedsOutstanding",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sharesLeft",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "HookNotSet",
     "inputs": []
   },
@@ -926,18 +1083,18 @@ export const vouchMarketAbi = [
   },
   {
     "type": "error",
-    "name": "InvalidPosition",
+    "name": "NodeTaken",
     "inputs": [
       {
-        "name": "tokenId",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "node",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ]
   },
   {
     "type": "error",
-    "name": "NodeTaken",
+    "name": "NotApproved",
     "inputs": [
       {
         "name": "node",
@@ -970,7 +1127,40 @@ export const vouchMarketAbi = [
   },
   {
     "type": "error",
+    "name": "NotMigrated",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "NothingToRedeem",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "OnlyDeployer",
+    "inputs": [
+      {
+        "name": "caller",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "OnlyHook",
     "inputs": [
       {
         "name": "caller",
@@ -1005,6 +1195,17 @@ export const vouchMarketAbi = [
     "type": "error",
     "name": "TreasuryCannotRedeem",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TreasuryTaken",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
   },
   {
     "type": "error",

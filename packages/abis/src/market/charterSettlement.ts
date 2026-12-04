@@ -168,6 +168,38 @@ export const charterSettlementAbi = [
   },
   {
     "type": "function",
+    "name": "approveTreasury",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "approvedTreasury",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "assetUnit",
     "inputs": [
       {
@@ -1079,6 +1111,19 @@ export const charterSettlementAbi = [
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "TreasuryApproved",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "AlreadySet",
     "inputs": []
@@ -1328,6 +1373,17 @@ export const charterSettlementAbi = [
   {
     "type": "error",
     "name": "TreasuryHalted",
+    "inputs": [
+      {
+        "name": "treasury",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TreasuryNotApproved",
     "inputs": [
       {
         "name": "treasury",
