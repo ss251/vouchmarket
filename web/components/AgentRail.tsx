@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Agent } from "@/lib/api-types";
 import { fmtDate, fmtUsd, shortHex } from "@/lib/format";
 import { n } from "@/lib/num";
@@ -43,7 +44,23 @@ export function CharterCard({ a }: { a: Agent }) {
   );
 }
 
-const KNOWN = ["agent-context", "agent-endpoint[mcp]", "nav", "holdings", "last-trade", "share-token", "treasury"];
+const TOKEN = /(https?:\/\/[^\s,;]*[^\s,;.)]|0x[0-9a-fA-F]{40}(?![0-9a-fA-F])|0x[0-9a-fA-F]+(?:…|\.\.\.)[0-9a-fA-F]+|0x[0-9a-fA-F]{12,}|\d{4}-\d{2}-\d{2}(?:T[\d:]+Z)?)/;
+
+function Token({ t }: { t: string }) {
+  const url = t.match(/^(https?:\/\/)(.*)$/);
+  if (url) {
+    const segs = url[2].split(/(?<=\/)|(?=\.)/);
+    return <span className="font-mono text-[11px]" title={t}>{segs.map((s, i) => <Fragment key={i}>{i ? <wbr /> : null}<span className="whitespace-nowrap">{i ? s : url[1] + s}</span></Fragment>)}</span>;
+  }
+  if (t.startsWith("0x")) return <span className="num whitespace-nowrap font-mono text-[11px]" title={t.includes(".") || t.includes("…") ? undefined : t}>{t.includes("...") ? t.replace("...", "…") : shortHex(t)}</span>;
+  return <span className="whitespace-nowrap">{t}</span>;
+}
+
+export function Detail({ text }: { text: string }) {
+  return <>{text.split(new RegExp(TOKEN, "g")).map((p, i) => (i % 2 ? <Token key={i} t={p} /> : p.replaceAll("...", "…")))}</>;
+}
+
+const KNOWN = ["alias", "description", "url", "avatar", "agent-context", "agent-endpoint[mcp]", "agent-endpoint[web]", "treasury", "share-token", "nav", "holdings", "last-trade"];
 
 export function EnsCard({ a }: { a: Agent }) {
   const e = a.ens;
@@ -54,8 +71,14 @@ export function EnsCard({ a }: { a: Agent }) {
         <h2 className="text-[15px] font-semibold">ENS name</h2>
         <ExtLink href={e.appUrl} className="text-[12px] text-muted">Open in ENS</ExtLink>
       </div>
-      <div className="mt-1 break-all font-mono text-[13px]">{e.name}</div>
-      {a.erc8004 ? <ExtLink href={scanUrl(a.erc8004.agentId)} className="mt-1 inline-block text-[12px] text-muted">ERC-8004 #{a.erc8004.agentId} · 8004scan</ExtLink> : null}
+      <div className="mt-2 flex items-center gap-3">
+        {e.records.text.avatar?.startsWith("https://") ? <img src={e.records.text.avatar} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full border border-line" /> : null}
+        <div className="min-w-0">
+          {e.records.text.alias ? <div className="text-[14px] font-medium">{e.records.text.alias}</div> : null}
+          <div className="break-all font-mono text-[13px]">{e.name}</div>
+        </div>
+      </div>
+      {a.erc8004 ? <ExtLink href={a.erc8004.url ?? scanUrl(a.erc8004.agentId)} className="mt-2 inline-flex text-[12px] text-muted">{`ERC-8004 #${a.erc8004.agentId}${a.erc8004.active === false ? " · inactive" : ""} · 8004scan`}</ExtLink> : null}
       <ul className="mt-3 space-y-2">
         {e.checks.map((c) => {
           const note = c.id === "treasury-consent" && c.ok !== true;
@@ -68,7 +91,7 @@ export function EnsCard({ a }: { a: Agent }) {
               </span>
               <span>
                 {label}
-                <span className="block text-[12px] text-muted">{detail}</span>
+                <span className="block text-[12px] text-muted"><Detail text={detail} /></span>
               </span>
             </li>
           );
@@ -78,7 +101,7 @@ export function EnsCard({ a }: { a: Agent }) {
         <summary className="cursor-pointer list-none text-[13px] font-medium text-muted hover:text-ink">Records the name carries <span className="group-open:hidden">+</span><span className="hidden group-open:inline">−</span></summary>
         <dl className="mt-2 space-y-2 text-[12px]">
           {e.records.addr ? (<div><dt className="text-muted">addr</dt><dd className="break-all font-mono">{e.records.addr}</dd></div>) : null}
-          {text.map(([k, v]) => (<div key={k}><dt className="break-all text-muted">{k}</dt><dd className="break-all font-mono">{v}</dd></div>))}
+          {text.map(([k, v]) => (<div key={k}><dt className="break-all text-muted">{k}</dt><dd className={`break-all font-mono${v.includes("\n") ? " max-h-64 overflow-y-auto whitespace-pre-wrap rounded-md bg-surface-2 p-2" : ""}`}>{v}</dd></div>))}
           {Object.entries(e.records.data).map(([k, v]) => (<div key={k}><dt className="text-muted">data: {k}</dt><dd className="break-all font-mono">{v}</dd></div>))}
         </dl>
       </details>

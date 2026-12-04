@@ -78,7 +78,7 @@ export default async function AgentPage({ params }: Props) {
   const loaded = await getOrNull(api.agent(decodeURIComponent(name)));
   if (!loaded) notFound();
   const a = loaded.data;
-  const names = loaded.source === "live" ? await primaryNames([a.operator, a.treasury.address, a.treasury.sponsor, a.treasury.guardian], process.env.SEPOLIA_RPC || process.env.NEXT_PUBLIC_SEPOLIA_RPC) : {};
+  const names = a.names ? Object.fromEntries(Object.entries(a.names).map(([k, v]) => [k.toLowerCase(), v])) : loaded.source === "live" ? await primaryNames([a.operator, a.treasury.address, a.treasury.sponsor, a.treasury.guardian], process.env.SEPOLIA_RPC || process.env.NEXT_PUBLIC_SEPOLIA_RPC) : {};
   const base = apiBase();
 
   if (a.status === "scheduled" || a.status === "auction" || a.status === "ended" || a.status === "failed") {

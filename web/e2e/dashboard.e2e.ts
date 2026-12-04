@@ -175,8 +175,29 @@ test("the ENS card links the ERC-8004 entry, words ENSIP-28 plainly, and the bro
   await page.getByRole("button", { name: "Check it on Sepolia yourself" }).click();
   const row = page.getByRole("listitem").filter({ hasText: "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11530]" });
   await expect(row).toContainText("matches");
-  await expect(page.getByText(/^Block \d+ · resolver 0x[0-9a-fA-F]{6}…$/)).toBeVisible();
+  await expect(page.getByText(/^Block \d+ · resolver 0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}$/)).toBeVisible();
   await expect(page.getByRole("status").getByText("differs")).toHaveCount(0);
+});
+
+test("a delisted agent's ERC-8004 entry reads inactive and links the API's 8004scan page", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { erc8004Inactive: true } });
+  await page.goto("/agents/ai-bull");
+  await expect(page.getByRole("link", { name: "ERC-8004 #11530 · inactive · 8004scan" })).toHaveAttribute("href", "https://8004scan.io/agents/sepolia/11530");
+});
+
+test("ENS check details keep keys, hashes, dates and URLs whole and short", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { liveDetails: true } });
+  await page.goto("/agents/ai-bull");
+  const consent = page.locator('[data-check="treasury-consent"]');
+  await expect(consent).toContainText("Accounts listed with consent (ENSIP-28)");
+  await expect(consent.getByText("0xe178…47F7", { exact: true })).toHaveAttribute("title", "0xe178F052f59F8537131F10608F96575beFA847F7");
+  await expect(consent).not.toContainText("0xe178F052f59F8537131F10608F96575beFA847F7");
+  await expect(consent.getByText("2027-12-04", { exact: true })).toHaveClass(/whitespace-nowrap/);
+  await expect(page.locator('[data-check="charter-hash"]').getByText("0x1b5d…a96b", { exact: true })).toHaveClass(/font-mono/);
+  const endpoint = page.locator('[data-check="endpoint"]');
+  await expect(endpoint.locator("span.font-mono[title='https://vouch-api-production-3bd738b5.up.railway.app/mcp/ai-bull']")).toBeVisible();
+  await expect(endpoint.getByText("https://vouch-api-production-3bd738b5", { exact: true })).toHaveClass(/whitespace-nowrap/);
+  await expect(page.locator("[data-check]").filter({ hasText: "..." })).toHaveCount(0);
 });
 
 test("an agent with no ERC-8004 entry shows no registry link", async ({ page, request }) => {
@@ -190,7 +211,8 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await page.goto("/agents/ai-bull");
   await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
   await expect(page.getByRole("link", { name: "ai-bull.vouchmarket.eth" }).first()).toBeVisible();
-  await expect(page.getByText("Guardian").locator("..").getByRole("link")).toHaveText(/^0x/);
+  await expect(page.getByRole("link", { name: "sentinel.vouchmarket.eth" })).toHaveAttribute("title", "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf");
+  await expect(page.getByText("Treasury", { exact: true }).locator("..").getByRole("link")).toHaveText(/^0x/);
   await page.goto(`/portfolio?address=${SPONSOR}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("principal.vouchmarket.eth");
   await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" }).first()).toHaveAttribute("title", SPONSOR);
