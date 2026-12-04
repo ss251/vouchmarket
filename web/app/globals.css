@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #efefeb;
+  --ink: #121211;
+  --muted: #66665f;
+  --faint: #9d9d95;
+  --line: #e4e4de;
+  --up: #0b7f45;
+  --up-bg: #e3f4ea;
+  --down: #c8321f;
+  --down-bg: #fbe9e6;
+  --guard: #b3261e;
+  --guard-bg: #fdeceb;
+  --guard-line: #f3c2bd;
+  --held: #96540a;
+  --held-bg: #fcf1df;
+  --accent: #121211;
+  --accent-ink: #ffffff;
+  --nav: #ffffffd9;
+}
+
+.dark {
+  --bg: #0b0b0c;
+  --surface: #141416;
+  --surface-2: #1c1c1f;
+  --ink: #f2f2ef;
+  --muted: #a1a19a;
+  --faint: #66665f;
+  --line: #26262a;
+  --up: #34c77b;
+  --up-bg: #11281b;
+  --down: #ff6a57;
+  --down-bg: #2c1512;
+  --guard: #ff8a7c;
+  --guard-bg: #2a1513;
+  --guard-line: #5a2721;
+  --held: #f2b65c;
+  --held-bg: #2b200f;
+  --accent: #f2f2ef;
+  --accent-ink: #0b0b0c;
+  --nav: #0b0b0cd9;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-up: var(--up);
+  --color-up-bg: var(--up-bg);
+  --color-down: var(--down);
+  --color-down-bg: var(--down-bg);
+  --color-guard: var(--guard);
+  --color-guard-bg: var(--guard-bg);
+  --color-guard-line: var(--guard-line);
+  --color-held: var(--held);
+  --color-held-bg: var(--held-bg);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-nav: var(--nav);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jbm), ui-monospace, monospace;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "cv11";
+}
+
+::selection {
+  background: color-mix(in oklab, var(--ink) 18%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-dot {
+    animation: pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
