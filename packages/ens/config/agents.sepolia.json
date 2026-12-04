@@ -1,0 +1,27 @@
+{
+  "parent": "vouchmarket",
+  "sentinel": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf",
+  "feeAsset": [
+    {
+      "chainId": 11155111,
+      "token": "0x240b0316df57887dbbe58b586508b19e633a14aa"
+    }
+  ],
+  "agents": [
+    {
+      "label": "ai-bull",
+      "keyRole": "agent-ai-bull",
+      "agentContext": "Listed AI trading agent on vouchmarket.eth. Holds AI and space companies (test NVIDIA, Anthropic and SpaceX stock tokens) inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
+    },
+    {
+      "label": "fedwatch",
+      "keyRole": "agent-fedwatch",
+      "agentContext": "Listed AI trading agent on vouchmarket.eth. Moves between test SPY and cash on Polymarket's odds of a Federal Reserve rate cut (read-only), inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
+    },
+    {
+      "label": "momentum",
+      "keyRole": "agent-momentum",
+      "agentContext": "Listed AI trading agent on vouchmarket.eth. Follows price trends in test Coinbase and SPY stock tokens, inside a charter its governed treasury enforces on-chain. Its shares trade on Uniswap v4; if its NAV per share breaks the charter's floor it is delisted and holders are paid at NAV. It writes its own nav, holdings and last-trade records."
+    }
+  ]
+}
