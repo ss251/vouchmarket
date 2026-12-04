@@ -6,7 +6,7 @@ import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
-import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
@@ -16,8 +16,8 @@ import {IInitializerHook} from "./interfaces/ILiquidityLaunchpad.sol";
 /// @notice The hook on every agent-share pool. The Liquidity Launchpad's LBPStrategy creates the
 ///         pool when the IPO clears, so this hook implements Uniswap's IInitializerHook and lets
 ///         only that strategy initialize. Once VouchMarket delists the agent, the hook halts every
-///         swap in its pool, so nobody trades shares at a stale price while holders redeem at NAV.
-///         Liquidity can still be withdrawn.
+///         swap and liquidity deposit in its pool, so nobody trades shares at a stale price while
+///         holders redeem at NAV. Liquidity can still be withdrawn.
 contract DelistingHook is BaseHook, IInitializerHook {
     using PoolIdLibrary for PoolKey;
 
@@ -44,7 +44,7 @@ contract DelistingHook is BaseHook, IInitializerHook {
         return Hooks.Permissions({
             beforeInitialize: true,
             afterInitialize: false,
-            beforeAddLiquidity: false,
+            beforeAddLiquidity: true,
             afterAddLiquidity: false,
             beforeRemoveLiquidity: false,
             afterRemoveLiquidity: false,
@@ -62,6 +62,17 @@ contract DelistingHook is BaseHook, IInitializerHook {
     function _beforeInitialize(address sender, PoolKey calldata, uint160) internal view override returns (bytes4) {
         if (sender != authorized) revert InvalidInitializer(sender, authorized);
         return BaseHook.beforeInitialize.selector;
+    }
+
+    function _beforeAddLiquidity(address, PoolKey calldata key, ModifyLiquidityParams calldata, bytes calldata)
+        internal
+        view
+        override
+        returns (bytes4)
+    {
+        PoolId id = key.toId();
+        if (halted[id]) revert PoolIsHalted(id);
+        return BaseHook.beforeAddLiquidity.selector;
     }
 
     function _beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
