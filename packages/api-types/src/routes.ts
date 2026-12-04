@@ -37,6 +37,12 @@ export interface PageQuery {
   limit?: number;
 }
 
+/** GET /v1/ready (not enveloped): 200 once the indexer has finished its first pass, 503 `unavailable` before it. */
+export interface Ready {
+  ready: true;
+  block: number;
+}
+
 /** GET /v1/health (not enveloped). */
 export interface Health {
   ok: boolean;

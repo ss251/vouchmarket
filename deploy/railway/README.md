@@ -9,7 +9,7 @@ The public API runs on Railway in the owner's own workspace, "Sailesh Sivakumar'
 
 ## Build and config
 
-- **Service settings:** `deploy/railway/service.json` holds them: build from `deploy/railway/Dockerfile`, health-check `/v1/health`, restart on failure, and run one replica. `bun deploy/railway/configure.ts` applies them through Railway's API, and refuses unless the project is in the owner's workspace. Railway's `railway.json` (config as code) is deprecated and new services cannot opt into it, so the settings live on the service itself.
+- **Service settings:** `deploy/railway/service.json` holds them: build from `deploy/railway/Dockerfile`, health-check `/v1/ready` for up to 25 minutes, restart on failure, and run one replica. `bun deploy/railway/configure.ts` applies them through Railway's API, and refuses unless the project is in the owner's workspace. Railway's `railway.json` (config as code) is deprecated and new services cannot opt into it, so the settings live on the service itself.
 - **Image:** `oven/bun:1.4.5-slim`, carrying the workspace packages, `apps/` and `deployments/`. It runs `bun install --frozen-lockfile --production`, then starts `bun apps/api/src/main.ts` as the `bun` user.
 - **Settings baked into the image:** `API_HOST=0.0.0.0` and `API_TRUST_PROXY=1`. Railway's edge overwrites `X-Forwarded-For` on every public request, so the rate limiter counts the real client. Railway provides `PORT`.
 - **`RPC_URL`** (service variable) is a comma-separated list tried in order: `https://ethereum-sepolia-rpc.publicnode.com`, then `https://sepolia.gateway.tenderly.co`, then the owner's Alchemy endpoint as the last fallback. Set it with `railway variable set --stdin RPC_URL` so the key never lands on a command line or in a log.
@@ -27,7 +27,7 @@ bun <checkout>/deploy/railway/configure.ts
 railway up --detach --message "main $(git -C <checkout> rev-parse --short main)"
 ```
 
-The indexer starts from the deployments' first block, so for a few minutes after each deploy `/v1/health` answers 200 with `"ok": false`. The health check passes as soon as the server is listening.
+The indexer starts from the deployments' first block, so a new deployment needs a few minutes before it has data. `/v1/ready` answers 503 until the indexer's first pass ends, so Railway keeps the previous deployment serving until then and switches with no gap. A deploy whose indexer never catches up fails its health check after 25 minutes and the previous deployment stays live.
 
 ## Live stream
 

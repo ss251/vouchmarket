@@ -118,6 +118,15 @@ const handlers: Array<{ method: "GET" | "POST"; path: string; handle: Handler }>
   { method: "GET", path: "/v1/health", handle: async (c) => ({ raw: await c.deps.store.health() }) },
   {
     method: "GET",
+    path: "/v1/ready",
+    handle: async (c) => {
+      const { block } = await c.deps.store.health();
+      if (block === 0) throw new ApiException("unavailable", "The indexer has not finished its first pass.");
+      return { raw: { ready: true, block } };
+    },
+  },
+  {
+    method: "GET",
     path: "/v1/market",
     handle: async (c) => {
       const market = await c.deps.store.market();

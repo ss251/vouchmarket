@@ -694,6 +694,7 @@ the relayer's own submissions.
 | Route | Returns |
 |---|---|
 | `GET /v1/health` | `{ "ok": true, "block": 12270011, "sources": { "sepolia": "ok", "priceFeed": "ok", "polymarket": "ok" } }` (no envelope). Each source is `ok`, `degraded` or `down`, and only what this server observes itself: `sepolia` is the indexer's last pass (`degraded` when some reads failed, `down` when the chain could not be read); `priceFeed` is VouchPriceFeed on chain (`ok` while every stock has an unstale post at most 3 minutes old, `down` when no stock has a post from the last 15 minutes); `polymarket` is this server's own reads of the Fed odds (`ok` after a read in the last 3 minutes, `degraded` under 15 minutes, `down` otherwise). The reporter's own sources, Robinhood Chain and Hyperliquid, are not observed here; each price's `sources` and `staleReasons` carry them. |
+| `GET /v1/ready` | `{ "ready": true, "block": 12270011 }` (no envelope) once the indexer has finished its first pass over the chain; before it, 503 `unavailable`. Railway's health check uses it, so a new deployment takes traffic only once it has caught up and the old one serves until then. |
 | `GET /v1/market` | Market overview, below. |
 
 `GET /v1/market`:
