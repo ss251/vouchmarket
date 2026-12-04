@@ -4,7 +4,6 @@
 
 import {
   erc20Abi,
-  getAddress,
   maxUint256,
   parseAbi,
   parseEventLogs,
@@ -21,7 +20,6 @@ export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 export const LBP_STRATEGY: Address = "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000";
 const Q96 = 2n ** 96n;
 export const POSITION_MANAGER: Address = "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4";
-const positionManagerAbi = parseAbi(["function nextTokenId() view returns (uint256)", "function ownerOf(uint256 id) view returns (address)"]);
 const permit2AllowanceAbi = parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
 
 /** $1 per 18-decimal share in 6-decimal USDC, as a Q96 price snapped to a 1 % grid (C1's convention). */
@@ -104,18 +102,12 @@ export async function bid(pc: PublicClient, bidder: Account, usdc: Address, auct
   return { hash: r.transactionHash, bidId: bidId as bigint };
 }
 
-/** Migrates the auction into the share pool, then registers with VouchMarket the pool positions
- *  PositionManager minted to it in that call, so they count towards NAV and pay out at redemption. */
+/** Migrates the auction into the share pool. The DelistingHook records the pool positions the
+ *  strategy mints to VouchMarket in that call, so they count towards NAV and pay out at redemption;
+ *  this reads them back. */
 export async function migrate(pc: PublicClient, caller: Account, auction: Address, market: Address, share: Address) {
   const r = await send(pc, caller, { address: LBP_STRATEGY, abi: lbpStrategyAbi, functionName: "migrate", args: [auction] });
-  const next = await pc.readContract({ address: POSITION_MANAGER, abi: positionManagerAbi, functionName: "nextTokenId" });
-  const positions: bigint[] = [];
-  for (let id = next > 3n ? next - 3n : 1n; id < next; id++) {
-    const owner = await pc.readContract({ address: POSITION_MANAGER, abi: positionManagerAbi, functionName: "ownerOf", args: [id] }).catch(() => null);
-    if (!owner || getAddress(owner) !== getAddress(market)) continue;
-    await send(pc, caller, { address: market, abi: vouchMarketAbi, functionName: "registerPosition", args: [share, id] });
-    positions.push(id);
-  }
+  const positions = [...(await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "positionsOf", args: [share] }))];
   return { transactionHash: r.transactionHash, positions };
 }
 
