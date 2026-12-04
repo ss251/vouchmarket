@@ -1,0 +1,128 @@
+import type { Server } from "bun";
+import { ApiException } from "./errors.ts";
+import { intervalScheduler, systemClock } from "./clock.ts";
+import type { Clock, Scheduler } from "./clock.ts";
+import type { EventBus } from "./events.ts";
+import { json } from "./http.ts";
+import type { Preparer } from "./preparer.ts";
+import { RateLimiter } from "./ratelimit.ts";
+import { matchRoute, pathMethods } from "./routes.ts";
+import type { Deps } from "./routes.ts";
+import { openStream } from "./stream.ts";
+import type { MarketStore } from "./store.ts";
+
+export interface ServerOptions {
+  store: MarketStore;
+  bus: EventBus;
+  /** Without one, the prepare and submit routes answer 503 unavailable. */
+  preparer?: Preparer;
+  clock?: Clock;
+  scheduler?: Scheduler;
+  /** 0 picks a free port. */
+  port?: number;
+  hostname?: string;
+  /** Origins that may call the POST routes from a browser; `*` allows any. GET routes and the stream are open to every origin. */
+  allowedOrigins?: readonly string[];
+  /** The parent name of the fleet. */
+  parent?: string;
+  /** Take the client address from `X-Forwarded-For` (for a server behind a proxy). */
+  trustProxy?: boolean;
+  /** Requests per second and burst, per client address. */
+  rateLimit?: { ratePerSecond: number; burst: number };
+}
+
+export const DEFAULT_PARENT = "vouchmarket.eth";
+const SWEEP_INTERVAL_MS = 60_000;
+
+/** The API as a function from a request and the client address to a response. */
+export function createHandler(options: ServerOptions): { handle(req: Request, clientIp: string): Promise<Response>; stop(): void } {
+  const clock = options.clock ?? systemClock;
+  const scheduler = options.scheduler ?? intervalScheduler;
+  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
+  const limiter = new RateLimiter(clock, options.rateLimit?.ratePerSecond, options.rateLimit?.burst);
+  const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
+  const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
+  const anyOrigin = allowed.has("*");
+
+  const cors = (method: string, origin: string | null): Record<string, string> => {
+    const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After" };
+    if (method === "GET" || method === "HEAD") headers["Access-Control-Allow-Origin"] = "*";
+    else if (origin !== null && (anyOrigin || allowed.has(origin))) {
+      headers["Access-Control-Allow-Origin"] = origin;
+      headers["Vary"] = "Origin";
+    }
+    return headers;
+  };
+
+  const fail = (error: ApiException, headers: Record<string, string>) => json(error.body(), error.status, headers);
+
+  async function handle(req: Request, clientIp: string): Promise<Response> {
+    const url = new URL(req.url);
+    const origin = req.headers.get("origin");
+
+    if (req.method === "OPTIONS") {
+      const wanted = req.headers.get("access-control-request-method")?.toUpperCase() ?? "GET";
+      const headers = {
+        ...cors(wanted, origin),
+        "Access-Control-Allow-Methods": [...pathMethods(url.pathname), "OPTIONS"].join(", "),
+        "Access-Control-Allow-Headers": "Content-Type, Last-Event-ID",
+        "Access-Control-Max-Age": "600",
+      };
+      return new Response(null, { status: 204, headers });
+    }
+    const method = req.method === "HEAD" ? "GET" : req.method;
+    const headers = cors(method, origin);
+
+    const taken = limiter.take(clientIp);
+    if (!taken.ok) {
+      const error = new ApiException("rate_limited", `Too many requests; retry in ${taken.retryAfterSeconds} second${taken.retryAfterSeconds === 1 ? "" : "s"}.`, { retryAfterSeconds: taken.retryAfterSeconds });
+      return fail(error, { ...headers, "Retry-After": String(taken.retryAfterSeconds) });
+    }
+
+    try {
+      if (method === "GET" && url.pathname === "/v1/stream") return openStream(req, url.searchParams, deps, headers);
+      const match = matchRoute(method, url.pathname);
+      if (match.kind === "none") {
+        throw new ApiException("not_found", `No route ${req.method} ${url.pathname}.`, { resource: "route", method: req.method, path: url.pathname });
+      }
+      const reply = await match.route.handle({ req, url, params: match.params, deps });
+      if (reply instanceof Response) return reply;
+      if ("raw" in reply) return json(reply.raw, 200, headers);
+      const asOf = await deps.store.asOf();
+      return json("nextCursor" in reply ? { data: reply.data, asOf, nextCursor: reply.nextCursor } : { data: reply.data, asOf }, 200, headers);
+    } catch (error) {
+      if (error instanceof ApiException) return fail(error, headers);
+      console.error("request failed:", error instanceof Error ? error.message : String(error));
+      return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
+    }
+  }
+
+  return { handle, stop: () => sweeper.stop() };
+}
+
+export interface RunningServer {
+  server: Server<undefined>;
+  port: number;
+  stop(): void;
+}
+
+export function startServer(options: ServerOptions): RunningServer {
+  const handler = createHandler(options);
+  const server = Bun.serve({
+    port: options.port ?? 8790,
+    hostname: options.hostname,
+    idleTimeout: 120,
+    fetch(req, srv) {
+      const forwarded = options.trustProxy ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
+      return handler.handle(req, forwarded || srv.requestIP(req)?.address || "unknown");
+    },
+  });
+  return {
+    server,
+    port: server.port ?? 0,
+    stop() {
+      handler.stop();
+      server.stop(true);
+    },
+  };
+}
