@@ -101,7 +101,7 @@
         "No stock above its weight cap: tNVDA 40 %, tANT 40 %, tSPCX 30 %.",
         "Trades only within 0.5 % of the reporter's price while the US market is open, 2 % while it is closed.",
         "Delisted if NAV per share falls below 0.85 USDC.",
-        "The sponsor can never withdraw the treasury."
+        "The sponsor holds no permission to withdraw the treasury. As the account's owner it could grant itself one in a single transaction, which is public on-chain but takes effect at once."
       ],
       "assets": [
         {

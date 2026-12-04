@@ -4,9 +4,12 @@
 //
 //   agent key   may only sign trade and requestTrade on the settlement. No transfer, no approve.
 //   sponsor     (the account owner) signs the one-time charter adoption and token allowances; it
-//               holds no grant that moves funds, so it cannot withdraw the treasury. The allowance
-//               grants are for setup only: once the settlement holds its allowances, sealing removes
-//               them, so nobody can revoke the settlement's allowance or approve another spender.
+//               holds no grant that moves funds. The allowance grants are for setup only: once the
+//               settlement holds its allowances, sealing removes them, so nobody can revoke the
+//               settlement's allowance or approve another spender under this policy.
+//               Limitation: Bloxchain role-config batches support only one-shot meta approval, with
+//               no time-delay path, so the sponsor, as owner, could re-grant itself approve or
+//               transfer in one signed transaction. It is public (RoleConfig events) but immediate.
 //   relayer     (broadcaster) submits signed requests and pays gas; signs nothing.
 
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS as GC, TxAction } from "@bloxchain/sdk";

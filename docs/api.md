@@ -258,7 +258,7 @@ The rules the treasury enforces on-chain, in plain words and as numbers.
     "No stock above 40 % of the portfolio.",
     "Trades only within 0.5 % of the reporter's price while the US market is open, 2 % while it is closed.",
     "Delisted if NAV per share falls below 0.85 USDC.",
-    "The sponsor can never withdraw the treasury."
+    "The sponsor holds no permission to withdraw the treasury. As the account's owner it could grant itself one in a single transaction, which is public on-chain but takes effect at once."
   ],
   "assets": [
     { "symbol": "tNVDA", "token": "0x1A2b3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b", "maxWeightPct": 40 },
@@ -278,6 +278,15 @@ The rules the treasury enforces on-chain, in plain words and as numbers.
 
 `hash` is the charter hash stored on-chain and in the name's `charter-hash` record; the ENS checks
 compare them. `spentTodayUsd` resets at 00:00 UTC.
+
+**What the treasury's policy does not cover.** The treasury is a Bloxchain account owned by the
+sponsor. Its policy gives the sponsor no permission to transfer tokens. Once the treasury is sealed
+after setup, the sponsor also has no permission to approve a spender, so it can neither revoke the
+settlement's allowance nor approve someone else. But Bloxchain applies role-configuration changes
+in one signed transaction, with no time-delay path. As owner, the sponsor could grant itself
+transfer or approve again and use it immediately. The change is public (the account emits a
+role-config event, and the API's refusal and event feeds show the calls), but nothing makes anyone
+wait for it. The plain rules say so instead of claiming the sponsor can never withdraw.
 
 ### 2.5 Holding
 

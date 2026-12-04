@@ -1387,7 +1387,7 @@ function charterSentences(c: RawCharter, symbols: string[]): string[] {
     `No stock above ${c.maxWeightBps / 100} % of the portfolio.`,
     `Trades only within ${c.bandBpsOpen / 100} % of the reporter's price while the US market is open, ${c.bandBpsClosed / 100} % while it is closed.`,
     `Delisted if NAV per share falls below ${fixed(c.navFloorPerShare, QUOTE_DECIMALS, 2)} USDC.`,
-    "The sponsor can never withdraw the treasury.",
+    "The sponsor holds no permission to withdraw the treasury. As the account's owner it could grant itself one in a single transaction, which is public on-chain but takes effect at once.",
   ];
 }
 
