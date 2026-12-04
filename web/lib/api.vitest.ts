@@ -25,7 +25,7 @@ describe("fixtures follow docs/api.md", () => {
 
   it("keeps money as decimal strings with six places", () => {
     for (const a of fxAgents(now)) {
-      if (a.navUsd) expect(a.navUsd).toMatch(/^\d+\.\d{6}$/);
+      if (a.nav) expect(a.nav.navUsd).toMatch(/^\d+\.\d{6}$/);
       expect(a.charter.autoLimitUsd).toMatch(/^\d+\.\d{6}$/);
     }
   });

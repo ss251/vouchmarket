@@ -51,7 +51,7 @@ export function TradeRow({ t, showAgent = true }: { t: Trade; showAgent?: boolea
         <div className="mt-0.5 text-[13px] text-muted">
           {price ? <>{done ? "at" : "near"} <span className="num">{fmtUsd(n(price))}</span> · </> : null}
           <TimeAgo iso={t.time} />
-          {t.tx ? <> · <ExtLink href={t.tx.url}>{refused ? "reverted tx" : "tx"}</ExtLink></> : null}
+          {t.tx && !t.tx.hash.startsWith("0xdeadbeef") ? <> · <ExtLink href={t.tx.url}>{refused ? "reverted tx" : "tx"}</ExtLink></> : null}
         </div>
 
         {t.refusal ? (

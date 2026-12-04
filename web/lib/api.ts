@@ -27,7 +27,7 @@ export function fixtureGet(path: string, now = Date.now()): Envelope<unknown> {
   const p = url.pathname.replace(/^\/v1/, "").split("/").filter(Boolean);
   const q = url.searchParams;
   const asOf: AsOf = { block: 12270011, time: new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false };
-  const env = <T,>(data: T, nextCursor?: string | null): Envelope<T> => (nextCursor === undefined ? { data, asOf } : { data, asOf, nextCursor });
+  const env = <T,>(data: T, nextCursor?: string | null): Envelope<T> => (nextCursor === undefined ? { data, asOf } : ({ data, asOf, nextCursor } as Envelope<T>));
   const agents = fxAgents(now);
   const byName = (n: string) => agents.find((a) => a.name === full(decodeURIComponent(n))) ?? notFound("agent");
 

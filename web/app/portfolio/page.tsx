@@ -61,7 +61,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
                   <span className="text-[12px] text-muted">expires in <Countdown to={ap.expiresAt} /></span>
                 </div>
                 <p className="mt-3 text-[16px] font-medium leading-snug">{ap.summary}</p>
-                <ul className="-mx-1"><TradeRow t={ap.trade} /></ul>
+                {ap.trade ? <ul className="-mx-1"><TradeRow t={ap.trade} /></ul> : null}
                 <ApprovalActions id={ap.id} base={base} />
                 <p className="mt-2 text-[12px] text-muted">You sign in your wallet; the treasury&apos;s relayer sends it, so you need no Sepolia ETH.</p>
               </Card>

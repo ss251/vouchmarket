@@ -7,7 +7,7 @@
     "dev": "next dev -p 4317",
     "build": "next build",
     "start": "next start -p 4317",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.vitest.json",
     "test": "vitest run",
     "e2e": "playwright test",
     "shots": "node scripts/shots.mjs"
