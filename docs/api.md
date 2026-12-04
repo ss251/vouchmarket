@@ -97,7 +97,7 @@ parameter or body field at fault; `body` means the body as a whole (not JSON, or
 | 422 | `insufficient_balance` | The wallet holds less USDC or fewer shares than the action needs. `details.balance`, `details.required`. |
 | 422 | `redemption_not_open` | Redeeming before the delisted agent's liquidation has settled. |
 | 429 | `rate_limited` | Over the rate limit. `Retry-After` header in seconds. |
-| 502 | `upstream_error` | A source answered with an error (Sepolia RPC, Uniswap Trading API, Polymarket, Hyperliquid). |
+| 502 | `upstream_error` | A source answered with an error (Sepolia RPC, Polymarket, Hyperliquid). |
 | 503 | `unavailable` | The server is starting or its sources are all down. Reads with a cached copy answer 200 with `stale: true` instead. |
 
 ## 2. Objects
@@ -840,8 +840,10 @@ Errors: `auction_not_live`, `below_clearing_price`, `insufficient_balance`, `inv
 
 ### 3.4 Trading agent shares
 
-Listed shares trade on their Uniswap v4 pool. Quotes and swaps go through the Uniswap Trading API
-on Sepolia; the API keeps the Trading API key on the server.
+Listed shares trade on their Uniswap v4 pool. The server quotes with Uniswap's V4Quoter and builds
+the swap for the Universal Router, with a Permit2 signature when the trader's allowance is short; it
+never signs. The Uniswap Trading API is not used: it does not route a pool whose hook has
+`beforeSwap` until Uniswap Labs allowlists the hook ([FEEDBACK.md](../FEEDBACK.md)).
 
 | Route | Body | Returns |
 |---|---|---|
@@ -1079,4 +1081,5 @@ For the dashboard's information; nothing here changes the shapes above.
 - **Prices.** The reporter's on-chain posts, plus the two sources behind them: the Robinhood Chain
   Uniswap pools' own oracles and Hyperliquid's public API, both read only.
 - **Polymarket.** The public Gamma API, read only.
-- **Uniswap Trading API.** On Sepolia, with the server's key and `X-Agent-Info` set for agent trades.
+- **Uniswap v4 on Sepolia.** V4Quoter, StateView, Permit2 and the Universal Router, read and
+  prepared directly; the server holds no Uniswap API key.

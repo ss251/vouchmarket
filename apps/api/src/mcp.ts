@@ -98,7 +98,7 @@ export function mcpServer(label: string, name: string, dispatch: Dispatch): McpS
       `quote_${side}`,
       {
         title: `Quote a ${side}`,
-        description: `Quote ${side === "buy" ? "buying" : "selling"} the agent's shares for USDC on its Uniswap v4 pool, through the Uniswap Trading API. Returns a quoteId for prepare_${side}, the price against NAV, and any approval or Permit2 signature the wallet needs first.`,
+        description: `Quote ${side === "buy" ? "buying" : "selling"} the agent's shares for USDC on its Uniswap v4 pool, through Uniswap's V4Quoter. Returns a quoteId for prepare_${side}, the price against NAV, and any approval or Permit2 signature the wallet needs first.`,
         inputSchema: {
           trader: address.describe("The wallet that will sign and send the trade."),
           amount: amount.describe(side === "buy" ? "How much to spend (amountIn usd) or how many shares to get (amountIn shares)." : "How many shares to sell (amountIn shares) or how much USDC to receive (amountIn usd)."),
