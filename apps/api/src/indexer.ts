@@ -76,6 +76,7 @@ interface TokenInfo {
 type Pending = NewStreamEvent;
 
 const lower = (a: string) => a.toLowerCase();
+const logKey = (log: ChainLog) => `${log.transactionHash}:${log.logIndex}:${log.eventName}`;
 const ref = (hash: Hex, block: bigint): TxRef => ({ hash: hash.toLowerCase(), block: Number(block), url: `${EXPLORER}/tx/${hash.toLowerCase()}` });
 const bigint = (v: unknown) => v as bigint;
 const address = (v: unknown) => getAddress(v as string);
@@ -108,6 +109,8 @@ export class Indexer {
   private readonly times = new Map<bigint, number>();
   private readonly samples = new Map<string, HistoryPoint[]>();
   private readonly seenTxs = new Set<string>();
+  /** Logs already applied: a pass that fails after reading a chunk scans that chunk again, and it must not count or publish a log twice. */
+  private readonly applied = new Set<string>();
   private readonly lastPriceKey = new Map<string, string>();
   private readonly raises = new Map<string, bigint>();
   private nextApproval = 1;
@@ -207,7 +210,11 @@ export class Indexer {
   private async scan(from: bigint, to: bigint): Promise<void> {
     const market = this.o.deployments.market;
     const listings = market ? await this.logs([market.market], marketEvents, from, to) : [];
-    for (const log of listings) if (log.eventName === "AgentListed") await this.onListed(log);
+    for (const log of listings) {
+      if (log.eventName !== "AgentListed" || this.applied.has(logKey(log))) continue;
+      await this.onListed(log);
+      this.applied.add(logKey(log));
+    }
 
     const auctions = [...this.byAuction.keys()].map(address);
     const treasuries = [...this.byTreasury.keys()].map(address);
@@ -223,7 +230,9 @@ export class Indexer {
     const all = [...marketLogs, ...settlementLogs, ...feedLogs, ...auctionLogs, ...poolLogs].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex);
     const heldApprovedIn = new Map<string, bigint>();
     for (const log of all) {
+      if (this.applied.has(logKey(log))) continue;
       const time = await this.timeOf(log.blockNumber);
+      this.applied.add(logKey(log));
       switch (log.eventName) {
         case "AgentListed":
           break;
