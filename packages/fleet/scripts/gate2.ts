@@ -177,11 +177,12 @@ for (const h of holders) {
   const bal = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
   if (bal === 0n) continue;
   await send(h, share, erc20Abi, "approve", [market, bal]);
-  const before = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
-  const pro = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share] });
   const rh = await send(h, market, vouchMarketAbi, "redeem", [share, bal]);
-  const paid = (await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address] })) - before;
-  const left = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address] });
+  const { blockNumber: at } = await pc.getTransactionReceipt({ hash: rh });
+  const pro = await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "listingOf", args: [share], blockNumber: at - 1n });
+  const usdcAt = (blockNumber: bigint) => pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [h.address], blockNumber });
+  const paid = (await usdcAt(at)) - (await usdcAt(at - 1n));
+  const left = await pc.readContract({ address: share, abi: erc20Abi, functionName: "balanceOf", args: [h.address], blockNumber: at });
   console.log(`   ${h.address} redeemed ${(Number(bal) / 1e18).toFixed(2)} shares for ${usd(paid)} USDC; shares left ${left}  ${tx(rh)}`);
   if (left !== 0n || paid !== (bal * pro.potLeft) / pro.sharesLeft || paid < (bal * opened.payoutPerShare) / 10n ** 18n) throw new Error("redemption did not pay its pro-rata part of the pot fixed at opening");
   redemptions.push({ holder: h.address, shares: bal.toString(), payoutUsd: usd(paid), tx: rh });
