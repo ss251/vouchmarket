@@ -218,7 +218,7 @@ export default async function AgentPage({ params }: Props) {
           <Strategy a={a} />
         </div>
         <aside className="space-y-6">
-          {a.status === "listed" && a.sharePriceUsd && a.nav ? (
+          {a.status === "listed" && a.nav && a.pool ? (
             <Card className="p-5"><TradePanel label={a.label} ticker={ticker(a.label)} price={n(a.sharePriceUsd)} nav={n(a.nav.navPerShareUsd)} halted={a.pool?.halted ?? false} base={loaded.source === "live" ? base : ""} /></Card>
           ) : null}
           <CharterCard a={a} />

@@ -15,6 +15,7 @@ export function TradePanel({ label, ticker, price, nav, halted, base }: { label:
   const a = Number(amount);
   const estShares = side === "buy" ? a / price : a;
   const estUsd = side === "buy" ? a : a * price;
+  const priced = Number.isFinite(price) && price > 0;
   const premium = (price / nav - 1) * 100;
 
   if (halted) {
@@ -86,9 +87,10 @@ export function TradePanel({ label, ticker, price, nav, halted, base }: { label:
           </>
         ) : (
           <>
-            <div className="flex justify-between"><span className="text-muted">Price now</span><span className="num font-medium">{fmtSharePrice(price)}</span></div>
-            <div className="flex justify-between"><span className="text-muted">Against NAV</span><span className="num font-medium">{premium >= 0 ? "+" : "−"}{Math.abs(premium).toFixed(2)}% {premium >= 0 ? "premium" : "discount"}</span></div>
-            <div className="flex justify-between"><span className="text-muted">About</span><span className="num font-medium">{Number.isFinite(estShares) && a > 0 ? (side === "buy" ? `${fmtNum(estShares, 2)} shares` : fmtUsd(estUsd)) : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted">Price now</span><span className="num font-medium">{priced ? fmtSharePrice(price) : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted">Against NAV</span><span className="num font-medium">{priced ? `${premium >= 0 ? "+" : "−"}${Math.abs(premium).toFixed(2)}% ${premium >= 0 ? "premium" : "discount"}` : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted">About</span><span className="num font-medium">{priced && a > 0 ? (side === "buy" ? `${fmtNum(estShares, 2)} shares` : fmtUsd(estUsd)) : "—"}</span></div>
+            {priced ? null : <p className="text-[12px] text-muted">The pool&apos;s price is not read yet; a quote gives the exact price.</p>}
           </>
         )}
       </div>

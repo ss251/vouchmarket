@@ -154,3 +154,12 @@ test("the live feed words an IPO's opening and its ending as two different event
   await expect(bull.filter({ hasText: "ai-bull's IPO auction ended" })).toHaveCount(1);
   await expect(page.getByText(/Cleared at \$1\.1398; 8,000 of 8,000 shares sold, \$9,000 raised/)).toBeVisible();
 });
+
+test("a listed agent whose share price is not read yet can still be quoted", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { noSharePrice: true } });
+  await page.goto("/agents/ai-bull");
+  await expect(page.getByText("The pool's price is not read yet; a quote gives the exact price.")).toBeVisible();
+  await page.getByRole("button", { name: "Get a quote" }).click();
+  await expect(page.getByText("Uniswap v4 AI-BULL/USDC")).toBeVisible();
+  await expect(page.getByText("NaN")).toHaveCount(0);
+});

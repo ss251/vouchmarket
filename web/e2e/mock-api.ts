@@ -11,7 +11,7 @@ const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
 const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false });
 
-const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
+const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
 function push(type: MarketEvent["type"], agent: string, data: unknown): MarketEvent {
   const event = { seq: 4200 + state.emitted.length, type, time: asOf().time, agent, data } as MarketEvent;
@@ -49,6 +49,7 @@ function withState(path: string, body: { data: unknown }): unknown {
     if (url.pathname === "/v1/agents" && url.searchParams.get("status") === "listed") return { ...body, data: [] };
     if (url.pathname === "/v1/prices") return { ...body, data: (body.data as Price[]).map((p) => ({ ...p, sources: { ...p.sources, hyperliquid: null } })) };
   }
+  if (state.noSharePrice && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, sharePriceUsd: null, premiumPct: null } };
   if (url.pathname === "/v1/agents/ai-bull/trades") return { ...body, data: [...state.trades, ...(body.data as Trade[])] };
   if (url.pathname === "/v1/events") {
     const types = url.searchParams.get("types")?.split(",");
@@ -67,7 +68,7 @@ function withState(path: string, body: { data: unknown }): unknown {
 const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__reset": () => {
     for (const c of state.clients) c.end();
-    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, emitted: [], trades: [] });
+    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, emitted: [], trades: [] });
     return {};
   },
   "/__state": (b) => Object.assign(state, b) && {},
