@@ -37,6 +37,8 @@ if [ ! -x /opt/vouch/bin/cloudflared ]; then
 fi
 
 [ -f /etc/vouch/api.env ] || install -m 640 -o root -g vouch "$here/api.env.example" /etc/vouch/api.env
+[ -f /etc/vouch/fleet.env ] || install -m 640 -o root -g vouch "$here/fleet.env.example" /etc/vouch/fleet.env
+install -d -m 700 -o vouch -g vouch /etc/vouch/keys
 
 rm -rf /var/lib/vouch/app.new
 install -d -o vouch -g vouch /var/lib/vouch/app.new
@@ -47,9 +49,13 @@ rm -rf /var/lib/vouch/app.old
 [ -d /var/lib/vouch/app ] && mv /var/lib/vouch/app /var/lib/vouch/app.old
 mv /var/lib/vouch/app.new /var/lib/vouch/app
 
-install -m 644 "$here/vouch-api.service" "$here/vouch-tunnel.service" /etc/systemd/system/
+services="vouch-api vouch-reporter vouch-keeper vouch-fleet"
+for s in $services vouch-tunnel vouch-quicktunnel; do install -m 644 "$here/$s.service" /etc/systemd/system/; done
 systemctl daemon-reload
-systemctl enable vouch-api.service vouch-tunnel.service
-systemctl restart vouch-api.service
-if [ -f /etc/vouch/tunnel.token ]; then systemctl restart vouch-tunnel.service; else echo "tunnel waits for /etc/vouch/tunnel.token"; fi
-systemctl --no-pager --lines=5 status vouch-api.service
+systemctl enable vouch-tunnel.service
+for s in $services; do
+  systemctl enable "$s.service"
+  systemctl restart "$s.service"
+done
+if [ -f /etc/vouch/tunnel.token ]; then systemctl restart vouch-tunnel.service && systemctl disable --now vouch-quicktunnel.service; else echo "tunnel waits for /etc/vouch/tunnel.token"; fi
+for s in $services; do printf '%s: %s\n' "$s" "$(systemctl is-active "$s.service")"; done
