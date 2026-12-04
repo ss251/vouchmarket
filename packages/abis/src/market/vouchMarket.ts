@@ -51,6 +51,19 @@ export const vouchMarketAbi = [
   },
   {
     "type": "function",
+    "name": "MIN_MIGRATION_GAS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "REASON_GUARDIAN",
     "inputs": [],
     "outputs": [
@@ -438,6 +451,32 @@ export const vouchMarketAbi = [
             ]
           }
         ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "migrate",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "migratingShare",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -1080,6 +1119,22 @@ export const vouchMarketAbi = [
     "type": "error",
     "name": "InvalidListing",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MigrationGasTooLow",
+    "inputs": [
+      {
+        "name": "gasLeft",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "needed",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
   },
   {
     "type": "error",
