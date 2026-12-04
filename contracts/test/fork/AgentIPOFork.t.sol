@@ -164,7 +164,10 @@ contract AgentIPOForkTest is Test {
         emit log_named_decimal_uint("clearing price, USDC per share", auction.clearingPrice() * 1e18 / Q96, 6);
         emit log_named_decimal_uint("raised, USDC", raised, 6);
         emit log_named_decimal_uint("to treasury, USDC", toTreasury, 6);
-        emit log_named_decimal_uint("unsold shares to treasury", IERC20(share).balanceOf(address(treasury)), 18);
+        uint256 supplyBefore = IERC20(share).totalSupply();
+        market.burnUnsold(share);
+        emit log_named_decimal_uint("unsold shares burned", supplyBefore - IERC20(share).totalSupply(), 18);
+        assertEq(IERC20(share).balanceOf(address(market)), 0, "unsold shares burned, none left in the market");
         assertGt(toTreasury, raised / 3, "about half the raise reached the treasury");
         assertLt(toTreasury, raised, "the rest seeded the pool");
 
