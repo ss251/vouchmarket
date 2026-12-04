@@ -783,6 +783,38 @@
         "to": "0x36EF72677F5D9db92604AC396E783F3f834715b8",
         "amount": "1000000"
       }
+    },
+    "treasuries": {
+      "ai-bull": {
+        "label": "ai-bull",
+        "index": "1",
+        "account": "0xD04bf277D00e082d1660E4ABAA61143C9089f8F4",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
+        "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
+        "timeLockPeriodSec": "86400",
+        "mintTx": "0xa3ecc584fdce29000ca3f22917c4ada0ceaf1e6f84d163f0888a1b4a0338f398"
+      },
+      "fedwatch": {
+        "label": "fedwatch",
+        "index": "2",
+        "account": "0x5C79989539Dc5F283a0fefce2B2E61ef12DAE6F1",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
+        "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
+        "timeLockPeriodSec": "86400",
+        "mintTx": "0x7b6955e336bf59e6ee1d559b61cf8722850d54f084a672855874bbf4a646c346"
+      },
+      "momentum": {
+        "label": "momentum",
+        "index": "3",
+        "account": "0xc274966E02f3faD328f6c3Dfa5559c9adEd18010",
+        "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "broadcaster": "0x4FF20581b3B55dd08f923E587e807a2bfa999587",
+        "recovery": "0x6c6861903De3B391Ac2911849bb2903A50D9AC42",
+        "timeLockPeriodSec": "86400",
+        "mintTx": "0xdbd6f8ddd1e11d3300e98999c7293aaf944bbb638f01aeb12004a2c1038ab937"
+      }
     }
   }
 }
