@@ -15,7 +15,7 @@ approvals, relays the signed approval through the governed treasury's broadcaste
 
 | Item | Value |
 |---|---|
-| Base URL | Set in the dashboard's environment as `VOUCH_API_URL`. Local default `http://localhost:8790`. The public URL is announced when the server is deployed. |
+| Base URL | `https://vouch-api-production-3bd738b5.up.railway.app` (Sepolia, on Railway; see `deploy/railway/README.md`). The dashboard reads it from `VOUCH_API_URL`. Local default `http://localhost:8790`. |
 | Prefix | Every route starts with `/v1`. Within v1, fields may be added but are never renamed, retyped or removed. |
 | Chain | Sepolia, chain id `11155111`, for every write and every on-chain read the API serves. Robinhood Chain and Hyperliquid are read only, for prices. |
 | Format | JSON, UTF-8. Requests with a body send `Content-Type: application/json`. |
@@ -935,6 +935,8 @@ Everything the stream sends (section 4) is also kept as a list, so a page can ca
 
 The dashboard gets live updates from one Server-Sent Events stream. It needs no library: the
 browser's `EventSource` reconnects on its own and resumes from the last event it saw.
+The hosted server's edge closes a stream after 15 minutes. The browser then reconnects after the
+`retry:` delay and sends `Last-Event-ID`, so no event is lost.
 
 ```
 GET /v1/stream?types=trade,nav,ipo&agent=ai-bull
