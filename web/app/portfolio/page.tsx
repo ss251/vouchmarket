@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AddressForm } from "@/components/AddressForm";
 import { ApprovalActions } from "@/components/ApprovalActions";
+import { ClaimButton } from "@/components/ClaimButton";
+import { RedeemButton } from "@/components/RedeemButton";
 import { Countdown } from "@/components/Countdown";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { TradeRow } from "@/components/TradeRow";
@@ -96,7 +98,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
                       </div>
                       {pos.redeemable ? (
                         <div className="w-full sm:w-auto">
-                          <Link href={`/agents/${label}`} className="flex h-10 items-center justify-center rounded-full bg-accent px-4 text-[14px] font-semibold text-accent-ink">Redeem {fmtUsd(n(pos.redeemable.payoutUsd))}</Link>
+                          {pos.redeemable.open ? <RedeemButton label={label} base={base} text={`Redeem ${fmtUsd(n(pos.redeemable.payoutUsd))}`} /> : <span className="text-[13px] text-muted">Redemption opens after the sale</span>}
                         </div>
                       ) : null}
                       <div className="ml-auto text-right">
@@ -127,6 +129,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
                       <div className="text-right">
                         <div className="num font-semibold">{fmtNum(n(b.filledShares), 2)} shares</div>
                         <div className="num text-[12px] text-muted">{fmtUsd(n(b.spentUsd))} spent</div>
+                        {b.status === "claimable" ? <div className="mt-2"><ClaimButton label={label} base={base} /></div> : null}
                       </div>
                     </li>
                   );

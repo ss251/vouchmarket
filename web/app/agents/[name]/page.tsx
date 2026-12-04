@@ -9,6 +9,8 @@ import { Holdings } from "@/components/Holdings";
 import { IconPayout } from "@/components/Icons";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { PriceChart } from "@/components/PriceChart";
+import { RedeemButton } from "@/components/RedeemButton";
+import { TradePanel } from "@/components/TradePanel";
 import { TradeRow } from "@/components/TradeRow";
 import { AgentMark, Card, Change, DemoNote, ExtLink, Pill, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase, getOrNull } from "@/lib/api";
@@ -160,7 +162,7 @@ export default async function AgentPage({ params }: Props) {
                 <li className="flex justify-between gap-3"><span>Holders redeem at NAV</span><span className="num text-muted">{delisted.redemption ? "open" : "after the sale"}</span></li>
                 <li className="flex justify-between gap-3"><span>ENS name removed</span><span className="num text-muted">{delisted.nameRemovedAt ? fmtDate(delisted.nameRemovedAt) : "when redemption closes"}</span></li>
               </ol>
-              {delisted.redemption ? <Link href="/portfolio" className="mt-4 inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-semibold text-accent-ink">Redeem your shares</Link> : null}
+              {delisted.redemption ? <div className="mt-4"><RedeemButton label={a.label} base={loaded.source === "live" ? base : ""} /></div> : null}
             </Card>
           ) : null}
 
@@ -191,6 +193,9 @@ export default async function AgentPage({ params }: Props) {
           <Strategy a={a} />
         </div>
         <aside className="space-y-6">
+          {a.status === "listed" && a.sharePriceUsd && a.nav ? (
+            <Card className="p-5"><TradePanel label={a.label} ticker={ticker(a.label)} price={n(a.sharePriceUsd)} nav={n(a.nav.navPerShareUsd)} halted={a.pool?.halted ?? false} base={loaded.source === "live" ? base : ""} /></Card>
+          ) : null}
           <CharterCard a={a} />
           <EnsCard a={a} />
           <TreasuryCard a={a} />

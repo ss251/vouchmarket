@@ -3,23 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { shortHex } from "@/lib/format";
-
-type Eip1193 = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown>; on?: (e: string, f: (x: unknown) => void) => void };
-export const SEPOLIA_HEX = "0xaa36a7";
-
-export function provider(): Eip1193 | null {
-  return typeof window !== "undefined" && (window as unknown as { ethereum?: Eip1193 }).ethereum ? (window as unknown as { ethereum: Eip1193 }).ethereum : null;
-}
-
-export async function connect(): Promise<string | null> {
-  const p = provider();
-  if (!p) return null;
-  const accounts = (await p.request({ method: "eth_requestAccounts" })) as string[];
-  try {
-    await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: SEPOLIA_HEX }] });
-  } catch {}
-  return accounts[0] ?? null;
-}
+import { connect, provider } from "@/lib/wallet-api";
 
 export function useAccount(): [string | null, () => Promise<void>, boolean] {
   const [account, setAccount] = useState<string | null>(null);
@@ -31,7 +15,7 @@ export function useAccount(): [string | null, () => Promise<void>, boolean] {
     p.request({ method: "eth_accounts" }).then((a) => setAccount((a as string[])[0] ?? null)).catch(() => {});
     p.on?.("accountsChanged", (a) => setAccount((a as string[])[0] ?? null));
   }, []);
-  return [account, async () => setAccount(await connect()), has];
+  return [account, async () => setAccount(await connect().catch(() => null)), has];
 }
 
 export function WalletButton() {
