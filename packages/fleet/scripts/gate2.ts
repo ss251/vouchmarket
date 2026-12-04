@@ -48,7 +48,7 @@ const summary: Record<string, unknown> = { label, treasury, chain: local ? "sepo
 const PAUSE_MS = local ? 0 : Number(process.env.STEP_PAUSE_SECONDS ?? 0) * 1000;
 const pause = () => (PAUSE_MS > 0 ? Bun.sleep(PAUSE_MS) : Promise.resolve());
 
-if (local) for (const a of [guardian, anyone, ...holders]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
+if (local) for (const a of [guardian, anyone, relayer, agent, ...holders]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
 
 /** Simulates, sends and waits. A public RPC can answer from a node a block behind the last receipt, so a failed simulation is tried again twice, a block apart. */
 async function send(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) {
