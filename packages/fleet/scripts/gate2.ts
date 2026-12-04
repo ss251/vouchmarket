@@ -211,7 +211,8 @@ if (agentId) {
     };
     const uri = registrationFile({ chainId: await pc.getChainId(), agentId, name: file.name, description: file.description, mcp: file.services.find((s) => s.name === "MCP")?.endpoint, delisting });
     const h = await send(agent, erc8004IdentityRegistryAddress, erc8004IdentityRegistryAbi, "setAgentURI", [BigInt(agentId), uri]);
-    const back = readRegistrationFile(await pc.readContract({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [BigInt(agentId)] }));
+    const { blockNumber } = await pc.getTransactionReceipt({ hash: h });
+    const back = readRegistrationFile(await pc.readContract({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [BigInt(agentId)], blockNumber }));
     console.log(`   ERC-8004 agent ${agentId}: active ${back?.active}; "${back?.description.split(". Its name")[0]}"  ${tx(h)}`);
     if (back?.active !== false) throw new Error("the registration file still reads active");
     summary.registry = { agentId, tx: h, active: false, delisting };
@@ -220,9 +221,10 @@ if (agentId) {
 } else console.log(`   ${label} has no ERC-8004 registration in the deployments file`);
 const ownerNow = await pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "findOwner", args: [label] });
 const unregisterTx = ownerNow === zeroAddress ? null : await send(guardian, ensName.registry, userRegistryAbi, "unregister", [BigInt(ensName.tokenId)]);
+const readAt = unregisterTx ? (await pc.getTransactionReceipt({ hash: unregisterTx })).blockNumber : undefined;
 const [owner, resolver] = await Promise.all([
-  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "findOwner", args: [label] }),
-  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "getResolver", args: [label] }),
+  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "findOwner", args: [label], blockNumber: readAt }),
+  pc.readContract({ address: ensName.registry, abi: userRegistryAbi, functionName: "getResolver", args: [label], blockNumber: readAt }),
 ]);
 console.log(`   ${label}.vouchmarket.eth unregistered: owner ${owner}, resolver ${resolver}  ${unregisterTx ? tx(unregisterTx) : "(an earlier run)"}`);
 if (owner !== zeroAddress || resolver !== zeroAddress) throw new Error("the name still resolves after unregister");
