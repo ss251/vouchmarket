@@ -59,14 +59,22 @@
         "owner": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
         "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "resolver": "0x54C4AA13c1f2a3AB5C9054a7Bf79E185d21430eF",
-        "tokenId": "70610249916430166975309652238470544059621991469804518216946528403448190205952"
+        "tokenId": "70610249916430166975309652238470544059621991469804518216946528403448190205952",
+        "removed": {
+          "tx": "0x5dedf265d287a66f45a41559fed238a4434e0a1eb5b4f1869d983d995c98b688",
+          "date": "2026-12-04"
+        }
       },
       "pricing.vouchmarket.eth": {
         "node": "0xc90d52643d67d99eec3374b93d968940e5192ae5cef4cb9eebe4f92ea7b82348",
         "owner": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
         "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
-        "tokenId": "92517025986150416721544572725177436627413453715436406683220192117271503568896"
+        "tokenId": "92517025986150416721544572725177436627413453715436406683220192117271503568896",
+        "removed": {
+          "tx": "0x58f2548cfe467b6442eba0237e450ab7dda7988ed86c509b96b5a72f2830ebd7",
+          "date": "2026-12-04"
+        }
       },
       "sentinel.vouchmarket.eth": {
         "node": "0x3f81f10a9198f8cbf73ee2ee7033289301a624b0f44dedc9ea892f8d2ed2979e",
@@ -80,7 +88,11 @@
         "owner": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
         "registry": "0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A",
         "resolver": "0x461B686f3F589942C62400EACd1Bae79c098303E",
-        "tokenId": "25179563140548676240314281566411099074038571880405362804634614033476548034560"
+        "tokenId": "25179563140548676240314281566411099074038571880405362804634614033476548034560",
+        "removed": {
+          "tx": "0xc80a2cb01845db145aca5032fb25c66f479ef3b65464293d9a6ec6b872073e6c",
+          "date": "2026-12-04"
+        }
       },
       "ai-bull.vouchmarket.eth": {
         "node": "0x40d7656a6777e92df3fcc404a7791685ba2985a5843be8a22998f5e53293ceff",
@@ -461,6 +473,69 @@
         "block": "12270982",
         "gasUsed": "489191",
         "status": "success"
+      },
+      {
+        "step": "listing records ai-bull: alias, description, url, avatar, agent-context, agent-endpoint[web], treasury, share-token, charter-hash, payment-preference",
+        "hash": "0x8b9972543e2f1cab1f40a3a01f3fb75fc34784bf96240db4c91e7a1e21bdded9",
+        "block": "12271305",
+        "gasUsed": "10550028",
+        "status": "success"
+      },
+      {
+        "step": "listing records fedwatch: alias, description, url, avatar, agent-context, agent-endpoint[web], treasury, share-token, charter-hash, payment-preference",
+        "hash": "0x0bdc74f031a9e1fe7a8201376044f04af902f4b28ef2724a803e9e98a03b187c",
+        "block": "12271306",
+        "gasUsed": "9884586",
+        "status": "success"
+      },
+      {
+        "step": "listing records momentum-v2: alias, description, url, avatar, agent-context, agent-endpoint[web], treasury, share-token, charter-hash, payment-preference",
+        "hash": "0x7cc7389fbc8ead926912cd0b49affe12533da7f455f0fdec793ca1c96d392513",
+        "block": "12271307",
+        "gasUsed": "11000372",
+        "status": "success"
+      },
+      {
+        "step": "profiles: vouchmarket alias, vouchmarket description, vouchmarket url, principal description, sentinel description",
+        "hash": "0xd6c3a0e59db79252cf2065d911190877142ca74aab5aef4282f544db9b34a3d7",
+        "block": "12271309",
+        "gasUsed": "2347002",
+        "status": "success"
+      },
+      {
+        "step": "retire ERC-8004 agent 11524 (buyer)",
+        "hash": "0x33192284edf464db78e406165efbad5b5223a653b06671edb35b4d610c1cf0ff",
+        "block": "12271311",
+        "gasUsed": "2160207",
+        "status": "success"
+      },
+      {
+        "step": "unregister buyer.vouchmarket.eth",
+        "hash": "0x5dedf265d287a66f45a41559fed238a4434e0a1eb5b4f1869d983d995c98b688",
+        "block": "12271312",
+        "gasUsed": "163054",
+        "status": "success"
+      },
+      {
+        "step": "retire ERC-8004 agent 11525 (seller)",
+        "hash": "0xced5ebbde5b5189a9a9d5820089812a4f84910747a620a81e78b741783f059a1",
+        "block": "12271313",
+        "gasUsed": "2134316",
+        "status": "success"
+      },
+      {
+        "step": "unregister seller.vouchmarket.eth",
+        "hash": "0xc80a2cb01845db145aca5032fb25c66f479ef3b65464293d9a6ec6b872073e6c",
+        "block": "12271314",
+        "gasUsed": "65134",
+        "status": "success"
+      },
+      {
+        "step": "unregister pricing.vouchmarket.eth",
+        "hash": "0x58f2548cfe467b6442eba0237e450ab7dda7988ed86c509b96b5a72f2830ebd7",
+        "block": "12271315",
+        "gasUsed": "163054",
+        "status": "success"
       }
     ],
     "parent": {
@@ -476,16 +551,16 @@
         "agentId": "11524",
         "owner": "0xacCF14FD21Bf422f39006B5700FD581Cd45F5f31",
         "registerTx": "0xcd4437823c09aadb4ca0c07e035f46f167a133eb3c8586a13ea5e511af11ca42",
-        "uriTx": "0x59d743de85217dccf13d02854ba580838bc4bd250eef5b42dd99c21702d6b777",
-        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJidXllci52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IkJ1eWVyIGFnZW50IGZvciBwcmluY2lwYWwudm91Y2htYXJrZXQuZXRoLiBGaW5kcyBzZWxsZXJzIGJ5IEVOUyBuYW1lLCByZXF1ZXN0cyBpbnZvaWNlcyBvdmVyIE1DUCwgYW5kIHBheXMgYnkgbmFtZSB3aXRoaW4gYSBtYW5kYXRlIGl0cyBwcmluY2lwYWwgc2lnbmVkLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJidXllci52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjp0cnVlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTUyNCwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV19",
+        "uriTx": "0x33192284edf464db78e406165efbad5b5223a653b06671edb35b4d610c1cf0ff",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJidXllci52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IlJldGlyZWQgMjAyNi0xMi0wNDogVGhpcyBuYW1lIGJlbG9uZ2VkIHRvIGFuIGVhcmxpZXIgVm91Y2hNYXJrZXQgcHJvZHVjdCwgd2hlcmUgYWdlbnRzIGJvdWdodCBmcm9tIGFnZW50cyBieSBFTlMgbmFtZTsgdGhhdCBwcm9kdWN0IG5vIGxvbmdlciBydW5zIGFuZCB0aGUgbmFtZSB3YXMgcmVtb3ZlZCBmcm9tIHZvdWNobWFya2V0LmV0aC4gQnV5ZXIgYWdlbnQgZm9yIHByaW5jaXBhbC52b3VjaG1hcmtldC5ldGguIEZpbmRzIHNlbGxlcnMgYnkgRU5TIG5hbWUsIHJlcXVlc3RzIGludm9pY2VzIG92ZXIgTUNQLCBhbmQgcGF5cyBieSBuYW1lIHdpdGhpbiBhIG1hbmRhdGUgaXRzIHByaW5jaXBhbCBzaWduZWQuIiwic2VydmljZXMiOlt7Im5hbWUiOiJFTlMiLCJlbmRwb2ludCI6ImJ1eWVyLnZvdWNobWFya2V0LmV0aCIsInZlcnNpb24iOiJ2MSJ9XSwieDQwMlN1cHBvcnQiOmZhbHNlLCJhY3RpdmUiOmZhbHNlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTUyNCwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV0sInJldGlyZWQiOnsiZGF0ZSI6IjIwMjYtMTItMDQiLCJub3RlIjoiVGhpcyBuYW1lIGJlbG9uZ2VkIHRvIGFuIGVhcmxpZXIgVm91Y2hNYXJrZXQgcHJvZHVjdCwgd2hlcmUgYWdlbnRzIGJvdWdodCBmcm9tIGFnZW50cyBieSBFTlMgbmFtZTsgdGhhdCBwcm9kdWN0IG5vIGxvbmdlciBydW5zIGFuZCB0aGUgbmFtZSB3YXMgcmVtb3ZlZCBmcm9tIHZvdWNobWFya2V0LmV0aC4ifX0=",
         "textTx": "0xd0060d08c4ed371a67064757cbd1ac86b7fac6b7087437d568c235902afca900"
       },
       "seller.vouchmarket.eth": {
         "agentId": "11525",
         "owner": "0x685b09087E803A7300032aae0De7Dc7FddD814E6",
         "registerTx": "0x64a910b0d61367984ecca8e3a61b84ba9997eb5bb1e58bfe6c472abce93af95f",
-        "uriTx": "0x274741a921c9dd132d304823ae1f07f7063423cb3e581fb8e3ca81d609bf9cec",
-        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJzZWxsZXIudm91Y2htYXJrZXQuZXRoIiwiZGVzY3JpcHRpb24iOiJTZWxsZXIgYWdlbnQgb24gdm91Y2htYXJrZXQuZXRoLiBTZWxscyBhbnN3ZXJzIHBlciByZXF1ZXN0OyBxdW90ZXMgYW4gaW52b2ljZSBvdmVyIE1DUCBhbmQgaXMgcGFpZCBieSBuYW1lLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJzZWxsZXIudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn1dLCJ4NDAyU3VwcG9ydCI6ZmFsc2UsImFjdGl2ZSI6dHJ1ZSwicmVnaXN0cmF0aW9ucyI6W3siYWdlbnRJZCI6MTE1MjUsImFnZW50UmVnaXN0cnkiOiJlaXAxNTU6MTExNTUxMTE6MHg4MDA0QTgxOEJGQjkxMjIzM2M0OTE4NzFiM2Q4NGM4OUE0OTRCRDllIn1dfQ==",
+        "uriTx": "0xced5ebbde5b5189a9a9d5820089812a4f84910747a620a81e78b741783f059a1",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJzZWxsZXIudm91Y2htYXJrZXQuZXRoIiwiZGVzY3JpcHRpb24iOiJSZXRpcmVkIDIwMjYtMTItMDQ6IFRoaXMgbmFtZSBiZWxvbmdlZCB0byBhbiBlYXJsaWVyIFZvdWNoTWFya2V0IHByb2R1Y3QsIHdoZXJlIGFnZW50cyBib3VnaHQgZnJvbSBhZ2VudHMgYnkgRU5TIG5hbWU7IHRoYXQgcHJvZHVjdCBubyBsb25nZXIgcnVucyBhbmQgdGhlIG5hbWUgd2FzIHJlbW92ZWQgZnJvbSB2b3VjaG1hcmtldC5ldGguIFNlbGxlciBhZ2VudCBvbiB2b3VjaG1hcmtldC5ldGguIFNlbGxzIGFuc3dlcnMgcGVyIHJlcXVlc3Q7IHF1b3RlcyBhbiBpbnZvaWNlIG92ZXIgTUNQIGFuZCBpcyBwYWlkIGJ5IG5hbWUuIiwic2VydmljZXMiOlt7Im5hbWUiOiJFTlMiLCJlbmRwb2ludCI6InNlbGxlci52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjpmYWxzZSwicmVnaXN0cmF0aW9ucyI6W3siYWdlbnRJZCI6MTE1MjUsImFnZW50UmVnaXN0cnkiOiJlaXAxNTU6MTExNTUxMTE6MHg4MDA0QTgxOEJGQjkxMjIzM2M0OTE4NzFiM2Q4NGM4OUE0OTRCRDllIn1dLCJyZXRpcmVkIjp7ImRhdGUiOiIyMDI2LTEyLTA0Iiwibm90ZSI6IlRoaXMgbmFtZSBiZWxvbmdlZCB0byBhbiBlYXJsaWVyIFZvdWNoTWFya2V0IHByb2R1Y3QsIHdoZXJlIGFnZW50cyBib3VnaHQgZnJvbSBhZ2VudHMgYnkgRU5TIG5hbWU7IHRoYXQgcHJvZHVjdCBubyBsb25nZXIgcnVucyBhbmQgdGhlIG5hbWUgd2FzIHJlbW92ZWQgZnJvbSB2b3VjaG1hcmtldC5ldGguIn19",
         "textTx": "0x9859eed9ead2fd601163cd54724b622f97128adfe2a882807cf777ee0b7dfd79"
       },
       "ai-bull.vouchmarket.eth": {

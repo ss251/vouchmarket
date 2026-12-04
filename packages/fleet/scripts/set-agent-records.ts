@@ -128,8 +128,13 @@ for (const a of agents) {
   await writeEnsSection(ens);
   if (receipt.status !== "success") throw new Error(`${name}: records reverted ${hash}`);
   console.log(`  ok  ${keys.length} records  ${isLocal() ? hash : `https://sepolia.etherscan.io/tx/${hash}`}  gas ${receipt.gasUsed}`);
-  const left = recordChanges(want, await read());
-  const wrong = [...Object.keys(left.texts), ...Object.keys(left.datas)];
+  let wrong: string[] = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await Bun.sleep(4_000);
+    const left = recordChanges(want, await read());
+    wrong = [...Object.keys(left.texts), ...Object.keys(left.datas)];
+    if (!wrong.length) break;
+  }
   if (wrong.length) throw new Error(`${name}: ${wrong.join(", ")} did not read back as written`);
   console.log("  read back through the Universal Resolver: every record matches");
 }
