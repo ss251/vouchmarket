@@ -107,11 +107,11 @@ contract DeployMarket is Script {
         bytes memory args = abi.encode(POOL_MANAGER, d.settlement, cfg.keeper, cfg.deployer);
         (, bytes32 salt) = HookMiner.find(CREATE2_DEPLOYER, flags, type(StockPoolHook).creationCode, args);
         d.stockHook = address(new StockPoolHook{salt: salt}(POOL_MANAGER, d.settlement, cfg.keeper, cfg.deployer));
-        args = abi.encode(POOL_MANAGER, LBP_STRATEGY, d.market);
+        args = abi.encode(POOL_MANAGER, LBP_STRATEGY, d.market, POSITION_MANAGER);
         (, salt) = HookMiner.find(
             CREATE2_DEPLOYER, flags | Hooks.BEFORE_ADD_LIQUIDITY_FLAG, type(DelistingHook).creationCode, args
         );
-        d.delistingHook = address(new DelistingHook{salt: salt}(POOL_MANAGER, LBP_STRATEGY, d.market));
+        d.delistingHook = address(new DelistingHook{salt: salt}(POOL_MANAGER, LBP_STRATEGY, d.market, POSITION_MANAGER));
 
         settlement.setStockPoolHook(d.stockHook);
         settlement.setDelister(d.market);

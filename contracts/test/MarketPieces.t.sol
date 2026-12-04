@@ -33,7 +33,7 @@ contract MarketPiecesTest is CharterFixture {
             uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG)
                 | (uint160(0xDE11) << 144)
         );
-        deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(pm, strategy, market), a);
+        deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(pm, strategy, market, address(0)), a);
         delistingHook = DelistingHook(a);
     }
 

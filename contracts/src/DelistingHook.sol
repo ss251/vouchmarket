@@ -9,8 +9,15 @@ import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {IMsgSender} from "@uniswap/v4-periphery/src/interfaces/IMsgSender.sol";
 
 import {IInitializerHook} from "./interfaces/ILiquidityLaunchpad.sol";
+
+/// @notice What the hook tells the delister (VouchMarket) about positions the strategy mints.
+interface IPositionRecorder {
+    function recordPosition(PoolKey calldata key, uint256 tokenId) external;
+}
 
 /// @title DelistingHook
 /// @notice The hook on every agent-share pool. The Liquidity Launchpad's LBPStrategy creates the
@@ -18,6 +25,10 @@ import {IInitializerHook} from "./interfaces/ILiquidityLaunchpad.sol";
 ///         only that strategy initialize. Once VouchMarket delists the agent, the hook halts every
 ///         swap and liquidity deposit in its pool, so nobody trades shares at a stale price while
 ///         holders redeem at NAV. Liquidity can still be withdrawn.
+///
+///         When the strategy mints a position in one of these pools (through the PositionManager, at
+///         migration), the hook tells VouchMarket its token id, so the market counts only the
+///         positions the IPO created and nobody can register positions of their own in their place.
 contract DelistingHook is BaseHook, IInitializerHook {
     using PoolIdLibrary for PoolKey;
 
@@ -25,6 +36,8 @@ contract DelistingHook is BaseHook, IInitializerHook {
     address public immutable authorized;
     /// @notice The contract that delists agents (VouchMarket).
     address public immutable delister;
+    /// @notice Uniswap's PositionManager, through which the strategy mints the share-pool position.
+    IPositionManager public immutable positionManager;
 
     mapping(PoolId => bool) public halted;
 
@@ -35,9 +48,12 @@ contract DelistingHook is BaseHook, IInitializerHook {
     error OnlyDelister(address caller);
     error ForeignPool();
 
-    constructor(IPoolManager _poolManager, address _authorized, address _delister) BaseHook(_poolManager) {
+    constructor(IPoolManager _poolManager, address _authorized, address _delister, IPositionManager _positionManager)
+        BaseHook(_poolManager)
+    {
         authorized = _authorized;
         delister = _delister;
+        positionManager = _positionManager;
     }
 
     function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
@@ -64,14 +80,19 @@ contract DelistingHook is BaseHook, IInitializerHook {
         return BaseHook.beforeInitialize.selector;
     }
 
-    function _beforeAddLiquidity(address, PoolKey calldata key, ModifyLiquidityParams calldata, bytes calldata)
+    /// @dev PositionManager assigns the token id before it adds the liquidity, so a mint by the
+    ///      strategy is the id just below `nextTokenId`. The market ignores ids that are not its own
+    ///      positions in this pool.
+    function _beforeAddLiquidity(address sender, PoolKey calldata key, ModifyLiquidityParams calldata, bytes calldata)
         internal
-        view
         override
         returns (bytes4)
     {
         PoolId id = key.toId();
         if (halted[id]) revert PoolIsHalted(id);
+        if (sender == address(positionManager) && IMsgSender(sender).msgSender() == authorized) {
+            IPositionRecorder(delister).recordPosition(key, positionManager.nextTokenId() - 1);
+        }
         return BaseHook.beforeAddLiquidity.selector;
     }
 

@@ -17,6 +17,7 @@ import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
@@ -113,7 +114,11 @@ contract AgentIPOForkTest is Test {
             uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG)
                 | (uint160(0xDE11) << 144)
         );
-        deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(PM, LBP_STRATEGY, address(market)), delistAddr);
+        deployCodeTo(
+            "DelistingHook.sol:DelistingHook",
+            abi.encode(PM, LBP_STRATEGY, address(market), POSITION_MANAGER),
+            delistAddr
+        );
         delistingHook = DelistingHook(delistAddr);
 
         vm.startPrank(deployer);
@@ -143,6 +148,8 @@ contract AgentIPOForkTest is Test {
         vm.stopPrank();
 
         treasury = new ContractAccount(agent);
+        vm.prank(deployer);
+        market.approveListing(AI_BULL_NODE, address(treasury), sponsor);
     }
 
     // ---------------------------------------------------------------- Gate 1
@@ -176,9 +183,10 @@ contract AgentIPOForkTest is Test {
         }
 
         uint256[] memory positions = market.positionsOf(share);
-        assertGt(positions.length, 0, "the market holds the share pool position");
-        vm.expectRevert(abi.encodeWithSelector(VouchMarket.InvalidPosition.selector, positions[0]));
-        market.registerPosition(share, positions[0]);
+        assertEq(positions.length, 1, "the hook recorded the one position the strategy minted");
+        assertEq(IERC721(address(POSITION_MANAGER)).ownerOf(positions[0]), address(market));
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.OnlyHook.selector, address(this)));
+        market.recordPosition(sharePool, positions[0]);
         (uint256 lpQuote, uint256 lpShares) = market.poolPositionAmounts(share);
         assertGt(lpQuote, 0, "pool position holds quote");
         assertGt(lpShares, 0, "pool position holds shares");
@@ -187,6 +195,68 @@ contract AgentIPOForkTest is Test {
         uint256 before = IERC20(share).balanceOf(outsider);
         _buyShares(sharePool, share, 100e6);
         assertGt(IERC20(share).balanceOf(outsider), before, "share pool trades after the IPO");
+
+        uint256 foreign = _mintPositionTo(sharePool, share, address(market));
+        assertEq(IERC721(address(POSITION_MANAGER)).ownerOf(foreign), address(market));
+        assertEq(market.positionsOf(share).length, 1, "a position anyone else mints to the market does not count");
+    }
+
+    /// @notice Listing needs the registrar's approval for the node, the treasury and the sponsor, and
+    ///         a treasury backs one listing only.
+    function test_listingNeedsTheRegistrarsApproval() public {
+        VouchMarket.ListingParams memory p = _listingParams(AI_BULL_NODE);
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.NotApproved.selector, AI_BULL_NODE));
+        vm.prank(outsider);
+        market.list(p);
+
+        bytes32 other = keccak256("ai-bear.vouchmarket.eth");
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.OnlyDeployer.selector, outsider));
+        vm.prank(outsider);
+        market.approveListing(other, outsider, outsider);
+
+        vm.prank(sponsor);
+        (address share,) = market.list(p);
+        assertEq(market.shareOfTreasury(address(treasury)), share);
+
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.TreasuryTaken.selector, address(treasury)));
+        vm.prank(deployer);
+        market.approveListing(other, address(treasury), outsider);
+    }
+
+    /// @notice Before migration the raise is outside the treasury, so nobody can delist on NAV. The
+    ///         guardian still can; the migration then fails safe, sends the raise to the treasury, and
+    ///         redemption pays it back to the holders.
+    function test_guardianDelistingBeforeMigrationReturnsTheRaise() public {
+        _adoptCharter();
+        (address share, IContinuousClearingAuction auction, uint256[3] memory bidIds) = _listAndBid();
+        assertEq(market.navPerShare(share), 0, "NAV reads zero before migration");
+
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.NotMigrated.selector, share));
+        vm.prank(outsider);
+        market.delist(share);
+
+        vm.prank(guardian);
+        market.delist(share);
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.NotMigrated.selector, share));
+        market.openRedemption(share);
+
+        ILBPStrategy(LBP_STRATEGY).migrate(address(auction));
+        assertEq(market.positionsOf(share).length, 0, "no share pool position");
+        uint256 raised = auction.currencyRaised();
+        assertEq(usdc.balanceOf(address(treasury)), raised, "the failed migration paid the raise to the treasury");
+        _claim(auction, bidIds);
+
+        market.openRedemption(share);
+        assertEq(usdc.balanceOf(address(market)), raised, "the whole raise is the pot");
+        address holder = bidders[0];
+        uint256 held = IERC20(share).balanceOf(holder);
+        vm.startPrank(holder);
+        IERC20(share).approve(address(market), held);
+        uint256 payout = market.redeem(share, held);
+        vm.stopPrank();
+        uint256 out = IERC20(share).totalSupply() + held - IERC20(share).balanceOf(address(treasury));
+        assertEq(payout, held * raised / out, "holders share the whole raise pro rata");
+        emit log_named_decimal_uint("payout per share after a failed migration, USDC", payout * 1e18 / held, 6);
     }
 
     /// @notice The agent buys tNVDA at the reporter's price under its charter, and the charter
@@ -353,6 +423,8 @@ contract AgentIPOForkTest is Test {
         vm.prank(guardian);
         settlement.liquidate(address(treasury), address(nvda), 0);
         assertEq(nvda.balanceOf(address(treasury)), 0, "holdings liquidated");
+        vm.prank(deployer);
+        nvda.mint(address(treasury), 1e15);
 
         (uint256 lpQuote,) = market.poolPositionAmounts(share);
         assertGt(lpQuote, 0, "the market's pool position holds part of the raise");
@@ -372,7 +444,7 @@ contract AgentIPOForkTest is Test {
         IERC20(share).approve(address(market), held);
         uint256 payout = market.redeem(share, held);
         vm.stopPrank();
-        assertEq(payout, held * (pot * 1e18 / outstanding) / 1e18, "paid at the NAV fixed at redemption");
+        assertEq(payout, held * pot / outstanding, "paid pro rata from the pot fixed at redemption");
         assertApproxEqRel(payout * 1e18 / held, navAtDelist, 0.02e18, "payout per share is the NAV at delisting");
         assertEq(IERC20(share).balanceOf(holder), 0, "shares burned");
         emit log_named_decimal_uint("NAV per share at delisting, USDC", navAtDelist, 6);
@@ -405,11 +477,18 @@ contract AgentIPOForkTest is Test {
     // ---------------------------------------------------------------- IPO
 
     function _runIpo() internal returns (address share, IContinuousClearingAuction auction) {
+        uint256[3] memory bidIds;
+        (share, auction, bidIds) = _listAndBid();
+        ILBPStrategy(LBP_STRATEGY).migrate(address(auction));
+        _claim(auction, bidIds);
+    }
+
+    function _listingParams(bytes32 node) internal view returns (VouchMarket.ListingParams memory) {
         uint64 start = uint64(block.number + 1);
         uint64 end = start + 21;
         uint256 floor = _floorPrice();
-        VouchMarket.ListingParams memory p = VouchMarket.ListingParams({
-            node: AI_BULL_NODE,
+        return VouchMarket.ListingParams({
+            node: node,
             ensName: "ai-bull.vouchmarket.eth",
             name: "ai-bull shares",
             symbol: "BULL",
@@ -428,6 +507,19 @@ contract AgentIPOForkTest is Test {
             poolTickSpacing: SHARE_POOL_SPACING,
             salt: keccak256("ai-bull")
         });
+    }
+
+    function _maxPrices() internal pure returns (uint256[3] memory) {
+        uint256 floor = _floorPrice();
+        return [floor * 150 / 100, floor * 140 / 100, floor * 130 / 100];
+    }
+
+    /// @dev Lists ai-bull, places three bids and rolls to the migration block without migrating.
+    function _listAndBid()
+        internal
+        returns (address share, IContinuousClearingAuction auction, uint256[3] memory bidIds)
+    {
+        VouchMarket.ListingParams memory p = _listingParams(AI_BULL_NODE);
         vm.prank(sponsor);
         address auctionAddr;
         (share, auctionAddr) = market.list(p);
@@ -437,28 +529,52 @@ contract AgentIPOForkTest is Test {
         assertEq(mp.recipient, address(treasury), "raise recipient is the treasury");
         assertEq(mp.poolParameters.hook, address(delistingHook), "pool hook registered");
 
-        vm.roll(start);
-        uint256[3] memory bidIds;
-        uint256[3] memory maxPrices = [floor * 150 / 100, floor * 140 / 100, floor * 130 / 100];
+        vm.roll(p.startBlock);
+        uint256[3] memory maxPrices = _maxPrices();
         uint128[3] memory amounts = [uint128(4_000e6), uint128(3_000e6), uint128(2_000e6)];
         for (uint256 i; i < 3; ++i) {
             bidIds[i] = _bid(auction, bidders[i], maxPrices[i], amounts[i]);
             vm.roll(block.number + 2);
         }
+        vm.roll(p.migrationBlock);
+    }
 
-        vm.roll(end + 1);
-        ILBPStrategy(LBP_STRATEGY).migrate(auctionAddr);
-        uint256 next = POSITION_MANAGER.nextTokenId();
-        for (uint256 id = next - 3; id < next; ++id) {
-            if (IERC721(address(POSITION_MANAGER)).ownerOf(id) == address(market)) market.registerPosition(share, id);
-        }
-
+    function _claim(IContinuousClearingAuction auction, uint256[3] memory bidIds) internal {
+        uint256[3] memory maxPrices = _maxPrices();
         for (uint256 i; i < 3; ++i) {
             if (maxPrices[i] > auction.clearingPrice()) {
                 auction.exitBid(bidIds[i]);
                 auction.claimTokens(bidIds[i]);
             }
         }
+    }
+
+    /// @dev The outsider mints a small full-range position in `key` through the PositionManager,
+    ///      owned by `owner`.
+    function _mintPositionTo(PoolKey memory key, address share, address owner) internal returns (uint256 id) {
+        vm.prank(deployer);
+        usdc.mint(outsider, 10e6);
+        vm.startPrank(outsider);
+        usdc.approve(address(PERMIT2), type(uint256).max);
+        IERC20(share).approve(address(PERMIT2), type(uint256).max);
+        PERMIT2.approve(address(usdc), address(POSITION_MANAGER), type(uint160).max, type(uint48).max);
+        PERMIT2.approve(share, address(POSITION_MANAGER), type(uint160).max, type(uint48).max);
+        bytes memory actions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(
+            key,
+            TickMath.minUsableTick(SHARE_POOL_SPACING),
+            TickMath.maxUsableTick(SHARE_POOL_SPACING),
+            uint256(1e9),
+            type(uint128).max,
+            type(uint128).max,
+            owner,
+            bytes("")
+        );
+        params[1] = abi.encode(key.currency0, key.currency1);
+        id = POSITION_MANAGER.nextTokenId();
+        POSITION_MANAGER.modifyLiquidities(abi.encode(actions, params), block.timestamp);
+        vm.stopPrank();
     }
 
     function _bid(IContinuousClearingAuction auction, address bidder, uint256 maxPrice, uint128 amount)

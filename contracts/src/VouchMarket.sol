@@ -34,11 +34,16 @@ import {
 /// @title VouchMarket
 /// @notice Lists agents through the Uniswap Liquidity Launchpad.
 ///
+///         The registrar (the deployer) approves each listing first: the agent's ENS node, its governed
+///         treasury and the sponsor who may list it. A treasury backs one listing only, and only an
+///         approved treasury may adopt a charter.
+///
 ///         `list` mints the agent's fixed share supply and hands it to Uniswap's LiquidityLauncher
 ///         with the LBPStrategy: the shares are sold in a Continuous Clearing Auction (CCA) in the
 ///         quote token, and when it clears, LBPStrategy opens the agent's v4 share pool at the
 ///         clearing price with this market's DelistingHook. `lpRateMps` of the raise seeds that
-///         pool, and this market holds the pool position for the shareholders until delisting; the
+///         pool, and this market holds the pool position for the shareholders until delisting (the
+///         hook records the positions the strategy mints, so no other position counts); the
 ///         rest of the raise goes to the agent's governed treasury. Shares the auction did not sell
 ///         come back to this market and are burned (`burnUnsold`, open to anyone after the auction).
 ///
@@ -46,8 +51,8 @@ import {
 ///         position, over the shares outside the treasury and that position.
 ///
 ///         When an agent fails, `delist` halts its share pool and its trading: anyone may call it
-///         once NAV per share falls below the charter's floor, and the guardian may call it at any
-///         time. The guardian liquidates the holdings through CharterSettlement (review before
+///         once the share pool is open and NAV per share falls below the charter's floor, and the
+///         guardian may call it at any time after the auction. The guardian liquidates the holdings through CharterSettlement (review before
 ///         settle), `openRedemption` closes the market's pool position (burning its shares), moves the
 ///         treasury's quote balance into this contract and fixes the payout per share, and holders
 ///         `redeem`: they burn shares and receive that payout.
@@ -89,7 +94,14 @@ contract VouchMarket {
         bool unsoldBurned;
         uint8 delistReason;
         uint256 payoutPerShare;
+        uint256 potLeft;
+        uint256 sharesLeft;
         PoolKey sharePool;
+    }
+
+    struct ListingApproval {
+        address treasury;
+        address sponsor;
     }
 
     uint8 public constant REASON_NAV_FLOOR = 1;
@@ -101,12 +113,17 @@ contract VouchMarket {
     CharterSettlement public immutable settlement;
     IPositionManager public immutable positionManager;
     uint256 public constant MAX_POSITIONS = 4;
-    /// @notice Wires the delisting hook once.
+    /// @notice A charter asset worth less than this (1 tUSDC) at the reporter's price does not block
+    ///         redemption, so nobody can stop it by sending a delisted treasury a few wei of a stock.
+    uint256 public constant REDEMPTION_DUST_QUOTE = 1e6;
+    /// @notice The registrar: wires the delisting hook once and approves listings.
     address public immutable deployer;
 
     address public delistingHook;
     mapping(address share => Listing) internal _listings;
     mapping(bytes32 node => address share) public shareOfNode;
+    mapping(address treasury => address share) public shareOfTreasury;
+    mapping(bytes32 node => ListingApproval) public listingApproval;
     mapping(address share => uint256[]) internal _positions;
     mapping(uint256 tokenId => address share) public positionShare;
     address[] public shares;
@@ -121,6 +138,7 @@ contract VouchMarket {
         address sponsor,
         uint256 totalSupply
     );
+    event ListingApproved(bytes32 indexed node, address indexed treasury, address indexed sponsor);
     event UnsoldSharesBurned(address indexed share, uint256 amount);
     event PositionRegistered(address indexed share, uint256 indexed tokenId);
     event Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare);
@@ -133,6 +151,12 @@ contract VouchMarket {
     error InvalidListing();
     error AuctionNotRegistered();
     error NodeTaken(bytes32 node);
+    error NotApproved(bytes32 node);
+    error TreasuryTaken(address treasury);
+    error OnlyHook(address caller);
+    error NotMigrated(address share);
+    error NothingToRedeem(address share);
+    error ExceedsOutstanding(uint256 amount, uint256 sharesLeft);
     error UnknownShare(address share);
     error AlreadyDelisted(address share);
     error NotDelisted(address share);
@@ -141,7 +165,6 @@ contract VouchMarket {
     error RedemptionNotOpen(address share);
     error TreasuryCannotRedeem();
     error ZeroShares();
-    error InvalidPosition(uint256 tokenId);
     error AuctionNotOver(uint64 endBlock);
 
     constructor(
@@ -166,11 +189,28 @@ contract VouchMarket {
         delistingHook = hook;
     }
 
-    /// @notice List an agent: mint its shares and open its IPO on the Liquidity Launchpad.
+    /// @notice The registrar approves one listing: `sponsor` may list the agent at `node` with
+    ///         `treasury` as its governed treasury. It also lets that treasury adopt a charter.
+    function approveListing(bytes32 node, address treasury, address sponsor) external {
+        if (msg.sender != deployer) revert OnlyDeployer(msg.sender);
+        if (node == bytes32(0) || shareOfNode[node] != address(0)) revert NodeTaken(node);
+        if (treasury == address(0) || sponsor == address(0)) revert InvalidListing();
+        if (shareOfTreasury[treasury] != address(0)) revert TreasuryTaken(treasury);
+        listingApproval[node] = ListingApproval({treasury: treasury, sponsor: sponsor});
+        settlement.approveTreasury(treasury);
+        emit ListingApproved(node, treasury, sponsor);
+    }
+
+    /// @notice List an agent: mint its shares and open its IPO on the Liquidity Launchpad. Only the
+    ///         sponsor the registrar approved for this node and treasury may call it.
     function list(ListingParams calldata p) external returns (address share, address auction) {
         if (delistingHook == address(0)) revert HookNotSet();
         if (p.treasury == address(0) || p.lpRateMps == 0 || p.lpRateMps > 1e7) revert InvalidListing();
         if (p.node == bytes32(0) || shareOfNode[p.node] != address(0)) revert NodeTaken(p.node);
+        if (shareOfTreasury[p.treasury] != address(0)) revert TreasuryTaken(p.treasury);
+        ListingApproval memory a = listingApproval[p.node];
+        if (a.treasury != p.treasury || a.sponsor != msg.sender) revert NotApproved(p.node);
+        delete listingApproval[p.node];
 
         share = address(new AgentShare(p.name, p.symbol, p.totalSupply, address(this), p.treasury));
 
@@ -195,9 +235,12 @@ contract VouchMarket {
             unsoldBurned: false,
             delistReason: 0,
             payoutPerShare: 0,
+            potLeft: 0,
+            sharesLeft: 0,
             sharePool: key
         });
         shareOfNode[p.node] = share;
+        shareOfTreasury[p.treasury] = share;
         shares.push(share);
         emit AgentListed(
             p.node, share, p.treasury, p.ensName, auction, PoolId.unwrap(key.toId()), msg.sender, p.totalSupply
@@ -222,16 +265,20 @@ contract VouchMarket {
 
     // ---------------------------------------------------------------- pool position
 
-    /// @notice Record a share-pool position LBPStrategy minted to this market at migration.
-    ///         Anyone may call it; the position must be this market's and in the agent's share pool.
-    function registerPosition(address share, uint256 tokenId) external {
-        Listing storage l = _listing(share);
-        if (positionShare[tokenId] != address(0) || _positions[share].length >= MAX_POSITIONS) {
-            revert InvalidPosition(tokenId);
-        }
-        if (IERC721(address(positionManager)).ownerOf(tokenId) != address(this)) revert InvalidPosition(tokenId);
-        (PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
-        if (PoolId.unwrap(key.toId()) != PoolId.unwrap(l.sharePool.toId())) revert InvalidPosition(tokenId);
+    /// @notice The DelistingHook reports each position LBPStrategy mints in a share pool at
+    ///         migration. The market keeps the ones it owns in that agent's pool. It never reverts on
+    ///         the position itself, so it cannot make a migration fail.
+    function recordPosition(PoolKey calldata key, uint256 tokenId) external {
+        if (msg.sender != delistingHook) revert OnlyHook(msg.sender);
+        address share =
+            Currency.unwrap(key.currency0) == quote ? Currency.unwrap(key.currency1) : Currency.unwrap(key.currency0);
+        Listing storage l = _listings[share];
+        bytes32 poolId = PoolId.unwrap(key.toId());
+        if (l.treasury == address(0) || poolId != PoolId.unwrap(l.sharePool.toId())) return;
+        if (positionShare[tokenId] != address(0) || _positions[share].length >= MAX_POSITIONS) return;
+        (PoolKey memory posKey,) = positionManager.getPoolAndPositionInfo(tokenId);
+        if (PoolId.unwrap(posKey.toId()) != poolId) return;
+        if (IERC721(address(positionManager)).ownerOf(tokenId) != address(this)) return;
         positionShare[tokenId] = share;
         _positions[share].push(tokenId);
         emit PositionRegistered(share, tokenId);
@@ -294,8 +341,9 @@ contract VouchMarket {
 
     // ---------------------------------------------------------------- delisting and redemption
 
-    /// @notice Delist an agent: halt its share pool and its trading for good. Anyone may call it
-    ///         when NAV per share is below the charter's floor; the guardian may call it any time.
+    /// @notice Delist an agent: halt its share pool and its trading for good. After the auction,
+    ///         the guardian may call it any time; anyone may call it once the share pool is open and
+    ///         NAV per share is below the charter's floor.
     function delist(address share) external {
         Listing storage l = _listing(share);
         if (l.delisted) revert AlreadyDelisted(share);
@@ -305,10 +353,12 @@ contract VouchMarket {
         uint8 reason;
         if (msg.sender == c.guardian && c.guardian != address(0)) {
             reason = REASON_GUARDIAN;
-        } else if (nav < c.navFloorPerShare) {
-            reason = REASON_NAV_FLOOR;
         } else {
-            revert AboveNavFloor(nav, c.navFloorPerShare);
+            if (_positions[share].length == 0) revert NotMigrated(share);
+            if (nav >= c.navFloorPerShare || outstandingShares(share) == 0) {
+                revert AboveNavFloor(nav, c.navFloorPerShare);
+            }
+            reason = REASON_NAV_FLOOR;
         }
         l.delisted = true;
         l.delistReason = reason;
@@ -317,15 +367,22 @@ contract VouchMarket {
         emit Delisted(l.node, reason, nav);
     }
 
-    /// @notice Once every charter asset is liquidated, move the treasury's quote balance into this
-    ///         contract and fix the payout per share. Anyone may call it.
+    /// @notice Once LBPStrategy has migrated the IPO and every charter asset is liquidated (down to
+    ///         dust), move the treasury's quote balance into this contract and fix the payout. Anyone
+    ///         may call it.
     function openRedemption(address share) external {
         Listing storage l = _listing(share);
         if (!l.delisted) revert NotDelisted(share);
         if (l.redemptionOpen) revert AlreadySet();
+        if (ILBPStrategy(lbpStrategy).registeredPoolIds(PoolId.unwrap(l.sharePool.toId())) != address(0)) {
+            revert NotMigrated(share);
+        }
         address[] memory assets = settlement.charterOf(l.treasury).assets;
         for (uint256 i; i < assets.length; ++i) {
-            if (IERC20(assets[i]).balanceOf(l.treasury) != 0) revert NotLiquidated(assets[i]);
+            address a = assets[i];
+            uint256 value =
+                IERC20(a).balanceOf(l.treasury) * settlement.feed().priceOf(a).price / settlement.assetUnit(a);
+            if (value >= REDEMPTION_DUST_QUOTE) revert NotLiquidated(a);
         }
         uint256 before = IERC20(quote).balanceOf(address(this));
         _closePositions(share, l.sharePool);
@@ -333,20 +390,27 @@ contract VouchMarket {
         settlement.sweepToRedemption(l.treasury);
         uint256 pot = IERC20(quote).balanceOf(address(this)) - before;
         uint256 out = IERC20(share).totalSupply() - IERC20(share).balanceOf(l.treasury);
+        if (out == 0) revert NothingToRedeem(share);
         l.redemptionOpen = true;
-        l.payoutPerShare = out == 0 ? 0 : pot * 1e18 / out;
+        l.payoutPerShare = pot * 1e18 / out;
+        l.potLeft = pot;
+        l.sharesLeft = out;
         emit RedemptionOpened(l.node, pot, out, l.payoutPerShare);
     }
 
-    /// @notice Burn `amount` shares for their payout at the NAV fixed when redemption opened.
+    /// @notice Burn `amount` shares for their pro-rata part of the pot fixed when redemption opened.
+    ///         Each listing pays only from its own pot, and only for the shares counted then.
     function redeem(address share, uint256 amount) external returns (uint256 payout) {
         Listing storage l = _listing(share);
         if (!l.redemptionOpen) revert RedemptionNotOpen(share);
         if (msg.sender == l.treasury) revert TreasuryCannotRedeem();
         if (amount == 0) revert ZeroShares();
+        if (amount > l.sharesLeft) revert ExceedsOutstanding(amount, l.sharesLeft);
         IERC20(share).safeTransferFrom(msg.sender, address(this), amount);
         AgentShare(share).burn(amount);
-        payout = amount * l.payoutPerShare / 1e18;
+        payout = amount * l.potLeft / l.sharesLeft;
+        l.potLeft -= payout;
+        l.sharesLeft -= amount;
         IERC20(quote).safeTransfer(msg.sender, payout);
         emit Redeemed(l.node, msg.sender, amount, payout);
     }

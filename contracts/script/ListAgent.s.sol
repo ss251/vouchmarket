@@ -9,8 +9,11 @@ import {VouchMarket} from "../src/VouchMarket.sol";
 ///         Continuous Clearing Auction in tUSDC that starts next block; when it ends, LBPStrategy opens
 ///         the share pool. Prints the share, the auction and the blocks to migrate and claim at.
 ///
+///         The registrar must have approved the listing (`approveListing(node, treasury, sponsor)`);
+///         set REGISTRAR_PRIVATE_KEY to approve it in the same run.
+///
 ///         Env: SPONSOR_PRIVATE_KEY, TREASURY, ENS_NAME (for example ai-bull.vouchmarket.eth), SYMBOL;
-///         optional DEPLOYMENTS_OUT (default ../deployments/sepolia.json, read for `market.VouchMarket`),
+///         optional REGISTRAR_PRIVATE_KEY, DEPLOYMENTS_OUT (default ../deployments/sepolia.json, read for `market.VouchMarket`),
 ///         SUPPLY (whole shares, default 10000), RESERVED_FOR_LP (whole shares, default 2000),
 ///         FLOOR_QUOTE (tUSDC base units per whole share, default 1000000 = $1), AUCTION_BLOCKS
 ///         (default 25), LP_RATE_MPS (share of the raise that seeds the pool, default 5000000 = 50%).
@@ -55,6 +58,8 @@ contract ListAgent is Script {
             salt: keccak256(bytes(ensName))
         });
 
+        _approve(market, p, vm.addr(pk));
+
         vm.startBroadcast(pk);
         (share, auction) = market.list(p);
         vm.stopBroadcast();
@@ -64,6 +69,13 @@ contract ListAgent is Script {
         console2.log("bids open at block", start);
         console2.log("auction ends at block", end);
         console2.log("migrate and claim from block", end + 1);
+    }
+
+    function _approve(VouchMarket market, VouchMarket.ListingParams memory p, address sponsor) internal {
+        uint256 registrarPk = vm.envOr("REGISTRAR_PRIVATE_KEY", uint256(0));
+        if (registrarPk == 0) return;
+        vm.broadcast(registrarPk);
+        market.approveListing(p.node, p.treasury, sponsor);
     }
 
     /// @dev 70% of the shares released evenly over all but the last block, the rest in the last
