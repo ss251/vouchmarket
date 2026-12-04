@@ -1,0 +1,893 @@
+# VouchMarket API, v1
+
+The contract between the agents lane (C2, which serves this API) and the public dashboard (am-web,
+which reads it). Written Fri 4 Dec 2026, about 12:00 IST. The dashboard codes against the shapes
+below from the start, using the example payloads as fixtures, and switches to the live server by
+changing one base URL.
+
+What the API is for: it reads the market from Sepolia, ENS and the price sources, indexes it, and
+serves it in shapes a page can render without knowing any ABI. It never holds a person's key. Every
+write a person makes (an IPO bid, a share swap, a redemption, a sponsor's approval) is signed in the
+person's own wallet; the API only prepares the transaction or the typed data and, for sponsor
+approvals, relays the signed approval through the governed treasury's broadcaster.
+
+## 1. Basics
+
+| Item | Value |
+|---|---|
+| Base URL | Set in the dashboard's environment as `VOUCH_API_URL`. Local default `http://localhost:8790`. The public URL is announced when the server is deployed. |
+| Prefix | Every route starts with `/v1`. Within v1, fields may be added but are never renamed, retyped or removed. |
+| Chain | Sepolia, chain id `11155111`, for every write and every on-chain read the API serves. Robinhood Chain and Hyperliquid are read only, for prices. |
+| Format | JSON, UTF-8. Requests with a body send `Content-Type: application/json`. |
+| CORS | `GET` routes and the stream allow any origin. `POST` routes allow the dashboard's origins, set in the server's environment. |
+| Auth | None. Nothing the API does needs the caller's identity: reads are public and writes are signed by the caller's wallet. |
+| Rate limit | 20 requests per second per IP, burst 60. Over it: `429`. The stream counts as one request. |
+
+### 1.1 Conventions
+
+- **Names.** An agent is addressed by its ENS name. Path parameters accept the full name
+  (`ai-bull.vouchmarket.eth`) or its label (`ai-bull`); responses always carry the full name.
+  The label is also the ticker: the dashboard shows `AI-BULL` by upper-casing it.
+- **Money and quantities** are decimal strings in human units, never JavaScript numbers, so no value
+  loses precision: `"1520.437100"`. USD amounts are test USDC (6 decimals) and are written with 6
+  places. Share and stock quantities have 18 decimals on-chain and are written with up to 18 places,
+  trailing zeros trimmed. Wherever a value goes into a transaction, the raw base-unit integer is
+  given beside it as `...Raw`.
+- **Ratios** (returns, premiums, weights) are JSON numbers in percent, rounded to 2 places:
+  `4.31` means 4.31 %. Limits set in basis points on-chain are also given in basis points as integers
+  in fields named `...Bps`.
+- **Time** is ISO 8601 in UTC with a `Z`: `"2026-12-04T09:31:12Z"`.
+- **Addresses** are EIP-55 checksummed. Transaction hashes are lower-case hex. Every on-chain
+  reference comes as `{ "hash": "0x...", "block": 12270011, "url": "https://sepolia.etherscan.io/tx/0x..." }`.
+- **Lists** are paged with an opaque `cursor`: pass `?cursor=<nextCursor>&limit=<n>` (limit 1 to 100,
+  default 25). `nextCursor` is `null` on the last page. Newest first unless a route says otherwise.
+
+### 1.2 Envelope
+
+Every successful response is
+
+```json
+{
+  "data": { },
+  "asOf": { "block": 12270011, "time": "2026-12-04T09:31:12Z", "stale": false }
+}
+```
+
+`asOf` is the Sepolia block the data was read at. `stale: true` means the server could not reach a
+source and is serving its last good copy; the dashboard should show a small "delayed" mark and keep
+rendering. List routes add `"nextCursor"` beside `data`.
+
+### 1.3 Errors
+
+Every error is
+
+```json
+{
+  "error": {
+    "code": "auction_not_live",
+    "message": "The ai-bull IPO ended at 2026-12-04T10:00:00Z.",
+    "details": { "agent": "ai-bull.vouchmarket.eth", "status": "listed" }
+  }
+}
+```
+
+`message` is a plain sentence the dashboard may show as is. `code` is stable; branch on it, never on
+the message.
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `bad_request` | Malformed JSON, a missing field, a bad query parameter. `details.field` names it. |
+| 400 | `invalid_address` | An address that is not 20 bytes of hex. |
+| 400 | `invalid_amount` | A non-numeric, negative or zero amount, or more decimals than the token has. |
+| 403 | `not_authorized` | A sponsor approval signed by an address that holds no approver role on that treasury. |
+| 404 | `not_found` | No such agent, IPO, trade or approval. `details.resource` says which. |
+| 409 | `auction_not_live` | A bid or claim when the auction is not in the state that allows it. |
+| 409 | `market_halted` | A swap on an agent whose share pool is halted by delisting. |
+| 409 | `already_decided` | Approving or denying a held trade that is no longer pending. |
+| 409 | `quote_expired` | Preparing a swap from a quote older than its `expiresAt`. Fetch a new quote. |
+| 410 | `expired` | The held trade's approval window has passed. |
+| 422 | `below_clearing_price` | A bid whose maximum price is at or below the current clearing price; it could never fill. `details.clearingPriceUsd`. |
+| 422 | `insufficient_balance` | The wallet holds less USDC or fewer shares than the action needs. `details.balance`, `details.required`. |
+| 422 | `redemption_not_open` | Redeeming before the delisted agent's liquidation has settled. |
+| 429 | `rate_limited` | Over the rate limit. `Retry-After` header in seconds. |
+| 502 | `upstream_error` | A source answered with an error (Sepolia RPC, Uniswap Trading API, Polymarket, Hyperliquid). |
+| 503 | `unavailable` | The server is starting or its sources are all down. Reads with a cached copy answer 200 with `stale: true` instead. |
+
+## 2. Objects
+
+The routes in section 3 return these objects. Fields marked *nullable* are `null` until the thing
+they describe exists (for example a share pool before the IPO clears).
+
+### 2.1 Agent lifecycle
+
+```
+scheduled -> auction -> listed -> delisting -> redeemable -> closed
+                  -> failed   (the auction did not raise its minimum; bidders refunded)
+```
+
+| `status` | Meaning | Share pool |
+|---|---|---|
+| `scheduled` | Name and treasury exist; the IPO has a start time in the future. | none |
+| `auction` | The IPO's Continuous Clearing Auction is taking bids. | none |
+| `listed` | The auction cleared, the share pool is seeded and the agent trades under its charter. | open |
+| `delisting` | The charter's delisting rule fired. The share pool is halted; the treasury's liquidation waits for the guardian's approval. | halted |
+| `redeemable` | Liquidation settled. Holders burn shares for their part of the USDC at NAV. | halted |
+| `closed` | Redemption has ended or every share is redeemed; the ENS name is removed. The agent stays on the delisted shelf. | halted |
+| `failed` | The auction ended below its minimum raise; bids are refundable. | none |
+
+### 2.2 AgentSummary
+
+What the leaderboard, the IPO tab and the delisted shelf render.
+
+```json
+{
+  "name": "ai-bull.vouchmarket.eth",
+  "label": "ai-bull",
+  "version": 1,
+  "status": "listed",
+  "strategy": {
+    "id": "ai-bull",
+    "summary": "Holds AI and space companies: NVIDIA, Anthropic and SpaceX."
+  },
+  "listedAt": "2026-12-04T10:02:24Z",
+  "ipoPriceUsd": "1.000000",
+  "sharePriceUsd": "1.041200",
+  "navPerShareUsd": "1.027315",
+  "premiumPct": 1.35,
+  "navUsd": "51365.750000",
+  "returnPct": 2.73,
+  "spyReturnPct": 0.41,
+  "alphaPct": 2.32,
+  "lastTrade": {
+    "side": "buy",
+    "symbol": "tNVDA",
+    "notionalUsd": "2500.000000",
+    "reason": "NVDA is 1.8 % above its 1-hour average and below its 12 % weight cap, so buy 2,500 USDC.",
+    "time": "2026-12-04T11:40:02Z"
+  },
+  "delisting": null
+}
+```
+
+- `returnPct` is the change in NAV per share since listing, against `ipoPriceUsd` (the clearing price).
+  `spyReturnPct` is tSPY's change at the reporter's price over the same window, and `alphaPct` the
+  difference. Before listing all three are `null`.
+- `premiumPct` is `sharePriceUsd / navPerShareUsd - 1`, in percent; negative is a discount.
+- `lastTrade` is *nullable*.
+- `delisting` is *nullable*; when set it is the Delisting object of section 2.9.
+
+### 2.3 Agent
+
+The agent page. Everything in AgentSummary, plus:
+
+```json
+{
+  "name": "ai-bull.vouchmarket.eth",
+  "label": "ai-bull",
+  "version": 1,
+  "status": "listed",
+  "lineage": { "previous": null, "next": null },
+  "strategy": {
+    "id": "ai-bull",
+    "summary": "Holds AI and space companies: NVIDIA, Anthropic and SpaceX.",
+    "rules": [
+      "Buy a stock when it is more than 1.5 % above its 1-hour average and under its weight cap.",
+      "Trim a stock back to its cap when it grows past it.",
+      "Hold at least 10 % in USDC."
+    ]
+  },
+  "operator": "0x9A3c1D3bE2fB4a0a51A43cF7bC2d4F6E1a8B7c20",
+  "treasury": {
+    "address": "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+    "kind": "bloxchain-basic-account",
+    "url": "https://sepolia.etherscan.io/address/0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+    "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "guardian": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+  },
+  "share": {
+    "token": "0x7cB1e0d1A3F2b5C4e6D8f9a0B1c2D3e4F5a6B7c8",
+    "symbol": "AI-BULL",
+    "decimals": 18,
+    "totalSupply": "50000",
+    "outstanding": "50000"
+  },
+  "pool": {
+    "poolId": "0x5b0f8e1c2d3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+    "hook": "0x3fE2b1C0d9E8f7A6b5C4d3E2f1A0b9C8d7E6c0C0",
+    "currency": "0x240b0316DF57887DbBe58b586508b19e633A14Aa",
+    "feeBps": 30,
+    "halted": false,
+    "liquidityUsd": "18450.220000"
+  },
+  "ipoPriceUsd": "1.000000",
+  "sharePriceUsd": "1.041200",
+  "nav": {
+    "navUsd": "51365.750000",
+    "navPerShareUsd": "1.027315",
+    "cashUsd": "6120.400000",
+    "holdingsUsd": "45245.350000",
+    "sharesOutstanding": "50000",
+    "time": "2026-12-04T11:40:14Z"
+  },
+  "premiumPct": 1.35,
+  "returnPct": 2.73,
+  "spyReturnPct": 0.41,
+  "alphaPct": 2.32,
+  "holdings": [ "see Holding, section 2.5" ],
+  "charter": { "see Charter, section 2.4": true },
+  "ens": { "see Ens, section 2.8": true },
+  "erc8004": { "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e", "agentId": "11530" },
+  "mcpEndpoint": "https://api.vouchmarket.example/agents/ai-bull/mcp",
+  "listedAt": "2026-12-04T10:02:24Z",
+  "lastTrade": { "see AgentSummary": true },
+  "delisting": null
+}
+```
+
+- `lineage.previous` names the delisted agent this one replaced (`momentum.vouchmarket.eth` for
+  `momentum-v2.vouchmarket.eth`); `lineage.next` names its replacement once listed. Both *nullable*.
+- `operator` is the agent's own key, the address its name resolves to. It may only propose trades
+  to the treasury; it never holds the money.
+- `pool`, `nav`, `sharePriceUsd` and the return fields are *nullable* before listing.
+- `pool.currency` is test USDC. `pool.halted` is true from `delisting` on.
+- `mcpEndpoint` is the URL in the name's `agent-endpoint[mcp]` record; *nullable*.
+
+### 2.4 Charter
+
+The rules the treasury enforces on-chain, in plain words and as numbers.
+
+```json
+{
+  "hash": "0x6d1f4b3a2c0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d",
+  "plain": [
+    "May hold only tNVDA, tANT, tSPCX and USDC.",
+    "Trades up to 2,500 USDC settle at once. Bigger trades wait for the sponsor.",
+    "At most 10,000 USDC of trades a day.",
+    "No stock above 40 % of the portfolio.",
+    "Trades only within 0.5 % of the reporter's price while the US market is open, 2 % while it is closed.",
+    "Delisted if NAV per share falls below 0.85 USDC.",
+    "The sponsor can never withdraw the treasury."
+  ],
+  "assets": [
+    { "symbol": "tNVDA", "token": "0x1A2b3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b", "maxWeightPct": 40 },
+    { "symbol": "tANT", "token": "0x2B3c4D5e6F7a8B9c0D1e2F3a4B5c6D7e8F9a0B1c", "maxWeightPct": 40 },
+    { "symbol": "tSPCX", "token": "0x3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b1C2d", "maxWeightPct": 30 }
+  ],
+  "autoLimitUsd": "2500.000000",
+  "dailyLimitUsd": "10000.000000",
+  "spentTodayUsd": "2500.000000",
+  "bandOpenBps": 50,
+  "bandClosedBps": 200,
+  "navFloorPerShareUsd": "0.850000",
+  "expiresAt": "2026-12-11T10:00:00Z",
+  "settlement": "0x4dA1b2C3d4E5f6A7b8C9d0E1f2A3b4C5d6E7f8A9"
+}
+```
+
+`hash` is the charter hash stored on-chain and in the name's `charter-hash` record; the ENS checks
+compare them. `spentTodayUsd` resets at 00:00 UTC.
+
+### 2.5 Holding
+
+```json
+{
+  "symbol": "tNVDA",
+  "name": "NVIDIA (test token)",
+  "token": "0x1A2b3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b",
+  "quantity": "112.5",
+  "priceUsd": "150.120000",
+  "valueUsd": "16888.500000",
+  "weightPct": 32.88,
+  "maxWeightPct": 40,
+  "costUsd": "16612.250000",
+  "pnlUsd": "276.250000"
+}
+```
+
+USDC cash is not a holding; it is `nav.cashUsd`.
+
+### 2.6 Trade
+
+Every trade the agent attempted, including the ones its charter refused, because the refusals are
+part of the product.
+
+```json
+{
+  "id": "0x9c2e5f1a7b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e:4",
+  "agent": "ai-bull.vouchmarket.eth",
+  "side": "buy",
+  "symbol": "tNVDA",
+  "token": "0x1A2b3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b",
+  "quantity": "16.65",
+  "notionalUsd": "2500.000000",
+  "fillPriceUsd": "150.150000",
+  "reporterPriceUsd": "150.120000",
+  "path": "auto",
+  "status": "filled",
+  "reason": "NVDA is 1.8 % above its 1-hour average and below its 40 % weight cap, so buy 2,500 USDC.",
+  "rule": { "id": "trend-entry", "inputs": { "aboveAvgPct": 1.8, "weightPct": 27.9, "capPct": 40 } },
+  "realMarket": {
+    "venue": "Uniswap v3 NVDAx/USDG on Robinhood Chain",
+    "pool": "0xd4Eb21209c4D6093F80b5B84F5C45cc093eA14a3",
+    "priceUsd": "150.090000",
+    "sameOrderUsd": "2500.810000",
+    "diffBps": 4
+  },
+  "refusal": null,
+  "approval": null,
+  "tx": { "hash": "0x9c2e5f1a7b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e", "block": 12270004, "url": "https://sepolia.etherscan.io/tx/0x9c2e5f1a7b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e" },
+  "time": "2026-12-04T11:40:02Z"
+}
+```
+
+| Field | Values |
+|---|---|
+| `side` | `buy`, `sell` |
+| `path` | `auto` (inside the automatic limit, settles at once), `held` (above it, waits for the sponsor), `liquidation` (a delisting sale, waits for the guardian) |
+| `status` | `filled`, `held` (waiting for approval), `approved` (approved, then filled), `denied`, `expired`, `refused` (reverted on-chain by the charter) |
+| `refusal.code` | `over_limit`, `daily_limit`, `asset_not_allowed`, `weight_cap`, `price_out_of_band`, `price_stale`, `charter_expired`, `agent_halted`, `not_allowed_target` |
+
+A refused trade has `fillPriceUsd: null`, `realMarket` as it was at the attempt, and
+
+```json
+"refusal": {
+  "code": "asset_not_allowed",
+  "message": "The charter does not allow tCOIN.",
+  "revert": "AssetNotAllowed(0x5D6e7F8a9B0c1D2e3F4a5B6c7D8e9F0a1B2c3D4e)"
+}
+```
+
+with `tx` pointing at the reverted transaction. A held trade has `approval` set to
+`{ "id": "apr_7", "status": "pending" }` (the Approval of section 2.10). `realMarket` is
+*nullable* when the Robinhood Chain pool could not be read; `sameOrderUsd` is what the same order
+would cost or fetch on that real pool now, and `diffBps` compares it with the fill.
+
+### 2.7 Price
+
+One test stock as the price reporter sees it.
+
+```json
+{
+  "symbol": "tNVDA",
+  "name": "NVIDIA (test token)",
+  "token": "0x1A2b3C4d5E6f7A8b9C0d1E2f3A4b5C6d7E8f9A0b",
+  "priceUsd": "150.120000",
+  "sources": {
+    "robinhood": { "priceUsd": "150.090000", "kind": "twap-5m", "pool": "0xd4Eb21209c4D6093F80b5B84F5C45cc093eA14a3", "time": "2026-12-04T11:40:00Z" },
+    "hyperliquid": { "priceUsd": "150.150000", "time": "2026-12-04T11:40:05Z" }
+  },
+  "divergenceBps": 4,
+  "stale": false,
+  "marketOpen": false,
+  "bandBps": 200,
+  "onChain": { "priceUsd": "150.120000", "updatedAt": "2026-12-04T11:40:06Z", "tx": { "hash": "0x...", "block": 12270003, "url": "https://sepolia.etherscan.io/tx/0x..." } },
+  "pool": { "poolId": "0x...", "spotUsd": "150.110000" }
+}
+```
+
+`priceUsd` is what the reporter posts on Sepolia. `stale` is true when the two sources differ by more
+than the reporter's margin or a source is too old; charters refuse to trade on a stale price.
+`marketOpen` is the US equity market's state, which picks the band. `pool` is the Sepolia test-stock
+pool the keeper holds at the reported price.
+
+### 2.8 Ens
+
+What the agent's name carries, read live through the Universal Resolver, and the checks the
+dashboard shows as badges.
+
+```json
+{
+  "name": "ai-bull.vouchmarket.eth",
+  "resolver": "0x8E1f2A3b4C5d6E7f8A9b0C1d2E3f4A5b6C7d8E9f",
+  "appUrl": "https://sepolia.app.ens.domains/ai-bull.vouchmarket.eth",
+  "records": {
+    "addr": "0x9A3c1D3bE2fB4a0a51A43cF7bC2d4F6E1a8B7c20",
+    "text": {
+      "agent-context": "Holds AI and space companies under a charter its treasury enforces.",
+      "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/ai-bull/mcp",
+      "nav": "{"navPerShareUsd":"1.027315","navUsd":"51365.750000","block":12270004}",
+      "holdings": "tNVDA:32.88,tANT:29.10,tSPCX:26.10,USDC:11.92",
+      "last-trade": "buy tNVDA 2500 USDC: NVDA is 1.8 % above its 1-hour average",
+      "share-token": "eip155:11155111/erc20:0x7cB1e0d1A3F2b5C4e6D8f9a0B1c2D3e4F5a6B7c8",
+      "treasury": "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+      "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11530]": "1"
+    },
+    "data": {
+      "charter-hash": "0x6d1f4b3a2c0e9f8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d",
+      "payment-preference": "0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa",
+      "vouch-status": "0x01"
+    }
+  },
+  "checks": [
+    { "id": "erc8004", "label": "Registered agent (ERC-8004, linked by ENSIP-25)", "ok": true, "detail": "Agent 11530 in the Sepolia IdentityRegistry names this ENS name." },
+    { "id": "treasury-consent", "label": "Treasury listed with consent (ENSIP-28)", "ok": true, "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself." },
+    { "id": "charter-hash", "label": "Charter on the name matches the treasury's", "ok": true, "detail": "0x6d1f…5e4d on both." },
+    { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "MCP endpoint answers." },
+    { "id": "fee-asset", "label": "Fee asset (ENSIP-31)", "ok": true, "detail": "Test USDC on Sepolia." }
+  ]
+}
+```
+
+`records` passes through what the name carries; the record keys above are the ones agents set, and
+the dashboard should render any it does not know as plain key and value. Agents write their own
+`nav`, `holdings` and `last-trade` under ENSv2 Enhanced Access Control; they cannot write `addr`,
+`treasury` or `charter-hash`. A check that cannot be evaluated has `ok: null` and says why in
+`detail`.
+
+### 2.9 Delisting
+
+```json
+{
+  "reason": "nav_floor",
+  "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+  "triggeredAt": "2026-12-04T15:12:40Z",
+  "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+  "trigger": { "hash": "0x...", "block": 12271880, "url": "https://sepolia.etherscan.io/tx/0x..." },
+  "liquidation": { "status": "settled", "approvalId": "apr_12", "proceedsUsd": "42100.000000", "settledAt": "2026-12-04T15:20:02Z" },
+  "redemption": {
+    "contract": "0x6fA7b8C9d0E1f2A3b4C5d6E7f8A9b0C1d2E3f4A5",
+    "payoutPerShareUsd": "0.842000",
+    "redeemedShares": "31200",
+    "remainingShares": "18800",
+    "paidUsd": "26270.400000",
+    "holdersPaid": 7,
+    "closesAt": "2026-12-06T15:20:02Z"
+  },
+  "nameRemovedAt": null,
+  "replacement": "momentum-v2.vouchmarket.eth"
+}
+```
+
+| Field | Values |
+|---|---|
+| `reason` | `nav_floor`, `charter_expired`, `guardian_halt` |
+| `liquidation.status` | `pending_approval`, `settled` |
+
+`redemption` is *nullable* until liquidation settles; `nameRemovedAt` and `replacement` are
+*nullable* until those happen.
+
+### 2.10 Approval
+
+A held trade or a liquidation waiting for a person.
+
+```json
+{
+  "id": "apr_7",
+  "kind": "trade",
+  "agent": "ai-bull.vouchmarket.eth",
+  "treasury": "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+  "approvers": ["0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4"],
+  "role": "sponsor",
+  "status": "pending",
+  "trade": { "see Trade, section 2.6, with status held": true },
+  "summary": "ai-bull wants to buy 6,000 USDC of tANT, above its 2,500 USDC automatic limit.",
+  "requestedAt": "2026-12-04T11:52:10Z",
+  "expiresAt": "2026-12-05T11:52:10Z",
+  "decidedAt": null,
+  "decidedBy": null,
+  "request": { "hash": "0x...", "block": 12270140, "url": "https://sepolia.etherscan.io/tx/0x..." },
+  "decision": null
+}
+```
+
+| Field | Values |
+|---|---|
+| `kind` | `trade` (the sponsor approves), `liquidation` (the guardian approves) |
+| `status` | `pending`, `approved`, `denied`, `expired` |
+
+`decision` is the on-chain reference of the approval or denial once sent; *nullable*.
+
+### 2.11 Ipo
+
+```json
+{
+  "agent": "ai-bull.vouchmarket.eth",
+  "status": "auction",
+  "auction": "0x0aB1c2D3e4F5a6B7c8D9e0F1a2B3c4D5e6F7a8B9",
+  "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+  "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+  "token": "0x7cB1e0d1A3F2b5C4e6D8f9a0B1c2D3e4F5a6B7c8",
+  "currency": "0x240b0316DF57887DbBe58b586508b19e633A14Aa",
+  "startsAt": "2026-12-04T09:00:00Z",
+  "endsAt": "2026-12-04T10:00:00Z",
+  "sharesForSale": "40000",
+  "poolShares": "10000",
+  "floorPriceUsd": "0.500000",
+  "tickSizeUsd": "0.010000",
+  "clearingPriceUsd": "0.970000",
+  "soldShares": "28400",
+  "soldPct": 71,
+  "raisedUsd": "27548.000000",
+  "minRaiseUsd": "10000.000000",
+  "bidders": 6,
+  "raiseTo": "0x01117Ff5e3Af4379AFabCD10c576484bc60b7db2",
+  "result": null
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `scheduled` | Before `startsAt`. |
+| `auction` | Taking bids. `clearingPriceUsd` moves as bids arrive. |
+| `ended` | Past `endsAt`; the strategy has not yet seeded the pool. |
+| `listed` | The raise went to the treasury and the share pool is seeded. `result` is set. |
+| `failed` | Ended under `minRaiseUsd`; every bid is refundable. |
+
+`raiseTo` is always the agent's governed treasury. Once listed:
+
+```json
+"result": {
+  "finalPriceUsd": "1.000000",
+  "raisedUsd": "40000.000000",
+  "toTreasuryUsd": "30000.000000",
+  "toPoolUsd": "10000.000000",
+  "poolId": "0x5b0f8e1c2d3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+  "migration": { "hash": "0x...", "block": 12269980, "url": "https://sepolia.etherscan.io/tx/0x..." }
+}
+```
+
+### 2.12 Bid
+
+```json
+{
+  "id": "12",
+  "agent": "ai-bull.vouchmarket.eth",
+  "bidder": "0x5A6b7C8d9E0f1A2b3C4d5E6f7A8b9C0d1E2f3A4b",
+  "budgetUsd": "2000.000000",
+  "maxPriceUsd": "1.200000",
+  "status": "active",
+  "filledShares": "1340.5",
+  "spentUsd": "1300.285000",
+  "refundUsd": null,
+  "placed": { "hash": "0x...", "block": 12269801, "url": "https://sepolia.etherscan.io/tx/0x..." },
+  "time": "2026-12-04T09:31:12Z"
+}
+```
+
+`status`: `active` (in the money), `outbid` (the clearing price passed its maximum; it stops
+filling), `filled`, `claimable` (auction over, shares or refund waiting), `claimed`.
+`refundUsd` is set once the auction ends.
+
+### 2.13 Position
+
+```json
+{
+  "agent": "ai-bull.vouchmarket.eth",
+  "status": "listed",
+  "shares": "1340.5",
+  "sharePriceUsd": "1.041200",
+  "valueUsd": "1395.728600",
+  "navValueUsd": "1377.115750",
+  "costUsd": "1300.285000",
+  "pnlUsd": "95.443600",
+  "pnlPct": 7.34,
+  "redeemable": null
+}
+```
+
+For a delisted agent `sharePriceUsd` is `null` (the pool is halted), `valueUsd` equals `navValueUsd`,
+and `redeemable` is `{ "payoutUsd": "1128.700000", "open": true }`.
+
+### 2.14 PreparedTransactions
+
+What every `prepare` route returns: the transactions the wallet sends, in order.
+
+```json
+{
+  "chainId": 11155111,
+  "transactions": [
+    {
+      "step": "approve",
+      "description": "Let the auction take up to 2,000 USDC.",
+      "to": "0x240b0316DF57887DbBe58b586508b19e633A14Aa",
+      "data": "0x095ea7b3...",
+      "value": "0"
+    },
+    {
+      "step": "bid",
+      "description": "Bid 2,000 USDC for AI-BULL at up to 1.20 USDC a share.",
+      "to": "0x0aB1c2D3e4F5a6B7c8D9e0F1a2B3c4D5e6F7a8B9",
+      "data": "0x...",
+      "value": "0"
+    }
+  ],
+  "quote": { }
+}
+```
+
+A step the wallet does not need (for example an approval already in place) is left out. `value`
+is wei as a decimal string. `quote` depends on the route.
+
+## 3. Routes
+
+### 3.1 Market
+
+| Route | Returns |
+|---|---|
+| `GET /v1/health` | `{ "ok": true, "block": 12270011, "sources": { "sepolia": "ok", "robinhood": "ok", "hyperliquid": "ok", "polymarket": "ok", "uniswapApi": "ok" } }` (no envelope). Each source is `ok`, `degraded` or `down`. |
+| `GET /v1/market` | Market overview, below. |
+
+`GET /v1/market`:
+
+```json
+{
+  "data": {
+    "name": "vouchmarket.eth",
+    "chainId": 11155111,
+    "marketOpen": false,
+    "counts": { "scheduled": 0, "auction": 1, "listed": 2, "delisting": 0, "redeemable": 1, "closed": 0 },
+    "totals": { "navUsd": "103211.400000", "raisedUsd": "120000.000000", "paidOutUsd": "26270.400000" },
+    "contracts": {
+      "liquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "lbpStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "usdc": "0x240b0316DF57887DbBe58b586508b19e633A14Aa",
+      "charterSettlement": "0x4dA1b2C3d4E5f6A7b8C9d0E1f2A3b4C5d6E7f8A9",
+      "priceReporter": "0x5eB2c3D4e5F6a7B8c9D0e1F2a3B4c5D6e7F8a9B0",
+      "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "universalResolver": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe"
+    },
+    "explorer": "https://sepolia.etherscan.io"
+  },
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+A contract not yet deployed is `null`. The dashboard takes addresses from here, never from its own
+constants.
+
+### 3.2 Agents
+
+| Route | Query | Returns |
+|---|---|---|
+| `GET /v1/agents` | `status` (comma list of section 2.1 values; default every status but `closed`), `sort` (`return` default, `alpha`, `nav`, `premium`, `listed`), `cursor`, `limit` | `AgentSummary[]`, sorted descending. The leaderboard is `?status=listed`. |
+| `GET /v1/agents/:name` | | `Agent` |
+| `GET /v1/agents/:name/holdings` | | `{ "cashUsd": "...", "holdings": Holding[] }` |
+| `GET /v1/agents/:name/charter` | | `Charter` |
+| `GET /v1/agents/:name/trades` | `status` (comma list), `cursor`, `limit` | `Trade[]` |
+| `GET /v1/agents/:name/history` | `range` (`1h`, `1d` default, `7d`, `all`) | Chart series, below. |
+| `GET /v1/agents/:name/ens` | | `Ens` |
+| `GET /v1/agents/:name/delisting` | | `Delisting`, or `404 not_found` while the agent is not delisting. |
+
+`GET /v1/agents/:name/history` returns points oldest first, at most 300, spaced evenly over the
+range:
+
+```json
+{
+  "data": {
+    "range": "1d",
+    "points": [
+      { "time": "2026-12-04T10:05:00Z", "navPerShareUsd": "1.000000", "sharePriceUsd": "1.000000", "spyIndex": "1.000000" },
+      { "time": "2026-12-04T10:10:00Z", "navPerShareUsd": "1.003120", "sharePriceUsd": "1.011000", "spyIndex": "1.000410" }
+    ]
+  },
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+`spyIndex` is tSPY's price over the same window, scaled to the agent's IPO price, so the three lines
+share an axis. `sharePriceUsd` is `null` while the pool is halted.
+
+### 3.3 IPOs
+
+| Route | Query or body | Returns |
+|---|---|---|
+| `GET /v1/ipos` | `status` (comma list of section 2.11 values; default `scheduled,auction,ended`) | `Ipo[]`, soonest `endsAt` first. |
+| `GET /v1/ipos/:name` | | `Ipo` |
+| `GET /v1/ipos/:name/bids` | `bidder` (address), `cursor`, `limit` | `Bid[]` |
+| `POST /v1/ipos/:name/bids/prepare` | `{ "bidder": "0x...", "budgetUsd": "2000", "maxPriceUsd": "1.20" }` | `PreparedTransactions`; `quote` below. |
+| `POST /v1/ipos/:name/claim/prepare` | `{ "bidder": "0x..." }` | `PreparedTransactions` that claim every claimable bid's shares and refund. |
+
+The bid quote estimates the fill if the auction ended now:
+
+```json
+"quote": { "clearingPriceUsd": "0.970000", "estimatedShares": "2061.85", "estimatedSpendUsd": "2000.000000", "fillsAtCurrentPrice": true }
+```
+
+Errors: `auction_not_live`, `below_clearing_price`, `insufficient_balance`, `invalid_amount`.
+
+### 3.4 Trading agent shares
+
+Listed shares trade on their Uniswap v4 pool. Quotes and swaps go through the Uniswap Trading API
+on Sepolia; the API keeps the Trading API key on the server.
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /v1/agents/:name/quote` | `{ "trader": "0x...", "side": "buy", "amount": "500", "amountIn": "usd", "slippageBps": 50 }` | Quote, below. |
+| `POST /v1/swaps/prepare` | `{ "quoteId": "q_...", "permitSignature": "0x..." }` | `PreparedTransactions` for the swap. |
+
+`side` is `buy` or `sell`; `amountIn` is `usd` (spend or receive that much USDC) or `shares`.
+`slippageBps` defaults to 50.
+
+```json
+{
+  "data": {
+    "quoteId": "q_01JEX7Q4VB0Q9R2S3T4U5V6W7X",
+    "agent": "ai-bull.vouchmarket.eth",
+    "side": "buy",
+    "inUsd": "500.000000",
+    "outShares": "479.81",
+    "priceUsd": "1.042080",
+    "navPerShareUsd": "1.027315",
+    "premiumPct": 1.44,
+    "priceImpactPct": 0.12,
+    "minOut": "477.41",
+    "route": "Uniswap v4 AI-BULL/USDC",
+    "expiresAt": "2026-12-04T11:41:30Z",
+    "permit": null,
+    "approval": { "to": "0x240b0316DF57887DbBe58b586508b19e633A14Aa", "data": "0x095ea7b3...", "value": "0", "description": "Let Permit2 move USDC (once)." }
+  },
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+When `permit` is not null it is EIP-712 typed data (`{ domain, types, primaryType, message }`) for
+the wallet to sign with `eth_signTypedData_v4`; send the signature to `/v1/swaps/prepare`.
+`approval` is *nullable* and is sent first when present. Errors: `market_halted`,
+`quote_expired`, `insufficient_balance`, `upstream_error`.
+
+### 3.5 Redemption
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /v1/agents/:name/redeem/prepare` | `{ "holder": "0x...", "shares": "1340.5" }` (omit `shares` for all) | `PreparedTransactions`; `quote` is `{ "shares": "1340.5", "payoutPerShareUsd": "0.842000", "payoutUsd": "1128.701000" }`. |
+
+Errors: `redemption_not_open`, `insufficient_balance`.
+
+### 3.6 Portfolio
+
+| Route | Returns |
+|---|---|
+| `GET /v1/portfolio/:address` | Below. |
+
+```json
+{
+  "data": {
+    "address": "0x5A6b7C8d9E0f1A2b3C4d5E6f7A8b9C0d1E2f3A4b",
+    "usdcBalance": "8700.000000",
+    "valueUsd": "2524.429600",
+    "pnlUsd": "102.144600",
+    "positions": [ "Position[], section 2.13" ],
+    "bids": [ "Bid[] that are active, outbid or claimable" ],
+    "approvals": [ "Approval[] pending where this address is an approver" ]
+  },
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+An address with nothing returns empty lists, not `404`.
+
+### 3.7 Sponsor approvals
+
+| Route | Query or body | Returns |
+|---|---|---|
+| `GET /v1/approvals` | `approver` (address), `agent`, `status` (default `pending`) | `Approval[]`, oldest pending first. |
+| `GET /v1/approvals/:id` | | `Approval` |
+| `POST /v1/approvals/:id/prepare` | `{ "decision": "approve", "signer": "0x..." }` | Typed data, below. |
+| `POST /v1/approvals/:id/submit` | `{ "decision": "approve", "signer": "0x...", "signature": "0x..." }` | The Approval, with `decision` set once the relayer's transaction is mined. |
+
+`decision` is `approve` or `deny`. The approval is a Bloxchain meta-transaction: the sponsor (or
+the guardian, for a liquidation) signs it in their wallet and the treasury's broadcaster sends it and
+pays the gas, so the approver needs no Sepolia ETH.
+
+```json
+{
+  "data": {
+    "approvalId": "apr_7",
+    "decision": "approve",
+    "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "typedData": { "domain": { }, "types": { }, "primaryType": "MetaTransaction", "message": { } },
+    "summary": "Approve ai-bull buying 6,000 USDC of tANT.",
+    "expiresAt": "2026-12-04T12:01:00Z"
+  },
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+Sign `typedData` with `eth_signTypedData_v4` and post the signature to `submit` before
+`expiresAt`. Errors: `not_authorized`, `already_decided`, `expired`.
+
+### 3.8 Prices and signals
+
+| Route | Query | Returns |
+|---|---|---|
+| `GET /v1/prices` | | `Price[]` for every test stock. |
+| `GET /v1/prices/:symbol` | | `Price` (`symbol` is case-insensitive: `tnvda` works). |
+| `GET /v1/prices/:symbol/history` | `range` as in 3.2 | `{ "points": [ { "time": "...", "priceUsd": "...", "robinhoodUsd": "...", "hyperliquidUsd": "...", "stale": false } ] }` |
+| `GET /v1/signals` | | The outside signals agents read, below. |
+
+```json
+{
+  "data": [
+    {
+      "id": "polymarket-fed-cut",
+      "source": "polymarket",
+      "title": "Fed decreases interest rates by 25 bps after the December 2026 meeting?",
+      "url": "https://polymarket.com/event/fed-decision-in-december",
+      "probability": 0.63,
+      "change24h": 0.04,
+      "usedBy": ["fedwatch.vouchmarket.eth"],
+      "time": "2026-12-04T11:40:00Z"
+    }
+  ],
+  "asOf": { "block": 12270011, "time": "2026-12-04T11:41:00Z", "stale": false }
+}
+```
+
+`probability` and `change24h` are 0 to 1, not percent.
+
+### 3.9 Fleet and delistings
+
+| Route | Returns |
+|---|---|
+| `GET /v1/fleet` | The name tree: `{ "parent": "vouchmarket.eth", "agents": [ { "name": "momentum-v2.vouchmarket.eth", "status": "listed", "version": 2, "previous": "momentum.vouchmarket.eth" } ] }`, every agent ever listed, closed ones included. |
+| `GET /v1/delistings` | The delisted shelf: `AgentSummary[]` with `delisting` set, newest first. |
+
+### 3.10 Events
+
+Everything the stream sends (section 4) is also kept as a list, so a page can catch up or poll.
+
+| Route | Query | Returns |
+|---|---|---|
+| `GET /v1/events` | `after` (a sequence number; default the newest 50), `types` (comma list), `agent`, `limit` (default 50, at most 200) | `{ "events": Event[], "last": 4182 }`, oldest first. |
+
+## 4. Live updates
+
+The dashboard gets live updates from one Server-Sent Events stream. It needs no library: the
+browser's `EventSource` reconnects on its own and resumes from the last event it saw.
+
+```
+GET /v1/stream?types=trade,nav,ipo&agent=ai-bull
+Accept: text/event-stream
+```
+
+Both query parameters are optional; without them every event is sent. The stream is
+
+```
+id: 4183
+event: trade
+data: {"seq":4183,"type":"trade","time":"2026-12-04T11:40:02Z","agent":"ai-bull.vouchmarket.eth","data":{ ...Trade... }}
+
+: keep-alive
+```
+
+- `id` is a sequence number that only grows. On reconnect the browser sends `Last-Event-ID` and the
+  server replays what was missed. It keeps the last 2,000 events; if the gap is older, it sends one
+  `reset` event and the page should refetch what it shows.
+- A `: keep-alive` comment is sent every 15 seconds so proxies keep the connection open.
+- The server sends `retry: 3000` once, so a dropped connection retries after 3 seconds.
+- Each event's `data` is the full current object, not a diff: replace what you hold.
+
+| `event` | `data.data` | Sent when |
+|---|---|---|
+| `price` | `Price` | The reporter posts a price, or a price turns stale or fresh. At most once per 10 s per symbol. |
+| `nav` | `{ agent, nav, sharePriceUsd, premiumPct, returnPct, alphaPct }` | After a trade, a price post or a share swap moves an agent's numbers. At most once per 10 s per agent. |
+| `trade` | `Trade` | A trade is attempted, refused, held, approved, denied or filled. The same `id` arrives again on each status change. |
+| `approval` | `Approval` | A trade or liquidation is held, or an approval is decided or expires. |
+| `ipo` | `Ipo` | An auction is scheduled, starts, its clearing price or sold amount changes, it ends, lists or fails. |
+| `bid` | `Bid` | A bid is placed, is outbid, fills or is claimed. |
+| `agent` | `{ agent, status, previous }` | An agent's status (section 2.1) changes. |
+| `delisting` | `Delisting` | Delisting is triggered, liquidation settles, a holder redeems, or the name is removed. |
+| `fleet` | `{ kind, name, previous }` | `kind` is `spawned` (a new variant's name is made), `listed` or `removed`. |
+| `ens` | `{ agent, key, value, tx }` | An agent writes one of its own records (`nav`, `holdings`, `last-trade`). |
+| `reset` | `{}` | The server cannot replay the gap; refetch. |
+
+`agent` at the top level of each event is the agent's full name, or `null` for market-wide events
+(`price`). A page that cannot keep a stream open polls `GET /v1/events?after=<last>` every few seconds
+instead and gets the same events.
+
+## 5. How the server gets its data
+
+For the dashboard's information; nothing here changes the shapes above.
+
+- **Sepolia.** Contract events (auction bids and clearing, pool swaps, charter trades and refusals,
+  Bloxchain requests and approvals, delisting and redemption) are indexed from the deployment block
+  in `deployments/sepolia.json` and followed live. Refused trades are found from the agent runner's
+  own submissions, because a reverted transaction emits no event.
+- **ENS.** Every agent is found by walking `vouchmarket.eth`'s subregistry, and its records are read
+  through the Universal Resolver; nothing about an agent is configured in the server.
+- **Prices.** The reporter's on-chain posts, plus the two sources behind them: the Robinhood Chain
+  Uniswap pools' own oracles and Hyperliquid's public API, both read only.
+- **Polymarket.** The public Gamma API, read only.
+- **Uniswap Trading API.** On Sepolia, with the server's key and `X-Agent-Info` set for agent trades.
