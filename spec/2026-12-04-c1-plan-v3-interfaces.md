@@ -12,7 +12,7 @@ one whole token, so $150.25 is `150_250_000`. **NAV per share** is quote base un
 
 | Call | Who | Notes |
 |---|---|---|
-| `post(address[] tokens, uint256[] prices, uint64 observedAt, bool marketOpen)` | reporter | Clears each token's stale mark. `observedAt` may not be in the future; each charter's `maxPriceAge` counts from it. |
+| `post(address[] tokens, uint256[] prices, uint64 observedAt, bool marketOpen)` | reporter | Clears each token's stale mark. `observedAt` may not be in the future; each charter's `maxPriceAge` counts from it. A price observed before the stored one is ignored (`OlderPriceIgnored(address indexed token, uint64 observedAt, uint64 updatedAt)`), never an error. |
 | `markStale(address[] tokens)` | reporter | Trading in those tokens stops until the next `post`. |
 | `latest(address token) returns (uint256 price, uint64 updatedAt, bool stale, bool marketOpen)` | anyone | |
 | `setReporter(address, bool)` | deployer | |
@@ -70,7 +70,8 @@ struct Charter {
   Selector: `requestTrade(address,bool,uint128,uint128)`.
 - Guardian: `halt(treasury)`, `resume(treasury)` (not after delisting),
   `liquidate(treasury, asset, minAmountOut)` (after delisting only; sells the whole balance, band
-  and fresh price still apply).
+  and fresh price still apply), and `liquidatePart(treasury, asset, amountIn, minAmountOut)` to sell
+  a holding too large for the pool's depth in pieces.
 - Views: `charterOf(treasury)`, `charterHash(treasury)`, `allowedAsset(treasury, asset)`,
   `navOf(treasury)` (tUSDC + charter assets at the feed's last prices), `spentToday(treasury)`,
   `halted(treasury)`, `delisted(treasury)`, `heldTrades(id)`, `stockPool(asset)`.
@@ -142,7 +143,9 @@ Views: `listingOf(share)`, `shareOfNode(node)`, `shares(i)`, `sharesCount()`,
 **Delisting**: `delist(address share)`, only after `endBlock`: anyone when the share pool is open
 (migration recorded a position, otherwise `NotMigrated(address share)`) and
 `navPerShare < charter.navFloorPerShare` (reason 1), or the guardian at any time (reason 2);
-otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`. If the guardian delists before
+otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`. Reason 1 also needs every charter
+asset the treasury holds (above 1 tUSDC of value) priced inside the charter's `maxPriceAge` and not
+marked stale, otherwise `PriceStale(address asset)`. If the guardian delists before
 migration, `migrate` fails safe and LBPStrategy sends the raise to the treasury, which redemption
 then pays back to the holders.
 It halts the share pool (DelistingHook: swaps and liquidity deposits revert `PoolIsHalted(PoolId)`;
@@ -168,7 +171,10 @@ Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `U
 
 `script/DeployMarket.s.sol` runs unchanged on an anvil fork of Sepolia and on Sepolia, and writes the
 addresses to the JSON path in `DEPLOYMENTS_OUT` (default `deployments/sepolia.json`). It is live on
-Sepolia since Fri 4 Dec: the addresses are under `market` in `deployments/sepolia.json`, and
+Sepolia since Fri 4 Dec, built from main at `14ccee1` with solc 0.8.37 (the script's own build picks
+it; the test build uses 0.8.26 because v4-core's PoolManager pins it). Every contract is verified on
+Sourcify, with links under `market.verification`. The addresses are under `market` in
+`deployments/sepolia.json`, and
 `market.listingApprovals` records the registrar's approvals for ai-bull, fedwatch and momentum
 (sponsor: the principal account; treasuries: the governed accounts).
 
@@ -176,3 +182,7 @@ Sepolia now prices new code and new storage far above Foundry's local EVM (about
 of deployed code, and about 110,000 gas for a fresh storage slot), so a `forge script` broadcast to
 Sepolia needs `--gas-estimate-multiplier 900` or its transactions run out of gas. Clients that ask
 the RPC node for the estimate, such as viem, get the right numbers.
+
+Three later changes are on main but not in the Sepolia deploy: `liquidatePart`, the fresh-price
+rule for NAV-floor delisting, and the feed ignoring older prices (audit pass 3 leads). They reach
+Sepolia only with a redeploy.

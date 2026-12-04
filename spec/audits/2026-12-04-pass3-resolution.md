@@ -23,11 +23,13 @@ a Sepolia fork against Uniswap's deployed Launchpad, PoolManager, PositionManage
 
 | Lead | Status |
 |---|---|
-| `navOf` uses the feed's last price even when it is stale, so a NAV-floor delisting can rest on an old price | Open. Trading refuses stale prices; a stale-price check in `navOf` would also block guardian liquidation views. The reporter's last good price is the demo's source of truth. |
-| A late reporter transaction can replace a newer price with an older one | Open. One reporter in the demo; follow-up is `observedAt >= updatedAt`. |
-| `liquidate` sells the whole balance in one swap; a holding large for the pool depth sells outside the band | Open. The keeper can move the pool first; a partial-amount liquidation is the follow-up. |
+| `navOf` uses the feed's last price even when it is stale, so a NAV-floor delisting can rest on an old price | Fixed: anyone's NAV-floor delisting needs every held charter asset (above 1 tUSDC of value) priced inside the charter's `maxPriceAge` and not marked stale (`PriceStale`); the guardian's delisting is unchanged. Test: `test_navDelistingNeedsFreshPrices`. |
+| A late reporter transaction can replace a newer price with an older one | Fixed: `post` ignores a price observed before the stored one (`OlderPriceIgnored`), without reverting the reporter's batch. Test: `test_olderPriceIsIgnored`. |
+| `liquidate` sells the whole balance in one swap; a holding large for the pool depth sells outside the band | Fixed: `liquidatePart(treasury, asset, amountIn, minAmountOut)` sells in pieces under the same guardian, delisting, band and price rules. Test: `test_guardianLiquidatesInParts`. |
 | The keeper's `keeperSwap` has no limit and could move a pool before a liquidation | By design: the keeper is a trusted role (it fixes the stock pools to the reporter's price). |
 | The sponsor (account owner) may revoke the treasury's tUSDC allowance and so block `sweepToRedemption` | Handed to the agents lane: the governed account's policy must not let the owner change the CharterSettlement allowance. |
 | A share-pool trade in the same transaction as `delist` moves `poolPositionAmounts` | Open, bounded: the move stops where the pool price equals NAV (agent 3's formula). |
 | The daily limit resets at 00:00 UTC, so an agent can spend two limits in two seconds | By design. |
 | The treasury could transfer shares that `out` excluded and redeem them | Bounded by fix 7: redemption never pays past the listing's pot or its counted shares, but such shares would take payout meant for the last holders. The governed account grants no share transfer. |
+
+The three lead fixes above landed after the Sepolia deploy at `14ccee1`, so the deployed contracts do not have them yet; a redeploy brings them.
