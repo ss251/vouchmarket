@@ -55,6 +55,21 @@ export interface EventPayloads {
   reset: Record<string, never>;
 }
 
+/** Maps each event type to its `agent` field: the agent the event concerns, `null` for `price` and `reset`. */
+export interface EventAgents {
+  price: null;
+  nav: AgentName;
+  trade: AgentName;
+  approval: AgentName;
+  ipo: AgentName;
+  bid: AgentName;
+  agent: AgentName;
+  delisting: AgentName;
+  fleet: AgentName;
+  ens: AgentName;
+  reset: null;
+}
+
 /** One event as sent on the stream's `data:` line and kept in the buffer. */
 export type StreamEvent = {
   [T in EventType]: {
@@ -63,7 +78,7 @@ export type StreamEvent = {
     type: T;
     time: IsoTime;
     /** The agent the event concerns (what the `agent` filter matches); `null` for `price` and `reset`. */
-    agent: AgentName | null;
+    agent: EventAgents[T];
     data: EventPayloads[T];
   };
 }[EventType];

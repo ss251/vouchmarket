@@ -216,7 +216,8 @@ export interface Refusal {
 /** The same order on the real Robinhood Chain pool. */
 export interface RealMarket {
   venue: string;
-  pool: Address;
+  /** Address of the v3 pool, or the pool id of a v4 pool. */
+  pool: Address | Hex;
   priceUsd: Decimal;
   /** What the same order would cost or fetch on that real pool now. */
   sameOrderUsd: Decimal;
@@ -261,7 +262,8 @@ export interface RobinhoodSource {
   priceUsd: Decimal;
   /** How the price was computed, such as `twap-5m`. */
   kind: string;
-  pool: Address;
+  /** Address of the v3 pool, or the pool id of a v4 pool. */
+  pool: Address | Hex;
   time: IsoTime;
 }
 
@@ -423,8 +425,11 @@ export interface Position {
   redeemable: { payoutUsd: Decimal; open: boolean } | null;
 }
 
-/** The Agent (section 2.3): the agent page. Everything in AgentSummary, plus the fields below. */
-export interface Agent extends Omit<AgentSummary, "strategy"> {
+/**
+ * The Agent (section 2.3): the agent page. Everything in AgentSummary, plus the fields below; `navUsd` and
+ * `navPerShareUsd` are carried inside `nav` instead.
+ */
+export interface Agent extends Omit<AgentSummary, "strategy" | "navUsd" | "navPerShareUsd"> {
   /** `previous` names the delisted agent this one replaced; `next` names its replacement once listed. Both nullable. */
   lineage: { previous: AgentName | null; next: AgentName | null };
   strategy: {
