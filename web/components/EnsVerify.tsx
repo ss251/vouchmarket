@@ -29,7 +29,7 @@ export function EnsVerify({ ens, rpc, expect = {} }: { ens: Ens; rpc?: string; e
       {state.kind === "error" ? <p className="mt-2 text-[12px] text-guard" role="alert">{state.message}</p> : null}
       {state.kind === "done" ? (
         <div className="mt-2 text-[12px]" role="status">
-          <div className="num text-muted">Block {state.live.block.toString()} \u00b7 resolver {state.live.resolver.slice(0, 8)}\u2026</div>
+          <div className="num text-muted">Block {state.live.block.toString()} · resolver {state.live.resolver.slice(0, 8)}…</div>
           <ul className="mt-1.5 space-y-1">
             {[["addr", ens.records.addr, state.live.addr] as const, ...texts.map((k) => [k, ens.records.text[k] ?? expect[k], state.live.text[k]] as const), ...datas.map((k) => [k, ens.records.data[k], state.live.data[k]] as const)].map(([k, a, c]) => {
               const v = compare(a, c);

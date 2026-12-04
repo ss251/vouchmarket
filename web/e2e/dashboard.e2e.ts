@@ -170,10 +170,12 @@ test("the ENS card links the ERC-8004 entry, words ENSIP-28 plainly, and the bro
   const ensip28 = page.locator('[data-check="treasury-consent"]');
   await expect(ensip28).toContainText("Treasury account (ENSIP-28)");
   await expect(ensip28).toContainText("the Bloxchain treasury can't sign under ERC-1271 yet");
-  await expect(ensip28.getByLabel("Note")).toBeVisible();
+  await expect(ensip28.getByRole("img", { name: "Note" })).toBeVisible();
+  await expect(page.locator('[data-check="erc8004"]').getByRole("img", { name: "Passes" })).toBeVisible();
   await page.getByRole("button", { name: "Check it on Sepolia yourself" }).click();
   const row = page.getByRole("listitem").filter({ hasText: "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11530]" });
   await expect(row).toContainText("matches");
+  await expect(page.getByText(/^Block \d+ · resolver 0x[0-9a-fA-F]{6}…$/)).toBeVisible();
   await expect(page.getByRole("status").getByText("differs")).toHaveCount(0);
 });
 

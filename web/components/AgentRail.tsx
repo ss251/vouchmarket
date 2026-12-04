@@ -63,7 +63,9 @@ export function EnsCard({ a }: { a: Agent }) {
           const detail = note ? "Not listed on the name. ENSIP-28 needs the account itself to sign its consent, and the Bloxchain treasury can't sign under ERC-1271 yet." : c.detail;
           return (
             <li key={c.id} className="flex gap-2 text-[14px] leading-snug" data-check={c.id} title={detail}>
-              {note ? <span aria-label="Note" className="mt-[3px] grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-faint text-[9px] font-semibold text-muted">i</span> : c.ok === true ? <IconCheck aria-label="Passes" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-up" /> : c.ok === false ? <IconX aria-label="Fails" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-guard" /> : <span aria-label="Not checked" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-center text-faint">?</span>}
+              <span role="img" aria-label={note ? "Note" : c.ok === true ? "Passes" : c.ok === false ? "Fails" : "Not checked"} className="mt-[3px] h-3.5 w-3.5 shrink-0">
+                {note ? <span aria-hidden className="grid h-3.5 w-3.5 place-items-center rounded-full border border-faint text-[9px] font-semibold text-muted">i</span> : c.ok === true ? <IconCheck className="h-3.5 w-3.5 text-up" /> : c.ok === false ? <IconX className="h-3.5 w-3.5 text-guard" /> : <span aria-hidden className="block text-center text-faint">?</span>}
+              </span>
               <span>
                 {label}
                 <span className="block text-[12px] text-muted">{detail}</span>
