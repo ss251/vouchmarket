@@ -120,7 +120,7 @@ scheduled -> auction -> ended -> listed -> delisting -> redeemable -> closed
 | `listed` | The auction cleared, the share pool is seeded and the agent trades under its charter. | open |
 | `delisting` | The charter's delisting rule fired. The share pool is halted; the treasury's liquidation waits for the guardian's approval. | halted |
 | `redeemable` | Liquidation settled. Holders burn shares for their part of the USDC at NAV. | halted |
-| `closed` | Redemption has ended or every share is redeemed; the ENS name is removed. The agent stays on the delisted shelf. | halted |
+| `closed` | Redemption has ended or every share is redeemed (a remainder worth less than one cent of USDC, such as the few wei of shares an auction's rounding leaves in the auction contract, counts as redeemed); the ENS name is removed. The agent stays on the delisted shelf. | halted |
 | `failed` | The auction ended below its minimum raise; bids are refundable. | none |
 
 Until an agent is listed its `status` is its IPO's `status` (section 2.11), so `/v1/agents` and `/v1/ipos` never disagree about the same auction.

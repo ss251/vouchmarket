@@ -13,8 +13,14 @@ describe("agentStatus", () => {
   });
   test("delisting, redemption and closure follow the treasury, not the IPO", () => {
     expect(agentStatus({ ...open, ipoStatus: "listed", delisted: true })).toBe("delisting");
-    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption: { outstanding: 100n }, redeemed: 40n })).toBe("redeemable");
-    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption: { outstanding: 100n }, redeemed: 100n })).toBe("closed");
+    const redemption = { outstanding: 100n * 10n ** 18n, payoutPerShare: 1_083_980n };
+    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption, redeemed: 40n * 10n ** 18n })).toBe("redeemable");
+    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption, redeemed: 100n * 10n ** 18n })).toBe("closed");
+  });
+  test("a redemption whose only remainder is a few wei of shares, worth nothing, is closed", () => {
+    const redemption = { outstanding: 8000n * 10n ** 18n + 1n, payoutPerShare: 1_083_980n };
+    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption, redeemed: 8000n * 10n ** 18n - 2n })).toBe("closed");
+    expect(agentStatus({ ipoStatus: "listed", delisted: true, redemption, redeemed: 7999n * 10n ** 18n })).toBe("redeemable");
   });
 });
 

@@ -1422,8 +1422,12 @@ export function priceFeedState(prices: ReadonlyArray<{ updatedAt: number; stale:
 }
 
 /** An agent's status: what redemption and delisting have made of it, else its IPO's status, so the agent and IPO routes never disagree. */
-export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemption: { outstanding: bigint } | null; redeemed: bigint }): AgentStatus {
-  if (s.redemption) return s.redemption.outstanding > s.redeemed ? "redeemable" : "closed";
+/** A redemption is closed once what is left would pay nothing: an auction's rounding can leave a few wei of shares in the auction contract. */
+export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemption: { outstanding: bigint; payoutPerShare: bigint } | null; redeemed: bigint }): AgentStatus {
+  if (s.redemption) {
+    const left = s.redemption.outstanding > s.redeemed ? s.redemption.outstanding - s.redeemed : 0n;
+    return (left * s.redemption.payoutPerShare) / SHARE > 0n ? "redeemable" : "closed";
+  }
   if (s.delisted) return "delisting";
   return s.ipoStatus;
 }
