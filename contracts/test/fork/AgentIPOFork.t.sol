@@ -16,6 +16,8 @@ import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/Pool
 import {PoolSwapTest} from "@uniswap/v4-core/src/test/PoolSwapTest.sol";
 import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -48,6 +50,7 @@ contract AgentIPOForkTest is Test {
     ILiquidityLauncher constant LAUNCHER = ILiquidityLauncher(0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0);
     address constant LBP_STRATEGY = 0x95434E898Af471945Cab33D5064d2aC1A6Ba2000;
     IAllowanceTransfer constant PERMIT2 = IAllowanceTransfer(0x000000000022D473030F116dDEE9F6B43aC78BA3);
+    IPositionManager constant POSITION_MANAGER = IPositionManager(0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4);
     uint256 constant DEFAULT_FORK_BLOCK = 12_267_700;
 
     uint256 constant Q96 = 2 ** 96;
@@ -97,7 +100,7 @@ contract AgentIPOForkTest is Test {
         feed = new VouchPriceFeed(deployer);
         feed.setReporter(reporter, true);
         settlement = new CharterSettlement(PM, feed, IERC20(address(usdc)), deployer);
-        market = new VouchMarket(LAUNCHER, LBP_STRATEGY, address(usdc), settlement, deployer);
+        market = new VouchMarket(LAUNCHER, LBP_STRATEGY, address(usdc), settlement, POSITION_MANAGER, deployer);
         vm.stopPrank();
 
         address stockHookAddr =
@@ -106,8 +109,10 @@ contract AgentIPOForkTest is Test {
             "StockPoolHook.sol:StockPoolHook", abi.encode(PM, address(settlement), keeper, deployer), stockHookAddr
         );
         stockHook = StockPoolHook(stockHookAddr);
-        address delistAddr =
-            address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0xDE11) << 144));
+        address delistAddr = address(
+            uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG)
+                | (uint160(0xDE11) << 144)
+        );
         deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(PM, LBP_STRATEGY, address(market)), delistAddr);
         delistingHook = DelistingHook(delistAddr);
 
@@ -166,6 +171,15 @@ contract AgentIPOForkTest is Test {
         for (uint256 i; i < bidders.length; ++i) {
             assertGt(IERC20(share).balanceOf(bidders[i]), 0, "bidder holds shares");
         }
+
+        uint256[] memory positions = market.positionsOf(share);
+        assertGt(positions.length, 0, "the market holds the share pool position");
+        vm.expectRevert(abi.encodeWithSelector(VouchMarket.InvalidPosition.selector, positions[0]));
+        market.registerPosition(share, positions[0]);
+        (uint256 lpQuote, uint256 lpShares) = market.poolPositionAmounts(share);
+        assertGt(lpQuote, 0, "pool position holds quote");
+        assertGt(lpShares, 0, "pool position holds shares");
+        emit log_named_decimal_uint("NAV per share after IPO, USDC", market.navPerShare(share), 6);
 
         uint256 before = IERC20(share).balanceOf(outsider);
         _buyShares(sharePool, share, 100e6);
@@ -337,12 +351,17 @@ contract AgentIPOForkTest is Test {
         settlement.liquidate(address(treasury), address(nvda), 0);
         assertEq(nvda.balanceOf(address(treasury)), 0, "holdings liquidated");
 
-        uint256 pot = usdc.balanceOf(address(treasury));
-        uint256 outstanding = market.outstandingShares(share);
+        (uint256 lpQuote,) = market.poolPositionAmounts(share);
+        assertGt(lpQuote, 0, "the market's pool position holds part of the raise");
+        uint256 expectedPot = usdc.balanceOf(address(treasury)) + lpQuote;
         vm.prank(outsider);
         market.openRedemption(share);
-        assertEq(usdc.balanceOf(address(market)), pot, "treasury's quote moved to the redemption pot");
+        uint256 pot = usdc.balanceOf(address(market));
+        assertApproxEqAbs(pot, expectedPot, 2, "treasury's quote and the pool position's quote form the pot");
         assertEq(usdc.balanceOf(address(treasury)), 0);
+        (uint256 leftQuote, uint256 leftShares) = market.poolPositionAmounts(share);
+        assertEq(leftQuote + leftShares, 0, "pool position closed");
+        uint256 outstanding = IERC20(share).totalSupply() - IERC20(share).balanceOf(address(treasury));
 
         address holder = bidders[0];
         uint256 held = IERC20(share).balanceOf(holder);
@@ -426,6 +445,10 @@ contract AgentIPOForkTest is Test {
 
         vm.roll(end + 1);
         ILBPStrategy(LBP_STRATEGY).migrate(auctionAddr);
+        uint256 next = POSITION_MANAGER.nextTokenId();
+        for (uint256 id = next - 3; id < next; ++id) {
+            if (IERC721(address(POSITION_MANAGER)).ownerOf(id) == address(market)) market.registerPosition(share, id);
+        }
 
         for (uint256 i; i < 3; ++i) {
             if (maxPrices[i] > auction.clearingPrice()) {

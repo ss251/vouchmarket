@@ -8,7 +8,8 @@ import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
-import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {PoolModifyLiquidityTest} from "@uniswap/v4-core/src/test/PoolModifyLiquidityTest.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 import {AgentShare} from "../src/AgentShare.sol";
@@ -28,7 +29,10 @@ contract MarketPiecesTest is CharterFixture {
 
     function setUp() public override {
         super.setUp();
-        address a = address(uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG) | (uint160(0xDE11) << 144));
+        address a = address(
+            uint160(Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG)
+                | (uint160(0xDE11) << 144)
+        );
         deployCodeTo("DelistingHook.sol:DelistingHook", abi.encode(pm, strategy, market), a);
         delistingHook = DelistingHook(a);
     }
@@ -178,9 +182,25 @@ contract MarketPiecesTest is CharterFixture {
         vm.prank(market);
         delistingHook.halt(foreign);
 
+        vm.prank(strategy);
+        pm.initialize(key, TickMath.getSqrtPriceAtTick(0));
         vm.prank(market);
         delistingHook.halt(key);
         assertTrue(delistingHook.halted(key.toId()));
+
+        PoolModifyLiquidityTest router = new PoolModifyLiquidityTest(pm);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(delistingHook),
+                IHooks.beforeAddLiquidity.selector,
+                abi.encodeWithSelector(DelistingHook.PoolIsHalted.selector, key.toId()),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+        router.modifyLiquidity(
+            key, ModifyLiquidityParams({tickLower: -60, tickUpper: 60, liquidityDelta: 1e18, salt: 0}), ""
+        );
     }
 
     function _sharePool() internal view returns (PoolKey memory) {
