@@ -87,19 +87,25 @@ export async function listAgent(pc: PublicClient, sponsor: Account, market: Addr
   return { share: a.share, auction: a.auction, poolId: a.poolId, startBlock: start, endBlock: end, floor, tick, listTx: r.transactionHash };
 }
 
+/** A public RPC can simulate on a node a block behind the last receipt (the auction not yet open, an
+ *  allowance not yet seen), so the bid's simulation is tried again twice, a block apart. */
 export async function bid(pc: PublicClient, bidder: Account, usdc: Address, auction: Address, maxPriceQ96: bigint, amount: bigint) {
   const allowance = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [bidder.address, PERMIT2] });
   if (allowance < amount) await send(pc, bidder, { address: usdc, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] });
   await send(pc, bidder, { address: PERMIT2, abi: permit2AllowanceAbi, functionName: "approve", args: [usdc, auction, 2n ** 160n - 1n, 2 ** 48 - 1] });
-  const { result: bidId } = await pc.simulateContract({
-    account: bidder,
-    address: auction,
-    abi: continuousClearingAuctionAbi,
-    functionName: "submitBid",
-    args: [maxPriceQ96, amount, bidder.address, "0x"],
-  });
+  const simulate = () =>
+    pc.simulateContract({ account: bidder, address: auction, abi: continuousClearingAuctionAbi, functionName: "submitBid", args: [maxPriceQ96, amount, bidder.address, "0x"] });
+  let bidId: bigint | undefined;
+  for (let attempt = 1; bidId === undefined; attempt++) {
+    try {
+      bidId = (await simulate()).result as bigint;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 12_000));
+    }
+  }
   const r = await send(pc, bidder, { address: auction, abi: continuousClearingAuctionAbi, functionName: "submitBid", args: [maxPriceQ96, amount, bidder.address, "0x"] });
-  return { hash: r.transactionHash, bidId: bidId as bigint };
+  return { hash: r.transactionHash, bidId };
 }
 
 /** Migrates the auction into the share pool through VouchMarket.migrate, which refuses to run
@@ -109,7 +115,7 @@ export async function bid(pc: PublicClient, bidder: Account, usdc: Address, auct
  *  reads them back and fails loudly if none was recorded. */
 export async function migrate(pc: PublicClient, caller: Account, _auction: Address, market: Address, share: Address) {
   const r = await send(pc, caller, { address: market, abi: vouchMarketAbi, functionName: "migrate", args: [share] });
-  const positions = [...(await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "positionsOf", args: [share] }))];
+  const positions = [...(await pc.readContract({ address: market, abi: vouchMarketAbi, functionName: "positionsOf", args: [share], blockNumber: r.blockNumber }))];
   if (positions.length === 0) throw new Error(`migrate ${r.transactionHash} recorded no share pool position`);
   return { transactionHash: r.transactionHash, positions };
 }

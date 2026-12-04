@@ -135,7 +135,16 @@ const steps: [string, () => Promise<CallOutcome>][] = [
 ];
 const charterTxs: Record<string, Hex> = {};
 for (const [what, run] of steps) {
-  const r = await run();
+  let r: CallOutcome | undefined;
+  for (let attempt = 1; !r; attempt++) {
+    try {
+      r = await run();
+    } catch (e) {
+      if (attempt >= 4 || !String(e).includes("InvalidNonce")) throw e;
+      console.log(`   ${what}: the node's view of the treasury nonce lagged, trying again`);
+      await Bun.sleep(15_000);
+    }
+  }
   if (!r.ok) throw new Error(`${what} failed: ${r.refusal}  ${r.hash}`);
   charterTxs[what] = r.hash;
   console.log(`   ok  ${what}  ${tx(r.hash)}`);
