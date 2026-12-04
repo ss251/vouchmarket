@@ -1,0 +1,90 @@
+{
+  "data": {
+    "range": "1d",
+    "points": [
+      {
+        "time": "2026-12-04T10:30:00Z",
+        "navPerShareUsd": "1.001438",
+        "sharePriceUsd": "1.017025",
+        "spyIndex": "1.000159"
+      },
+      {
+        "time": "2026-12-04T11:00:00Z",
+        "navPerShareUsd": "1.005155",
+        "sharePriceUsd": "1.020102",
+        "spyIndex": "1.001169"
+      },
+      {
+        "time": "2026-12-04T11:30:00Z",
+        "navPerShareUsd": "1.004591",
+        "sharePriceUsd": "1.014856",
+        "spyIndex": "1.001011"
+      },
+      {
+        "time": "2026-12-04T12:00:00Z",
+        "navPerShareUsd": "1.003844",
+        "sharePriceUsd": "1.012549",
+        "spyIndex": "1.000459"
+      },
+      {
+        "time": "2026-12-04T12:30:00Z",
+        "navPerShareUsd": "1.007280",
+        "sharePriceUsd": "1.020116",
+        "spyIndex": "1.000867"
+      },
+      {
+        "time": "2026-12-04T13:00:00Z",
+        "navPerShareUsd": "1.013136",
+        "sharePriceUsd": "1.030072",
+        "spyIndex": "1.002180"
+      },
+      {
+        "time": "2026-12-04T13:30:00Z",
+        "navPerShareUsd": "1.016105",
+        "sharePriceUsd": "1.031365",
+        "spyIndex": "1.003019"
+      },
+      {
+        "time": "2026-12-04T14:00:00Z",
+        "navPerShareUsd": "1.015109",
+        "sharePriceUsd": "1.025648",
+        "spyIndex": "1.002699"
+      },
+      {
+        "time": "2026-12-04T14:30:00Z",
+        "navPerShareUsd": "1.014878",
+        "sharePriceUsd": "1.024875",
+        "spyIndex": "1.002232"
+      },
+      {
+        "time": "2026-12-04T15:00:00Z",
+        "navPerShareUsd": "1.019023",
+        "sharePriceUsd": "1.033744",
+        "spyIndex": "1.002847"
+      },
+      {
+        "time": "2026-12-04T15:30:00Z",
+        "navPerShareUsd": "1.024742",
+        "sharePriceUsd": "1.042866",
+        "spyIndex": "1.004187"
+      },
+      {
+        "time": "2026-12-04T16:00:00Z",
+        "navPerShareUsd": "1.026929",
+        "sharePriceUsd": "1.042405",
+        "spyIndex": "1.004832"
+      },
+      {
+        "time": "2026-12-04T16:30:00Z",
+        "navPerShareUsd": "1.026797",
+        "sharePriceUsd": "1.041200",
+        "spyIndex": "1.004456"
+      }
+    ]
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

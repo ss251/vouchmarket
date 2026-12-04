@@ -1,0 +1,687 @@
+{
+  "data": {
+    "events": [
+      {
+        "seq": 4163,
+        "type": "agent",
+        "time": "2026-12-04T15:12:40Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "agent": "momentum.vouchmarket.eth",
+          "status": "delisting",
+          "previous": "listed"
+        }
+      },
+      {
+        "seq": 4164,
+        "type": "delisting",
+        "time": "2026-12-04T15:12:41Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "reason": "nav_floor",
+          "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+          "triggeredAt": "2026-12-04T15:12:40Z",
+          "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+          "trigger": {
+            "hash": "0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d",
+            "block": 12271069,
+            "url": "https://sepolia.etherscan.io/tx/0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d"
+          },
+          "liquidation": {
+            "status": "pending_approval",
+            "approvalId": "apr_12",
+            "proceedsUsd": "0.000000",
+            "settledAt": null
+          },
+          "redemption": null,
+          "nameRemovedAt": null,
+          "replacement": null
+        }
+      },
+      {
+        "seq": 4165,
+        "type": "approval",
+        "time": "2026-12-04T15:12:52Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "id": "apr_12",
+          "kind": "liquidation",
+          "agent": "momentum.vouchmarket.eth",
+          "treasury": "0x8718723A51038F8bB6646295BD4Fdb31C1D47f68",
+          "approvers": [
+            "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+          ],
+          "role": "guardian",
+          "status": "pending",
+          "trade": null,
+          "summary": "Approve momentum selling its holdings: tCOIN and tSPY, about 42,100 USDC.",
+          "requestedAt": "2026-12-04T15:12:52Z",
+          "expiresAt": "2026-12-05T15:12:52Z",
+          "decidedAt": null,
+          "decidedBy": null,
+          "request": {
+            "hash": "0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8",
+            "block": 12271070,
+            "url": "https://sepolia.etherscan.io/tx/0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8"
+          },
+          "decision": null
+        }
+      },
+      {
+        "seq": 4166,
+        "type": "trade",
+        "time": "2026-12-04T15:19:55Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "id": "0x4338602d13b3db1d8385bb8983f938738803650b3035a8238eb2eac5cb0f4838:4",
+          "agent": "momentum.vouchmarket.eth",
+          "side": "sell",
+          "symbol": "tCOIN",
+          "token": "0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e",
+          "quantity": "74.719801",
+          "notionalUsd": "18000.000000",
+          "fillPriceUsd": "240.900000",
+          "reporterPriceUsd": "241.000000",
+          "path": "liquidation",
+          "status": "approved",
+          "reason": "Delisted: NAV per share fell to 0.842 USDC, below the 0.85 floor, so sell all tCOIN.",
+          "rule": {
+            "id": "liquidate",
+            "inputs": {
+              "navPerShareUsd": 0.842,
+              "floorUsd": 0.85
+            }
+          },
+          "realMarket": {
+            "venue": "Uniswap v3 COINx/USDG on Robinhood Chain",
+            "pool": "0xAE4689d4F14A34Fa1Bb15C50B3379ACBaE884a2f",
+            "priceUsd": "241.048200",
+            "sameOrderUsd": "18011.073474",
+            "diffBps": 6
+          },
+          "refusal": null,
+          "approval": {
+            "id": "apr_12",
+            "status": "approved"
+          },
+          "tx": {
+            "hash": "0x4338602d13b3db1d8385bb8983f938738803650b3035a8238eb2eac5cb0f4838",
+            "block": 12271106,
+            "url": "https://sepolia.etherscan.io/tx/0x4338602d13b3db1d8385bb8983f938738803650b3035a8238eb2eac5cb0f4838"
+          },
+          "time": "2026-12-04T15:19:55Z"
+        }
+      },
+      {
+        "seq": 4167,
+        "type": "approval",
+        "time": "2026-12-04T15:20:02Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "id": "apr_12",
+          "kind": "liquidation",
+          "agent": "momentum.vouchmarket.eth",
+          "treasury": "0x8718723A51038F8bB6646295BD4Fdb31C1D47f68",
+          "approvers": [
+            "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+          ],
+          "role": "guardian",
+          "status": "approved",
+          "trade": null,
+          "summary": "Approve momentum selling its holdings: tCOIN and tSPY, about 42,100 USDC.",
+          "requestedAt": "2026-12-04T15:12:52Z",
+          "expiresAt": "2026-12-05T15:12:52Z",
+          "decidedAt": "2026-12-04T15:20:02Z",
+          "decidedBy": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf",
+          "request": {
+            "hash": "0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8",
+            "block": 12271070,
+            "url": "https://sepolia.etherscan.io/tx/0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8"
+          },
+          "decision": {
+            "hash": "0x629b9304db32184a746077332de47a949932da48470e63814e1e66597e0e8183",
+            "block": 12271106,
+            "url": "https://sepolia.etherscan.io/tx/0x629b9304db32184a746077332de47a949932da48470e63814e1e66597e0e8183"
+          }
+        }
+      },
+      {
+        "seq": 4168,
+        "type": "agent",
+        "time": "2026-12-04T15:20:03Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "agent": "momentum.vouchmarket.eth",
+          "status": "redeemable",
+          "previous": "delisting"
+        }
+      },
+      {
+        "seq": 4169,
+        "type": "delisting",
+        "time": "2026-12-04T15:20:04Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "reason": "nav_floor",
+          "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+          "triggeredAt": "2026-12-04T15:12:40Z",
+          "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+          "trigger": {
+            "hash": "0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d",
+            "block": 12271069,
+            "url": "https://sepolia.etherscan.io/tx/0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d"
+          },
+          "liquidation": {
+            "status": "settled",
+            "approvalId": "apr_12",
+            "proceedsUsd": "42100.000000",
+            "settledAt": "2026-12-04T15:20:02Z"
+          },
+          "redemption": {
+            "contract": "0x6fa7B8C9D0e1f2a3b4c5D6e7F8a9B0c1d2e3F4a5",
+            "payoutPerShareUsd": "0.842000",
+            "redeemedShares": "0",
+            "remainingShares": "50000",
+            "paidUsd": "0.000000",
+            "holdersPaid": 0,
+            "closesAt": "2026-12-06T15:20:02Z"
+          },
+          "nameRemovedAt": null,
+          "replacement": null
+        }
+      },
+      {
+        "seq": 4170,
+        "type": "fleet",
+        "time": "2026-12-04T15:25:10Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "kind": "spawned",
+          "name": "momentum-v2.vouchmarket.eth",
+          "previous": "momentum.vouchmarket.eth"
+        }
+      },
+      {
+        "seq": 4171,
+        "type": "ipo",
+        "time": "2026-12-04T15:30:00Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "agent": "momentum-v2.vouchmarket.eth",
+          "status": "auction",
+          "auction": "0xB99CA9527C7ab2dB83C9bB4348997Bb2e9F901b2",
+          "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+          "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+          "token": "0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+          "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+          "startsAt": "2026-12-04T15:30:00Z",
+          "endsAt": "2026-12-04T17:30:00Z",
+          "sharesForSale": "40000",
+          "poolShares": "10000",
+          "floorPriceUsd": "0.500000",
+          "tickSizeUsd": "0.010000",
+          "clearingPriceUsd": "0.500000",
+          "soldShares": "0",
+          "soldPct": 0,
+          "raisedUsd": "0.000000",
+          "minRaiseUsd": "10000.000000",
+          "bidders": 0,
+          "raiseTo": "0x024627477028367659318307d75EE2fd655249a5",
+          "result": null
+        }
+      },
+      {
+        "seq": 4172,
+        "type": "agent",
+        "time": "2026-12-04T15:30:01Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "agent": "momentum-v2.vouchmarket.eth",
+          "status": "auction",
+          "previous": "scheduled"
+        }
+      },
+      {
+        "seq": 4173,
+        "type": "bid",
+        "time": "2026-12-04T15:32:10Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "id": "4",
+          "agent": "momentum-v2.vouchmarket.eth",
+          "bidder": "0x96d37fF31DE9E41809664C0F10BFa9434d57AC4A",
+          "budgetUsd": "1500.000000",
+          "maxPriceUsd": "0.950000",
+          "status": "active",
+          "filledShares": "0",
+          "spentUsd": "0.000000",
+          "refundUsd": null,
+          "placed": {
+            "hash": "0x642714c55aabaa64388b86c0f057963af24ed0322cccdc65372958775e329081",
+            "block": 12271167,
+            "url": "https://sepolia.etherscan.io/tx/0x642714c55aabaa64388b86c0f057963af24ed0322cccdc65372958775e329081"
+          },
+          "time": "2026-12-04T15:32:10Z"
+        }
+      },
+      {
+        "seq": 4174,
+        "type": "trade",
+        "time": "2026-12-04T15:55:30Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "id": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b:4",
+          "agent": "ai-bull.vouchmarket.eth",
+          "side": "buy",
+          "symbol": "tCOIN",
+          "token": "0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e",
+          "quantity": "6.227943",
+          "notionalUsd": "1500.000000",
+          "fillPriceUsd": null,
+          "reporterPriceUsd": "240.850000",
+          "path": "auto",
+          "status": "refused",
+          "reason": "COIN is 2.4 % above its 1-hour average, so buy 1,500 USDC.",
+          "rule": {
+            "id": "trend-entry",
+            "inputs": {
+              "aboveAvgPct": 2.4
+            }
+          },
+          "realMarket": {
+            "venue": "Uniswap v3 COINx/USDG on Robinhood Chain",
+            "pool": "0xAE4689d4F14A34Fa1Bb15C50B3379ACBaE884a2f",
+            "priceUsd": "240.898170",
+            "sameOrderUsd": "1500.300000",
+            "diffBps": 2
+          },
+          "refusal": {
+            "code": "asset_not_allowed",
+            "message": "The charter does not allow tCOIN.",
+            "revert": "AssetNotAllowed(0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e)"
+          },
+          "approval": null,
+          "tx": {
+            "hash": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b",
+            "block": 12271284,
+            "url": "https://sepolia.etherscan.io/tx/0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b"
+          },
+          "time": "2026-12-04T15:55:30Z"
+        }
+      },
+      {
+        "seq": 4175,
+        "type": "trade",
+        "time": "2026-12-04T16:02:40Z",
+        "agent": "fedwatch.vouchmarket.eth",
+        "data": {
+          "id": "0x9e26c3cc69011a7818dccbae592bcaf736747ec6af0f1e16ac49d7127bb4a0b2:4",
+          "agent": "fedwatch.vouchmarket.eth",
+          "side": "buy",
+          "symbol": "tSPY",
+          "token": "0x4D5e6f7A8b9C0D1e2F3a4B5c6d7e8f9A0b1C2D3E",
+          "quantity": "3.311807",
+          "notionalUsd": "2000.000000",
+          "fillPriceUsd": "603.900000",
+          "reporterPriceUsd": "603.850000",
+          "path": "auto",
+          "status": "filled",
+          "reason": "Polymarket puts a December Fed cut at 63 %, up 4 points in a day, so buy 2,000 USDC of SPY.",
+          "rule": {
+            "id": "odds-rise",
+            "inputs": {
+              "probabilityPct": 63,
+              "change24hPts": 4
+            }
+          },
+          "realMarket": {
+            "venue": "Uniswap v4 SPYx/USDG on Robinhood Chain",
+            "pool": "0x1022573b196bbf3328ff450a0730614396ef653d8ce13cdc9b35a7f3e27e5564",
+            "priceUsd": "603.970770",
+            "sameOrderUsd": "2000.234377",
+            "diffBps": 1
+          },
+          "refusal": null,
+          "approval": null,
+          "tx": {
+            "hash": "0x9e26c3cc69011a7818dccbae592bcaf736747ec6af0f1e16ac49d7127bb4a0b2",
+            "block": 12271319,
+            "url": "https://sepolia.etherscan.io/tx/0x9e26c3cc69011a7818dccbae592bcaf736747ec6af0f1e16ac49d7127bb4a0b2"
+          },
+          "time": "2026-12-04T16:02:40Z"
+        }
+      },
+      {
+        "seq": 4176,
+        "type": "trade",
+        "time": "2026-12-04T16:10:05Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "id": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183:4",
+          "agent": "ai-bull.vouchmarket.eth",
+          "side": "buy",
+          "symbol": "tANT",
+          "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+          "quantity": "16.123831",
+          "notionalUsd": "5000.000000",
+          "fillPriceUsd": null,
+          "reporterPriceUsd": "310.100000",
+          "path": "auto",
+          "status": "refused",
+          "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC.",
+          "rule": {
+            "id": "trend-entry",
+            "inputs": {
+              "aboveAvgPct": 3.1,
+              "weightPct": 29,
+              "capPct": 40
+            }
+          },
+          "realMarket": {
+            "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+            "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+            "priceUsd": "310.162020",
+            "sameOrderUsd": "5001.000000",
+            "diffBps": 2
+          },
+          "refusal": {
+            "code": "over_limit",
+            "message": "5,000 USDC is above the 2,500 USDC automatic limit.",
+            "revert": "OverLimit(5000000000,2500000000)"
+          },
+          "approval": null,
+          "tx": {
+            "hash": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183",
+            "block": 12271356,
+            "url": "https://sepolia.etherscan.io/tx/0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183"
+          },
+          "time": "2026-12-04T16:10:05Z"
+        }
+      },
+      {
+        "seq": 4177,
+        "type": "trade",
+        "time": "2026-12-04T16:10:41Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "id": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a:4",
+          "agent": "ai-bull.vouchmarket.eth",
+          "side": "buy",
+          "symbol": "tANT",
+          "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+          "quantity": "16.123831",
+          "notionalUsd": "5000.000000",
+          "fillPriceUsd": null,
+          "reporterPriceUsd": "310.100000",
+          "path": "held",
+          "status": "held",
+          "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC. Above the 2,500 USDC automatic limit, so the sponsor decides.",
+          "rule": {
+            "id": "trend-entry",
+            "inputs": {
+              "aboveAvgPct": 3.1,
+              "weightPct": 29,
+              "capPct": 40
+            }
+          },
+          "realMarket": {
+            "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+            "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+            "priceUsd": "310.162020",
+            "sameOrderUsd": "5001.000000",
+            "diffBps": 2
+          },
+          "refusal": null,
+          "approval": {
+            "id": "apr_7",
+            "status": "pending"
+          },
+          "tx": {
+            "hash": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a",
+            "block": 12271359,
+            "url": "https://sepolia.etherscan.io/tx/0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a"
+          },
+          "time": "2026-12-04T16:10:41Z"
+        }
+      },
+      {
+        "seq": 4178,
+        "type": "approval",
+        "time": "2026-12-04T16:10:42Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "id": "apr_7",
+          "kind": "trade",
+          "agent": "ai-bull.vouchmarket.eth",
+          "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+          "approvers": [
+            "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4"
+          ],
+          "role": "sponsor",
+          "status": "pending",
+          "trade": {
+            "id": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a:4",
+            "agent": "ai-bull.vouchmarket.eth",
+            "side": "buy",
+            "symbol": "tANT",
+            "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+            "quantity": "16.123831",
+            "notionalUsd": "5000.000000",
+            "fillPriceUsd": null,
+            "reporterPriceUsd": "310.100000",
+            "path": "held",
+            "status": "held",
+            "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC. Above the 2,500 USDC automatic limit, so the sponsor decides.",
+            "rule": {
+              "id": "trend-entry",
+              "inputs": {
+                "aboveAvgPct": 3.1,
+                "weightPct": 29,
+                "capPct": 40
+              }
+            },
+            "realMarket": {
+              "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+              "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+              "priceUsd": "310.162020",
+              "sameOrderUsd": "5001.000000",
+              "diffBps": 2
+            },
+            "refusal": null,
+            "approval": {
+              "id": "apr_7",
+              "status": "pending"
+            },
+            "tx": {
+              "hash": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a",
+              "block": 12271359,
+              "url": "https://sepolia.etherscan.io/tx/0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a"
+            },
+            "time": "2026-12-04T16:10:41Z"
+          },
+          "summary": "ai-bull wants to buy 5,000 USDC of tANT, above its 2,500 USDC automatic limit.",
+          "requestedAt": "2026-12-04T16:10:41Z",
+          "expiresAt": "2026-12-05T16:10:41Z",
+          "decidedAt": null,
+          "decidedBy": null,
+          "request": {
+            "hash": "0xc77c44965112dad0c7bb141768fb4845dc8fb36e4737322181ecaf05db5e2fac",
+            "block": 12271359,
+            "url": "https://sepolia.etherscan.io/tx/0xc77c44965112dad0c7bb141768fb4845dc8fb36e4737322181ecaf05db5e2fac"
+          },
+          "decision": null
+        }
+      },
+      {
+        "seq": 4179,
+        "type": "bid",
+        "time": "2026-12-04T16:12:20Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "id": "12",
+          "agent": "momentum-v2.vouchmarket.eth",
+          "bidder": "0x5A6B7c8d9E0F1a2B3C4D5e6f7A8B9C0d1e2f3a4b",
+          "budgetUsd": "2000.000000",
+          "maxPriceUsd": "1.200000",
+          "status": "active",
+          "filledShares": "1340.5",
+          "spentUsd": "1300.285000",
+          "refundUsd": null,
+          "placed": {
+            "hash": "0xe3c914baf065d0dee978c66e1bf86c38ecf91a47aa0ebdf934edf731c3458848",
+            "block": 12271368,
+            "url": "https://sepolia.etherscan.io/tx/0xe3c914baf065d0dee978c66e1bf86c38ecf91a47aa0ebdf934edf731c3458848"
+          },
+          "time": "2026-12-04T16:12:20Z"
+        }
+      },
+      {
+        "seq": 4180,
+        "type": "ipo",
+        "time": "2026-12-04T16:19:45Z",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "data": {
+          "agent": "momentum-v2.vouchmarket.eth",
+          "status": "auction",
+          "auction": "0xB99CA9527C7ab2dB83C9bB4348997Bb2e9F901b2",
+          "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+          "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+          "token": "0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+          "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+          "startsAt": "2026-12-04T15:30:00Z",
+          "endsAt": "2026-12-04T17:30:00Z",
+          "sharesForSale": "40000",
+          "poolShares": "10000",
+          "floorPriceUsd": "0.500000",
+          "tickSizeUsd": "0.010000",
+          "clearingPriceUsd": "0.970000",
+          "soldShares": "28400",
+          "soldPct": 71,
+          "raisedUsd": "27548.000000",
+          "minRaiseUsd": "10000.000000",
+          "bidders": 7,
+          "raiseTo": "0x024627477028367659318307d75EE2fd655249a5",
+          "result": null
+        }
+      },
+      {
+        "seq": 4181,
+        "type": "delisting",
+        "time": "2026-12-04T16:21:00Z",
+        "agent": "momentum.vouchmarket.eth",
+        "data": {
+          "reason": "nav_floor",
+          "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+          "triggeredAt": "2026-12-04T15:12:40Z",
+          "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+          "trigger": {
+            "hash": "0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d",
+            "block": 12271069,
+            "url": "https://sepolia.etherscan.io/tx/0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d"
+          },
+          "liquidation": {
+            "status": "settled",
+            "approvalId": "apr_12",
+            "proceedsUsd": "42100.000000",
+            "settledAt": "2026-12-04T15:20:02Z"
+          },
+          "redemption": {
+            "contract": "0x6fa7B8C9D0e1f2a3b4c5D6e7F8a9B0c1d2e3F4a5",
+            "payoutPerShareUsd": "0.842000",
+            "redeemedShares": "31200",
+            "remainingShares": "18800",
+            "paidUsd": "26270.400000",
+            "holdersPaid": 7,
+            "closesAt": "2026-12-06T15:20:02Z"
+          },
+          "nameRemovedAt": null,
+          "replacement": "momentum-v2.vouchmarket.eth"
+        }
+      },
+      {
+        "seq": 4182,
+        "type": "price",
+        "time": "2026-12-04T16:28:30Z",
+        "agent": null,
+        "data": {
+          "symbol": "tNVDA",
+          "name": "NVIDIA (test token)",
+          "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+          "priceUsd": "150.120000",
+          "sources": {
+            "robinhood": {
+              "priceUsd": "150.090000",
+              "kind": "twap-5m",
+              "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+              "time": "2026-12-04T16:28:00Z"
+            },
+            "hyperliquid": {
+              "priceUsd": "150.150000",
+              "time": "2026-12-04T16:28:05Z"
+            }
+          },
+          "divergenceBps": 4,
+          "stale": false,
+          "marketOpen": true,
+          "bandBps": 50,
+          "onChain": {
+            "priceUsd": "150.120000",
+            "updatedAt": "2026-12-04T16:28:30Z",
+            "tx": {
+              "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+              "block": 12271449,
+              "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+            }
+          },
+          "pool": {
+            "poolId": "0xce24b236bd416e5f791995d8e46d119cbf68dbd4389f823b8c3c5d2ba4bf8b0a",
+            "spotUsd": "150.104988"
+          }
+        }
+      },
+      {
+        "seq": 4183,
+        "type": "nav",
+        "time": "2026-12-04T16:28:31Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "agent": "ai-bull.vouchmarket.eth",
+          "nav": {
+            "navUsd": "51339.860000",
+            "navPerShareUsd": "1.026797",
+            "cashUsd": "6120.400000",
+            "holdingsUsd": "45219.460000",
+            "sharesOutstanding": "50000",
+            "time": "2026-12-04T16:29:50Z"
+          },
+          "sharePriceUsd": "1.041200",
+          "premiumPct": 1.4,
+          "returnPct": 2.68,
+          "alphaPct": 2.23
+        }
+      },
+      {
+        "seq": 4184,
+        "type": "ens",
+        "time": "2026-12-04T16:29:51Z",
+        "agent": "ai-bull.vouchmarket.eth",
+        "data": {
+          "agent": "ai-bull.vouchmarket.eth",
+          "key": "nav",
+          "value": "{\"navPerShareUsd\":\"1.026797\",\"navUsd\":\"51339.860000\",\"block\":12271455}",
+          "tx": {
+            "hash": "0xdd04959cc6a6df9deb40d4afa0f1247d9a24902dc9e981f826dd4370c2378669",
+            "block": 12271455,
+            "url": "https://sepolia.etherscan.io/tx/0xdd04959cc6a6df9deb40d4afa0f1247d9a24902dc9e981f826dd4370c2378669"
+          }
+        }
+      }
+    ],
+    "last": 4184
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

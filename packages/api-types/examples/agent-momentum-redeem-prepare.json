@@ -1,0 +1,31 @@
+{
+  "data": {
+    "chainId": 11155111,
+    "transactions": [
+      {
+        "step": "approve",
+        "description": "Let the redemption contract burn 1,340.5 MOMENTUM.",
+        "to": "0xaaa01659f66CED3aed6233d8499f7B25aEa65ABD",
+        "data": "0x095ea7b30000000000000000000000006fa7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5000000000000000000000000000000000000000000000048ab2cafba03220000",
+        "value": "0"
+      },
+      {
+        "step": "redeem",
+        "description": "Redeem 1,340.5 MOMENTUM for 1,128.701 USDC.",
+        "to": "0x6fa7B8C9D0e1f2a3b4c5D6e7F8a9B0c1d2e3F4a5",
+        "data": "0xdb006a75000000000000000000000000000000000000000000000048ab2cafba03220000",
+        "value": "0"
+      }
+    ],
+    "quote": {
+      "shares": "1340.5",
+      "payoutPerShareUsd": "0.842000",
+      "payoutUsd": "1128.701000"
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

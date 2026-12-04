@@ -1,0 +1,48 @@
+{
+  "data": {
+    "cashUsd": "6120.400000",
+    "holdings": [
+      {
+        "symbol": "tNVDA",
+        "name": "NVIDIA (test token)",
+        "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+        "quantity": "112.5",
+        "priceUsd": "150.120000",
+        "valueUsd": "16888.500000",
+        "weightPct": 32.9,
+        "maxWeightPct": 40,
+        "costUsd": "16612.250000",
+        "pnlUsd": "276.250000"
+      },
+      {
+        "symbol": "tANT",
+        "name": "Anthropic (test token)",
+        "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+        "quantity": "47.9",
+        "priceUsd": "310.400000",
+        "valueUsd": "14868.160000",
+        "weightPct": 28.96,
+        "maxWeightPct": 40,
+        "costUsd": "14720.000000",
+        "pnlUsd": "148.160000"
+      },
+      {
+        "symbol": "tSPCX",
+        "name": "SpaceX (test token)",
+        "token": "0x3c4D5E6F7a8b9c0d1e2F3a4B5C6D7e8f9A0b1c2d",
+        "quantity": "62.4",
+        "priceUsd": "215.750000",
+        "valueUsd": "13462.800000",
+        "weightPct": 26.22,
+        "maxWeightPct": 30,
+        "costUsd": "13590.000000",
+        "pnlUsd": "-127.200000"
+      }
+    ]
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

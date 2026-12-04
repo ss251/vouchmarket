@@ -1,0 +1,44 @@
+{
+  "data": {
+    "hash": "0xc94687b1fe92259b9cafc642324f44eaaed5d0554dba2138d45d00b3e68ed563",
+    "plain": [
+      "May hold only tNVDA, tANT and tSPCX and USDC.",
+      "Trades up to 2,500 USDC settle at once. Bigger trades wait for the sponsor.",
+      "At most 10,000 USDC of trades a day.",
+      "No stock above its weight cap: tNVDA 40 %, tANT 40 %, tSPCX 30 %.",
+      "Trades only within 0.5 % of the reporter's price while the US market is open, 2 % while it is closed.",
+      "Delisted if NAV per share falls below 0.85 USDC.",
+      "The sponsor can never withdraw the treasury."
+    ],
+    "assets": [
+      {
+        "symbol": "tNVDA",
+        "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+        "maxWeightPct": 40
+      },
+      {
+        "symbol": "tANT",
+        "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+        "maxWeightPct": 40
+      },
+      {
+        "symbol": "tSPCX",
+        "token": "0x3c4D5E6F7a8b9c0d1e2F3a4B5C6D7e8f9A0b1c2d",
+        "maxWeightPct": 30
+      }
+    ],
+    "autoLimitUsd": "2500.000000",
+    "dailyLimitUsd": "10000.000000",
+    "spentTodayUsd": "8900.000000",
+    "bandOpenBps": 50,
+    "bandClosedBps": 200,
+    "navFloorPerShareUsd": "0.850000",
+    "expiresAt": "2026-12-11T10:00:00Z",
+    "settlement": "0x61e7cbd598092b09Ea14FD5fb30B7E6F2c570eaF"
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

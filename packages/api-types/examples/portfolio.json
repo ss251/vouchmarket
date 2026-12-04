@@ -1,0 +1,62 @@
+{
+  "data": {
+    "address": "0x5A6B7c8d9E0F1a2B3C4D5e6f7A8B9C0d1e2f3a4b",
+    "usdcBalance": "8700.000000",
+    "valueUsd": "2086.865300",
+    "pnlUsd": "-173.884700",
+    "positions": [
+      {
+        "agent": "ai-bull.vouchmarket.eth",
+        "status": "listed",
+        "shares": "920.25",
+        "sharePriceUsd": "1.041200",
+        "valueUsd": "958.164300",
+        "navValueUsd": "944.909939",
+        "costUsd": "920.250000",
+        "pnlUsd": "37.914300",
+        "pnlPct": 4.12,
+        "redeemable": null
+      },
+      {
+        "agent": "momentum.vouchmarket.eth",
+        "status": "redeemable",
+        "shares": "1340.5",
+        "sharePriceUsd": null,
+        "valueUsd": "1128.701000",
+        "navValueUsd": "1128.701000",
+        "costUsd": "1340.500000",
+        "pnlUsd": "-211.799000",
+        "pnlPct": -15.8,
+        "redeemable": {
+          "payoutUsd": "1128.701000",
+          "open": true
+        }
+      }
+    ],
+    "bids": [
+      {
+        "id": "12",
+        "agent": "momentum-v2.vouchmarket.eth",
+        "bidder": "0x5A6B7c8d9E0F1a2B3C4D5e6f7A8B9C0d1e2f3a4b",
+        "budgetUsd": "2000.000000",
+        "maxPriceUsd": "1.200000",
+        "status": "active",
+        "filledShares": "1340.5",
+        "spentUsd": "1300.285000",
+        "refundUsd": null,
+        "placed": {
+          "hash": "0xe3c914baf065d0dee978c66e1bf86c38ecf91a47aa0ebdf934edf731c3458848",
+          "block": 12271368,
+          "url": "https://sepolia.etherscan.io/tx/0xe3c914baf065d0dee978c66e1bf86c38ecf91a47aa0ebdf934edf731c3458848"
+        },
+        "time": "2026-12-04T16:12:20Z"
+      }
+    ],
+    "approvals": []
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

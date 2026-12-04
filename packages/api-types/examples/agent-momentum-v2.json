@@ -1,0 +1,142 @@
+{
+  "data": {
+    "name": "momentum-v2.vouchmarket.eth",
+    "label": "momentum-v2",
+    "version": 2,
+    "status": "auction",
+    "lineage": {
+      "previous": "momentum.vouchmarket.eth",
+      "next": null
+    },
+    "strategy": {
+      "id": "momentum-v2",
+      "summary": "Follows trends in Coinbase and the S&P 500 with a wider entry and tighter caps than momentum.",
+      "rules": [
+        "Buy a stock when it is more than 2 % above its 1-hour average and under its weight cap.",
+        "Sell a stock when it falls 1.5 % below its 1-hour average.",
+        "Hold at least 20 % in USDC."
+      ]
+    },
+    "operator": "0x522d321c990581AF1777B09E79bB98be0BC37418",
+    "treasury": {
+      "address": "0x024627477028367659318307d75EE2fd655249a5",
+      "kind": "bloxchain-basic-account",
+      "url": "https://sepolia.etherscan.io/address/0x024627477028367659318307d75EE2fd655249a5",
+      "sponsor": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+      "guardian": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+    },
+    "share": {
+      "token": "0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+      "symbol": "MOMENTUM-V2",
+      "decimals": 18,
+      "totalSupply": "50000",
+      "outstanding": "0"
+    },
+    "pool": null,
+    "ipoPriceUsd": null,
+    "sharePriceUsd": null,
+    "nav": null,
+    "premiumPct": null,
+    "returnPct": null,
+    "spyReturnPct": null,
+    "alphaPct": null,
+    "holdings": [],
+    "charter": {
+      "hash": "0x9fd335dac84167bec3fe6f86cb4577faf7f5048c593c026cc85b07b8fcc2c0af",
+      "plain": [
+        "May hold only tCOIN and tSPY and USDC.",
+        "Trades up to 2,500 USDC settle at once. Bigger trades wait for the sponsor.",
+        "At most 10,000 USDC of trades a day.",
+        "No stock above its weight cap: tCOIN 25 %, tSPY 40 %.",
+        "Trades only within 0.5 % of the reporter's price while the US market is open, 2 % while it is closed.",
+        "Delisted if NAV per share falls below 0.90 USDC.",
+        "The sponsor can never withdraw the treasury."
+      ],
+      "assets": [
+        {
+          "symbol": "tCOIN",
+          "token": "0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e",
+          "maxWeightPct": 25
+        },
+        {
+          "symbol": "tSPY",
+          "token": "0x4D5e6f7A8b9C0D1e2F3a4B5c6d7e8f9A0b1C2D3E",
+          "maxWeightPct": 40
+        }
+      ],
+      "autoLimitUsd": "2500.000000",
+      "dailyLimitUsd": "10000.000000",
+      "spentTodayUsd": "0.000000",
+      "bandOpenBps": 50,
+      "bandClosedBps": 200,
+      "navFloorPerShareUsd": "0.900000",
+      "expiresAt": "2026-12-11T17:30:00Z",
+      "settlement": "0x61e7cbd598092b09Ea14FD5fb30B7E6F2c570eaF"
+    },
+    "ens": {
+      "name": "momentum-v2.vouchmarket.eth",
+      "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
+      "appUrl": "https://sepolia.app.ens.domains/momentum-v2.vouchmarket.eth",
+      "records": {
+        "addr": "0x522d321c990581AF1777B09E79bB98be0BC37418",
+        "text": {
+          "agent-context": "Follows price trends under a charter its treasury enforces. Replaces momentum.",
+          "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/momentum-v2/mcp",
+          "share-token": "eip155:11155111/erc20:0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+          "treasury": "0x024627477028367659318307d75EE2fd655249a5",
+          "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11533]": "1"
+        },
+        "data": {
+          "charter-hash": "0x9fd335dac84167bec3fe6f86cb4577faf7f5048c593c026cc85b07b8fcc2c0af",
+          "payment-preference": "0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa",
+          "vouch-status": "0x00"
+        }
+      },
+      "checks": [
+        {
+          "id": "erc8004",
+          "label": "Registered agent (ERC-8004, linked by ENSIP-25)",
+          "ok": true,
+          "detail": "Agent 11533 in the Sepolia IdentityRegistry names this ENS name."
+        },
+        {
+          "id": "treasury-consent",
+          "label": "Treasury listed with consent (ENSIP-28)",
+          "ok": true,
+          "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself."
+        },
+        {
+          "id": "charter-hash",
+          "label": "Charter on the name matches the treasury's",
+          "ok": true,
+          "detail": "0x9fd3…c0af on both."
+        },
+        {
+          "id": "endpoint",
+          "label": "Agent endpoint (ENSIP-26)",
+          "ok": true,
+          "detail": "MCP endpoint answers."
+        },
+        {
+          "id": "fee-asset",
+          "label": "Fee asset (ENSIP-31)",
+          "ok": null,
+          "detail": "The resolver did not answer in time; try again."
+        }
+      ]
+    },
+    "erc8004": {
+      "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "agentId": "11533"
+    },
+    "mcpEndpoint": "https://api.vouchmarket.example/agents/momentum-v2/mcp",
+    "listedAt": null,
+    "lastTrade": null,
+    "delisting": null
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

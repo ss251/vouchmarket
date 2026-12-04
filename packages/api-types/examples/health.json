@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "block": 12271456,
+  "sources": {
+    "sepolia": "ok",
+    "robinhood": "ok",
+    "hyperliquid": "ok",
+    "polymarket": "ok",
+    "uniswapApi": "ok"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "data": {
+    "chainId": 11155111,
+    "transactions": [
+      {
+        "step": "approve",
+        "description": "Let the auction take up to 1,500 USDC.",
+        "to": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+        "data": "0x095ea7b3000000000000000000000000b99ca9527c7ab2db83c9bb4348997bb2e9f901b20000000000000000000000000000000000000000000000000000000059682f00",
+        "value": "0"
+      },
+      {
+        "step": "bid",
+        "description": "Bid 1,500 USDC for MOMENTUM-V2 at up to 1.10 USDC a share.",
+        "to": "0xB99CA9527C7ab2dB83C9bB4348997Bb2e9F901b2",
+        "data": "0x140fe8ee00000000000000000000000000000000000000011999999999999999999999990000000000000000000000000000000000000000000000000000000059682f000000000000000000000000005a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b00000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000000",
+        "value": "0"
+      }
+    ],
+    "quote": {
+      "clearingPriceUsd": "0.970000",
+      "estimatedShares": "1546.391753",
+      "estimatedSpendUsd": "1500.000000",
+      "fillsAtCurrentPrice": true
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

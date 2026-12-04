@@ -1,0 +1,280 @@
+{
+  "data": [
+    {
+      "id": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tANT",
+      "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+      "quantity": "16.123831",
+      "notionalUsd": "5000.000000",
+      "fillPriceUsd": null,
+      "reporterPriceUsd": "310.100000",
+      "path": "held",
+      "status": "held",
+      "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC. Above the 2,500 USDC automatic limit, so the sponsor decides.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 3.1,
+          "weightPct": 29,
+          "capPct": 40
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+        "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+        "priceUsd": "310.162020",
+        "sameOrderUsd": "5001.000000",
+        "diffBps": 2
+      },
+      "refusal": null,
+      "approval": {
+        "id": "apr_7",
+        "status": "pending"
+      },
+      "tx": {
+        "hash": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a",
+        "block": 12271359,
+        "url": "https://sepolia.etherscan.io/tx/0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a"
+      },
+      "time": "2026-12-04T16:10:41Z"
+    },
+    {
+      "id": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tANT",
+      "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+      "quantity": "16.123831",
+      "notionalUsd": "5000.000000",
+      "fillPriceUsd": null,
+      "reporterPriceUsd": "310.100000",
+      "path": "auto",
+      "status": "refused",
+      "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 3.1,
+          "weightPct": 29,
+          "capPct": 40
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+        "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+        "priceUsd": "310.162020",
+        "sameOrderUsd": "5001.000000",
+        "diffBps": 2
+      },
+      "refusal": {
+        "code": "over_limit",
+        "message": "5,000 USDC is above the 2,500 USDC automatic limit.",
+        "revert": "OverLimit(5000000000,2500000000)"
+      },
+      "approval": null,
+      "tx": {
+        "hash": "0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183",
+        "block": 12271356,
+        "url": "https://sepolia.etherscan.io/tx/0xbb475f4f2071e6c6c419c8e16bb83a11d19ab1bba0fc16995273199781f67183"
+      },
+      "time": "2026-12-04T16:10:05Z"
+    },
+    {
+      "id": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tCOIN",
+      "token": "0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e",
+      "quantity": "6.227943",
+      "notionalUsd": "1500.000000",
+      "fillPriceUsd": null,
+      "reporterPriceUsd": "240.850000",
+      "path": "auto",
+      "status": "refused",
+      "reason": "COIN is 2.4 % above its 1-hour average, so buy 1,500 USDC.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 2.4
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 COINx/USDG on Robinhood Chain",
+        "pool": "0xAE4689d4F14A34Fa1Bb15C50B3379ACBaE884a2f",
+        "priceUsd": "240.898170",
+        "sameOrderUsd": "1500.300000",
+        "diffBps": 2
+      },
+      "refusal": {
+        "code": "asset_not_allowed",
+        "message": "The charter does not allow tCOIN.",
+        "revert": "AssetNotAllowed(0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e)"
+      },
+      "approval": null,
+      "tx": {
+        "hash": "0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b",
+        "block": 12271284,
+        "url": "https://sepolia.etherscan.io/tx/0x8dea16752c9183806933378f7a4cc5fb12dfd4a1e3b1e78078a2c7e62ba9494b"
+      },
+      "time": "2026-12-04T15:55:30Z"
+    },
+    {
+      "id": "0xe5c16b09aa29160b222e13e40b6eb00585165ac27fac660e5054f398c4ef85b7:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tNVDA",
+      "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+      "quantity": "16.694491",
+      "notionalUsd": "2500.000000",
+      "fillPriceUsd": "149.750000",
+      "reporterPriceUsd": "149.720000",
+      "path": "auto",
+      "status": "filled",
+      "reason": "NVDA is 1.8 % above its 1-hour average and below its 40 % weight cap, so buy 2,500 USDC.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 1.8,
+          "weightPct": 27.9,
+          "capPct": 40
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 NVDAx/USDG on Robinhood Chain",
+        "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+        "priceUsd": "149.749944",
+        "sameOrderUsd": "2499.999065",
+        "diffBps": 0
+      },
+      "refusal": null,
+      "approval": null,
+      "tx": {
+        "hash": "0xe5c16b09aa29160b222e13e40b6eb00585165ac27fac660e5054f398c4ef85b7",
+        "block": 12270906,
+        "url": "https://sepolia.etherscan.io/tx/0xe5c16b09aa29160b222e13e40b6eb00585165ac27fac660e5054f398c4ef85b7"
+      },
+      "time": "2026-12-04T14:40:02Z"
+    },
+    {
+      "id": "0xa6e99e3335eaac7de5368d1bc7aa208b2401a7121ae6f547eed68ffeb07ed235:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "sell",
+      "symbol": "tSPCX",
+      "token": "0x3c4D5E6F7a8b9c0d1e2F3a4B5C6D7e8f9A0b1c2d",
+      "quantity": "4.137551",
+      "notionalUsd": "900.000000",
+      "fillPriceUsd": "217.520000",
+      "reporterPriceUsd": "217.600000",
+      "path": "auto",
+      "status": "filled",
+      "reason": "SPCX is at 31.2 % of the portfolio, above its 30 % cap, so sell 900 USDC.",
+      "rule": {
+        "id": "trim-to-cap",
+        "inputs": {
+          "weightPct": 31.2,
+          "capPct": 30
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 SPCXx/USDG on Robinhood Chain",
+        "pool": "0xE11cA66899639de2241E6D981f052Aac2b0c9755",
+        "priceUsd": "217.643520",
+        "sameOrderUsd": "900.511070",
+        "diffBps": 6
+      },
+      "refusal": null,
+      "approval": null,
+      "tx": {
+        "hash": "0xa6e99e3335eaac7de5368d1bc7aa208b2401a7121ae6f547eed68ffeb07ed235",
+        "block": 12270485,
+        "url": "https://sepolia.etherscan.io/tx/0xa6e99e3335eaac7de5368d1bc7aa208b2401a7121ae6f547eed68ffeb07ed235"
+      },
+      "time": "2026-12-04T13:15:44Z"
+    },
+    {
+      "id": "0xf14351a3f03c6fdd5b72237a872641aa3c83f42bd59adc297bf5dc4263407098:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tSPCX",
+      "token": "0x3c4D5E6F7a8b9c0d1e2F3a4B5C6D7e8f9A0b1c2d",
+      "quantity": "18.674136",
+      "notionalUsd": "4000.000000",
+      "fillPriceUsd": "214.200000",
+      "reporterPriceUsd": "214.100000",
+      "path": "held",
+      "status": "approved",
+      "reason": "SPCX is 2.6 % above its 1-hour average and below its 30 % weight cap, so buy 4,000 USDC. Above the 2,500 USDC automatic limit, so the sponsor decides.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 2.6,
+          "weightPct": 21.7,
+          "capPct": 30
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 SPCXx/USDG on Robinhood Chain",
+        "pool": "0xE11cA66899639de2241E6D981f052Aac2b0c9755",
+        "priceUsd": "214.142820",
+        "sameOrderUsd": "3998.932213",
+        "diffBps": 3
+      },
+      "refusal": null,
+      "approval": {
+        "id": "apr_6",
+        "status": "approved"
+      },
+      "tx": {
+        "hash": "0xf14351a3f03c6fdd5b72237a872641aa3c83f42bd59adc297bf5dc4263407098",
+        "block": 12270207,
+        "url": "https://sepolia.etherscan.io/tx/0xf14351a3f03c6fdd5b72237a872641aa3c83f42bd59adc297bf5dc4263407098"
+      },
+      "time": "2026-12-04T12:20:11Z"
+    },
+    {
+      "id": "0x80dc2c13b0fa97bbbd04fc8f33e31ce87213785ab601f327ebbad6e833e6af65:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tANT",
+      "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+      "quantity": "4.865707",
+      "notionalUsd": "1500.000000",
+      "fillPriceUsd": "308.280000",
+      "reporterPriceUsd": "308.200000",
+      "path": "auto",
+      "status": "filled",
+      "reason": "ANT is 2.1 % above its 1-hour average and below its 40 % weight cap, so buy 1,500 USDC.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 2.1,
+          "weightPct": 18.4,
+          "capPct": 40
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+        "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+        "priceUsd": "308.261640",
+        "sameOrderUsd": "1499.910666",
+        "diffBps": 1
+      },
+      "refusal": null,
+      "approval": null,
+      "tx": {
+        "hash": "0x80dc2c13b0fa97bbbd04fc8f33e31ce87213785ab601f327ebbad6e833e6af65",
+        "block": 12269833,
+        "url": "https://sepolia.etherscan.io/tx/0x80dc2c13b0fa97bbbd04fc8f33e31ce87213785ab601f327ebbad6e833e6af65"
+      },
+      "time": "2026-12-04T11:05:19Z"
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

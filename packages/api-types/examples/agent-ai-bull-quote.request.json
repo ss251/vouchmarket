@@ -1,0 +1,7 @@
+{
+  "trader": "0x5A6B7c8d9E0F1a2B3C4D5e6f7A8B9C0d1e2f3a4b",
+  "side": "buy",
+  "amount": "500",
+  "amountIn": "usd",
+  "slippageBps": 50
+}

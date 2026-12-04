@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "not_found",
+    "message": "No agent named nobody.vouchmarket.eth.",
+    "details": {
+      "resource": "agent",
+      "name": "nobody.vouchmarket.eth"
+    }
+  }
+}

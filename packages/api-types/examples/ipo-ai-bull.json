@@ -1,0 +1,41 @@
+{
+  "data": {
+    "agent": "ai-bull.vouchmarket.eth",
+    "status": "listed",
+    "auction": "0xEc3315f4850674B1aA91AC919DAe508341e54281",
+    "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+    "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+    "token": "0x303A3D49aDe0186A2e75679Db9aeF2Bf0225c3A3",
+    "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+    "startsAt": "2026-12-04T09:00:00Z",
+    "endsAt": "2026-12-04T10:00:00Z",
+    "sharesForSale": "40000",
+    "poolShares": "10000",
+    "floorPriceUsd": "0.500000",
+    "tickSizeUsd": "0.010000",
+    "clearingPriceUsd": "1.000000",
+    "soldShares": "40000",
+    "soldPct": 100,
+    "raisedUsd": "40000.000000",
+    "minRaiseUsd": "10000.000000",
+    "bidders": 14,
+    "raiseTo": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+    "result": {
+      "finalPriceUsd": "1.000000",
+      "raisedUsd": "40000.000000",
+      "toTreasuryUsd": "30000.000000",
+      "toPoolUsd": "10000.000000",
+      "poolId": "0x8b63f8a9e5e531d5d90c53e16ff8e88ee7678186fa2146908a3bad123e2f8901",
+      "migration": {
+        "hash": "0x679193bcfdac2d3ee215ecfa7b36fb3fdc347fc48f88c9d1a51ca5432f5442f1",
+        "block": 12269518,
+        "url": "https://sepolia.etherscan.io/tx/0x679193bcfdac2d3ee215ecfa7b36fb3fdc347fc48f88c9d1a51ca5432f5442f1"
+      }
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

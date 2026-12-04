@@ -1,0 +1,38 @@
+{
+  "data": {
+    "name": "vouchmarket.eth",
+    "chainId": 11155111,
+    "marketOpen": true,
+    "counts": {
+      "scheduled": 0,
+      "auction": 1,
+      "listed": 2,
+      "delisting": 0,
+      "redeemable": 1,
+      "closed": 0,
+      "failed": 0
+    },
+    "totals": {
+      "navUsd": "102548.860000",
+      "raisedUsd": "120000.000000",
+      "paidOutUsd": "26270.400000"
+    },
+    "contracts": {
+      "liquidityLauncher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "lbpStrategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+      "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "usdc": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "charterSettlement": "0x61e7cbd598092b09Ea14FD5fb30B7E6F2c570eaF",
+      "priceReporter": "0xbAFDB78D241283F6D41426E1CFEE452406eD4086",
+      "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+      "universalResolver": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe"
+    },
+    "explorer": "https://sepolia.etherscan.io"
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

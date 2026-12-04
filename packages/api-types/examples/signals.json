@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "polymarket-fed-cut",
+      "source": "polymarket",
+      "title": "Fed decreases interest rates by 25 bps after the December 2026 meeting?",
+      "url": "https://polymarket.com/event/fed-decision-in-december",
+      "probability": 0.63,
+      "change24h": 0.04,
+      "usedBy": [
+        "fedwatch.vouchmarket.eth"
+      ],
+      "time": "2026-12-04T16:28:00Z"
+    },
+    {
+      "id": "polymarket-nvda-largest",
+      "source": "polymarket",
+      "title": "Will NVIDIA be the largest company in the world by market cap on December 31?",
+      "url": "https://polymarket.com/event/largest-company-end-of-december",
+      "probability": 0.71,
+      "change24h": -0.01,
+      "usedBy": [
+        "ai-bull.vouchmarket.eth"
+      ],
+      "time": "2026-12-04T16:28:00Z"
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

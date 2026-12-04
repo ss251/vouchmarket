@@ -1,0 +1,33 @@
+{
+  "data": [
+    {
+      "agent": "momentum-v2.vouchmarket.eth",
+      "status": "auction",
+      "auction": "0xB99CA9527C7ab2dB83C9bB4348997Bb2e9F901b2",
+      "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "token": "0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+      "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "startsAt": "2026-12-04T15:30:00Z",
+      "endsAt": "2026-12-04T17:30:00Z",
+      "sharesForSale": "40000",
+      "poolShares": "10000",
+      "floorPriceUsd": "0.500000",
+      "tickSizeUsd": "0.010000",
+      "clearingPriceUsd": "0.970000",
+      "soldShares": "28400",
+      "soldPct": 71,
+      "raisedUsd": "27548.000000",
+      "minRaiseUsd": "10000.000000",
+      "bidders": 7,
+      "raiseTo": "0x024627477028367659318307d75EE2fd655249a5",
+      "result": null
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

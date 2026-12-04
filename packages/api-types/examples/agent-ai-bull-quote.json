@@ -1,0 +1,88 @@
+{
+  "data": {
+    "quoteId": "q_01JEX7Q4VB0Q9R2S3T4U5V6W7X",
+    "agent": "ai-bull.vouchmarket.eth",
+    "side": "buy",
+    "inUsd": "500.000000",
+    "outShares": "479.809612",
+    "priceUsd": "1.042080",
+    "navPerShareUsd": "1.026797",
+    "premiumPct": 1.49,
+    "priceImpactPct": 0.12,
+    "minOut": "477.410563",
+    "route": "Uniswap v4 AI-BULL/USDC",
+    "expiresAt": "2026-12-04T16:30:30Z",
+    "permit": {
+      "domain": {
+        "name": "Permit2",
+        "chainId": 11155111,
+        "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+      },
+      "types": {
+        "EIP712Domain": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "chainId",
+            "type": "uint256"
+          },
+          {
+            "name": "verifyingContract",
+            "type": "address"
+          }
+        ],
+        "PermitDetails": [
+          {
+            "name": "token",
+            "type": "address"
+          },
+          {
+            "name": "amount",
+            "type": "uint160"
+          },
+          {
+            "name": "expiration",
+            "type": "uint48"
+          },
+          {
+            "name": "nonce",
+            "type": "uint48"
+          }
+        ],
+        "PermitSingle": [
+          {
+            "name": "details",
+            "type": "PermitDetails"
+          },
+          {
+            "name": "spender",
+            "type": "address"
+          },
+          {
+            "name": "sigDeadline",
+            "type": "uint256"
+          }
+        ]
+      },
+      "primaryType": "PermitSingle",
+      "message": {
+        "details": {
+          "token": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+          "amount": "500000000",
+          "expiration": "1796403000",
+          "nonce": "0"
+        },
+        "spender": "0x486DC89e4A148d987ABdAcb49633e2338002Ab57",
+        "sigDeadline": "1796401800"
+      }
+    },
+    "approval": null
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

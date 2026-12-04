@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "below_clearing_price",
+    "message": "A bid at up to 0.95 USDC a share could never fill; the clearing price is 0.97.",
+    "details": {
+      "clearingPriceUsd": "0.970000"
+    }
+  }
+}

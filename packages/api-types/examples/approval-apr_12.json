@@ -1,0 +1,34 @@
+{
+  "data": {
+    "id": "apr_12",
+    "kind": "liquidation",
+    "agent": "momentum.vouchmarket.eth",
+    "treasury": "0x8718723A51038F8bB6646295BD4Fdb31C1D47f68",
+    "approvers": [
+      "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf"
+    ],
+    "role": "guardian",
+    "status": "approved",
+    "trade": null,
+    "summary": "Approve momentum selling its holdings: tCOIN and tSPY, about 42,100 USDC.",
+    "requestedAt": "2026-12-04T15:12:52Z",
+    "expiresAt": "2026-12-05T15:12:52Z",
+    "decidedAt": "2026-12-04T15:20:02Z",
+    "decidedBy": "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf",
+    "request": {
+      "hash": "0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8",
+      "block": 12271070,
+      "url": "https://sepolia.etherscan.io/tx/0x61043ce0d20e7dda4699fbbf791238df276fff134d5b993d69d44ba26639c2f8"
+    },
+    "decision": {
+      "hash": "0x629b9304db32184a746077332de47a949932da48470e63814e1e66597e0e8183",
+      "block": 12271106,
+      "url": "https://sepolia.etherscan.io/tx/0x629b9304db32184a746077332de47a949932da48470e63814e1e66597e0e8183"
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

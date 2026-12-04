@@ -1,0 +1,135 @@
+{
+  "data": [
+    {
+      "agent": "momentum.vouchmarket.eth",
+      "status": "listed",
+      "auction": "0x1D33Ac5353f91b4D2c74484aC554c5BE0D2EC2cF",
+      "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "token": "0xaaa01659f66CED3aed6233d8499f7B25aEa65ABD",
+      "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "startsAt": "2026-12-04T06:00:00Z",
+      "endsAt": "2026-12-04T07:00:00Z",
+      "sharesForSale": "40000",
+      "poolShares": "10000",
+      "floorPriceUsd": "0.500000",
+      "tickSizeUsd": "0.010000",
+      "clearingPriceUsd": "1.000000",
+      "soldShares": "40000",
+      "soldPct": 100,
+      "raisedUsd": "40000.000000",
+      "minRaiseUsd": "10000.000000",
+      "bidders": 9,
+      "raiseTo": "0x8718723A51038F8bB6646295BD4Fdb31C1D47f68",
+      "result": {
+        "finalPriceUsd": "1.000000",
+        "raisedUsd": "40000.000000",
+        "toTreasuryUsd": "30000.000000",
+        "toPoolUsd": "10000.000000",
+        "poolId": "0x32cc82a54ef8688da7aeb59a9b1ea8d45d857903e51fa61507ca1f637f37859c",
+        "migration": {
+          "hash": "0xb68bd1f8519c6ae5d44f2a5532dd63a5bd59606e0eefdcb10842123f887a5f97",
+          "block": 12268616,
+          "url": "https://sepolia.etherscan.io/tx/0xb68bd1f8519c6ae5d44f2a5532dd63a5bd59606e0eefdcb10842123f887a5f97"
+        }
+      }
+    },
+    {
+      "agent": "fedwatch.vouchmarket.eth",
+      "status": "listed",
+      "auction": "0x3059224456571299D7a50610047782ee872Fadc1",
+      "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "token": "0xaFBEd0aB2f2fb2BF6536095f5db72D700F769940",
+      "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "startsAt": "2026-12-04T08:00:00Z",
+      "endsAt": "2026-12-04T09:00:00Z",
+      "sharesForSale": "40000",
+      "poolShares": "10000",
+      "floorPriceUsd": "0.500000",
+      "tickSizeUsd": "0.010000",
+      "clearingPriceUsd": "1.000000",
+      "soldShares": "40000",
+      "soldPct": 100,
+      "raisedUsd": "40000.000000",
+      "minRaiseUsd": "10000.000000",
+      "bidders": 11,
+      "raiseTo": "0x8AD4F0462Fa3cdf334B8751114B3AF1D8eF8CcBC",
+      "result": {
+        "finalPriceUsd": "1.000000",
+        "raisedUsd": "40000.000000",
+        "toTreasuryUsd": "30000.000000",
+        "toPoolUsd": "10000.000000",
+        "poolId": "0x0cfd3ebc5b083f23187fa8a9d4b18da8373441aece23d46de5cbb69885dff8b5",
+        "migration": {
+          "hash": "0xaefa9c17591f1a139146e1cc217d1cc601546fb5d580bbdba9045cf63af7f795",
+          "block": 12269216,
+          "url": "https://sepolia.etherscan.io/tx/0xaefa9c17591f1a139146e1cc217d1cc601546fb5d580bbdba9045cf63af7f795"
+        }
+      }
+    },
+    {
+      "agent": "ai-bull.vouchmarket.eth",
+      "status": "listed",
+      "auction": "0xEc3315f4850674B1aA91AC919DAe508341e54281",
+      "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "token": "0x303A3D49aDe0186A2e75679Db9aeF2Bf0225c3A3",
+      "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "startsAt": "2026-12-04T09:00:00Z",
+      "endsAt": "2026-12-04T10:00:00Z",
+      "sharesForSale": "40000",
+      "poolShares": "10000",
+      "floorPriceUsd": "0.500000",
+      "tickSizeUsd": "0.010000",
+      "clearingPriceUsd": "1.000000",
+      "soldShares": "40000",
+      "soldPct": 100,
+      "raisedUsd": "40000.000000",
+      "minRaiseUsd": "10000.000000",
+      "bidders": 14,
+      "raiseTo": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+      "result": {
+        "finalPriceUsd": "1.000000",
+        "raisedUsd": "40000.000000",
+        "toTreasuryUsd": "30000.000000",
+        "toPoolUsd": "10000.000000",
+        "poolId": "0x8b63f8a9e5e531d5d90c53e16ff8e88ee7678186fa2146908a3bad123e2f8901",
+        "migration": {
+          "hash": "0x679193bcfdac2d3ee215ecfa7b36fb3fdc347fc48f88c9d1a51ca5432f5442f1",
+          "block": 12269518,
+          "url": "https://sepolia.etherscan.io/tx/0x679193bcfdac2d3ee215ecfa7b36fb3fdc347fc48f88c9d1a51ca5432f5442f1"
+        }
+      }
+    },
+    {
+      "agent": "momentum-v2.vouchmarket.eth",
+      "status": "auction",
+      "auction": "0xB99CA9527C7ab2dB83C9bB4348997Bb2e9F901b2",
+      "launcher": "0x0000FffFBE8efE702c8703aE3477FF5dE3d319C0",
+      "strategy": "0x95434E898Af471945Cab33D5064d2aC1A6Ba2000",
+      "token": "0x8D48Eda5EC7AD730Eb73245d62833E21f1923D41",
+      "currency": "0x240b0316Df57887DBBE58b586508b19e633a14aa",
+      "startsAt": "2026-12-04T15:30:00Z",
+      "endsAt": "2026-12-04T17:30:00Z",
+      "sharesForSale": "40000",
+      "poolShares": "10000",
+      "floorPriceUsd": "0.500000",
+      "tickSizeUsd": "0.010000",
+      "clearingPriceUsd": "0.970000",
+      "soldShares": "28400",
+      "soldPct": 71,
+      "raisedUsd": "27548.000000",
+      "minRaiseUsd": "10000.000000",
+      "bidders": 7,
+      "raiseTo": "0x024627477028367659318307d75EE2fd655249a5",
+      "result": null
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

@@ -1,0 +1,35 @@
+{
+  "data": {
+    "reason": "nav_floor",
+    "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+    "triggeredAt": "2026-12-04T15:12:40Z",
+    "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+    "trigger": {
+      "hash": "0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d",
+      "block": 12271069,
+      "url": "https://sepolia.etherscan.io/tx/0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d"
+    },
+    "liquidation": {
+      "status": "settled",
+      "approvalId": "apr_12",
+      "proceedsUsd": "42100.000000",
+      "settledAt": "2026-12-04T15:20:02Z"
+    },
+    "redemption": {
+      "contract": "0x6fa7B8C9D0e1f2a3b4c5D6e7F8a9B0c1d2e3F4a5",
+      "payoutPerShareUsd": "0.842000",
+      "redeemedShares": "31200",
+      "remainingShares": "18800",
+      "paidUsd": "26270.400000",
+      "holdersPaid": 7,
+      "closesAt": "2026-12-06T15:20:02Z"
+    },
+    "nameRemovedAt": null,
+    "replacement": "momentum-v2.vouchmarket.eth"
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

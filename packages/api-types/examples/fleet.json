@@ -1,0 +1,36 @@
+{
+  "data": {
+    "parent": "vouchmarket.eth",
+    "agents": [
+      {
+        "name": "ai-bull.vouchmarket.eth",
+        "status": "listed",
+        "version": 1,
+        "previous": null
+      },
+      {
+        "name": "fedwatch.vouchmarket.eth",
+        "status": "listed",
+        "version": 1,
+        "previous": null
+      },
+      {
+        "name": "momentum.vouchmarket.eth",
+        "status": "redeemable",
+        "version": 1,
+        "previous": null
+      },
+      {
+        "name": "momentum-v2.vouchmarket.eth",
+        "status": "auction",
+        "version": 2,
+        "previous": "momentum.vouchmarket.eth"
+      }
+    ]
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

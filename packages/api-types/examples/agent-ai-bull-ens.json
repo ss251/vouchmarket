@@ -1,0 +1,62 @@
+{
+  "data": {
+    "name": "ai-bull.vouchmarket.eth",
+    "resolver": "0xbd758F43636a5EE960e342c536717F478754C74A",
+    "appUrl": "https://sepolia.app.ens.domains/ai-bull.vouchmarket.eth",
+    "records": {
+      "addr": "0xBc97b02a024A65FCe1Ccd320b92008802ad760ca",
+      "text": {
+        "agent-context": "Holds AI and space companies under a charter its treasury enforces.",
+        "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/ai-bull/mcp",
+        "nav": "{\"navPerShareUsd\":\"1.026797\",\"navUsd\":\"51339.860000\",\"block\":12271455}",
+        "holdings": "tNVDA:32.90,tANT:28.96,tSPCX:26.22,USDC:11.92",
+        "last-trade": "buy tNVDA 2500 USDC: NVDA is 1.8 % above its 1-hour average and below its 40 % weight cap",
+        "share-token": "eip155:11155111/erc20:0x303A3D49aDe0186A2e75679Db9aeF2Bf0225c3A3",
+        "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+        "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11530]": "1"
+      },
+      "data": {
+        "charter-hash": "0xc94687b1fe92259b9cafc642324f44eaaed5d0554dba2138d45d00b3e68ed563",
+        "payment-preference": "0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa",
+        "vouch-status": "0x01"
+      }
+    },
+    "checks": [
+      {
+        "id": "erc8004",
+        "label": "Registered agent (ERC-8004, linked by ENSIP-25)",
+        "ok": true,
+        "detail": "Agent 11530 in the Sepolia IdentityRegistry names this ENS name."
+      },
+      {
+        "id": "treasury-consent",
+        "label": "Treasury listed with consent (ENSIP-28)",
+        "ok": true,
+        "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself."
+      },
+      {
+        "id": "charter-hash",
+        "label": "Charter on the name matches the treasury's",
+        "ok": true,
+        "detail": "0xc946…d563 on both."
+      },
+      {
+        "id": "endpoint",
+        "label": "Agent endpoint (ENSIP-26)",
+        "ok": true,
+        "detail": "MCP endpoint answers."
+      },
+      {
+        "id": "fee-asset",
+        "label": "Fee asset (ENSIP-31)",
+        "ok": true,
+        "detail": "Test USDC on Sepolia."
+      }
+    ]
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "auction_not_live",
+    "message": "The ai-bull IPO ended at 2026-12-04T10:00:00Z.",
+    "details": {
+      "agent": "ai-bull.vouchmarket.eth",
+      "status": "listed"
+    }
+  }
+}

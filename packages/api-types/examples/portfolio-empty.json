@@ -1,0 +1,16 @@
+{
+  "data": {
+    "address": "0x7bFAb92101a2E0C5cB6e20694d105F8D0D6EACDc",
+    "usdcBalance": "0.000000",
+    "valueUsd": "0.000000",
+    "pnlUsd": "0.000000",
+    "positions": [],
+    "bids": [],
+    "approvals": []
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "chainId": 11155111,
+    "transactions": [
+      {
+        "step": "claim",
+        "description": "Claim 1,000 AI-BULL shares and a 12.50 USDC refund for bid 3.",
+        "to": "0xEc3315f4850674B1aA91AC919DAe508341e54281",
+        "data": "0x46e04a2f0000000000000000000000000000000000000000000000000000000000000003",
+        "value": "0"
+      }
+    ],
+    "quote": {
+      "bids": 1,
+      "shares": "1000",
+      "refundUsd": "12.500000"
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

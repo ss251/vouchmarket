@@ -1,0 +1,185 @@
+{
+  "data": [
+    {
+      "symbol": "tNVDA",
+      "name": "NVIDIA (test token)",
+      "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+      "priceUsd": "150.120000",
+      "sources": {
+        "robinhood": {
+          "priceUsd": "150.090000",
+          "kind": "twap-5m",
+          "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+          "time": "2026-12-04T16:28:00Z"
+        },
+        "hyperliquid": {
+          "priceUsd": "150.150000",
+          "time": "2026-12-04T16:28:05Z"
+        }
+      },
+      "divergenceBps": 4,
+      "stale": false,
+      "marketOpen": true,
+      "bandBps": 50,
+      "onChain": {
+        "priceUsd": "150.120000",
+        "updatedAt": "2026-12-04T16:28:30Z",
+        "tx": {
+          "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+          "block": 12271449,
+          "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+        }
+      },
+      "pool": {
+        "poolId": "0xce24b236bd416e5f791995d8e46d119cbf68dbd4389f823b8c3c5d2ba4bf8b0a",
+        "spotUsd": "150.104988"
+      }
+    },
+    {
+      "symbol": "tANT",
+      "name": "Anthropic (test token)",
+      "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+      "priceUsd": "310.400000",
+      "sources": {
+        "robinhood": {
+          "priceUsd": "310.310000",
+          "kind": "twap-5m",
+          "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+          "time": "2026-12-04T16:28:00Z"
+        },
+        "hyperliquid": {
+          "priceUsd": "310.520000",
+          "time": "2026-12-04T16:28:05Z"
+        }
+      },
+      "divergenceBps": 7,
+      "stale": false,
+      "marketOpen": true,
+      "bandBps": 50,
+      "onChain": {
+        "priceUsd": "310.400000",
+        "updatedAt": "2026-12-04T16:28:30Z",
+        "tx": {
+          "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+          "block": 12271449,
+          "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+        }
+      },
+      "pool": {
+        "poolId": "0x2ce15fca12ac2ad11b64956f4305a080e4ec0c06474950e1c2e8713cd383ac50",
+        "spotUsd": "310.368960"
+      }
+    },
+    {
+      "symbol": "tSPCX",
+      "name": "SpaceX (test token)",
+      "token": "0x3c4D5E6F7a8b9c0d1e2F3a4B5C6D7e8f9A0b1c2d",
+      "priceUsd": "215.750000",
+      "sources": {
+        "robinhood": {
+          "priceUsd": "215.700000",
+          "kind": "twap-5m",
+          "pool": "0xE11cA66899639de2241E6D981f052Aac2b0c9755",
+          "time": "2026-12-04T16:28:00Z"
+        },
+        "hyperliquid": {
+          "priceUsd": "215.830000",
+          "time": "2026-12-04T16:28:05Z"
+        }
+      },
+      "divergenceBps": 6,
+      "stale": false,
+      "marketOpen": true,
+      "bandBps": 50,
+      "onChain": {
+        "priceUsd": "215.750000",
+        "updatedAt": "2026-12-04T16:28:30Z",
+        "tx": {
+          "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+          "block": 12271449,
+          "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+        }
+      },
+      "pool": {
+        "poolId": "0x2dae34c8da46ad02df4766e92bba0bdc34f29ac681ce967dd91ec927fa21527d",
+        "spotUsd": "215.728425"
+      }
+    },
+    {
+      "symbol": "tCOIN",
+      "name": "Coinbase (test token)",
+      "token": "0x5d6e7f8a9b0c1D2e3f4A5B6c7D8e9F0A1b2c3d4e",
+      "priceUsd": "241.300000",
+      "sources": {
+        "robinhood": {
+          "priceUsd": "241.220000",
+          "kind": "twap-5m",
+          "pool": "0xAE4689d4F14A34Fa1Bb15C50B3379ACBaE884a2f",
+          "time": "2026-12-04T16:28:00Z"
+        },
+        "hyperliquid": {
+          "priceUsd": "241.410000",
+          "time": "2026-12-04T16:28:05Z"
+        }
+      },
+      "divergenceBps": 8,
+      "stale": false,
+      "marketOpen": true,
+      "bandBps": 50,
+      "onChain": {
+        "priceUsd": "241.300000",
+        "updatedAt": "2026-12-04T16:28:30Z",
+        "tx": {
+          "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+          "block": 12271449,
+          "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+        }
+      },
+      "pool": {
+        "poolId": "0x07f8add2e15192c63fcd8eb2a678d2b870be9cdadaaf2e394b54c59573b7310e",
+        "spotUsd": "241.275870"
+      }
+    },
+    {
+      "symbol": "tSPY",
+      "name": "S&P 500 ETF (test token)",
+      "token": "0x4D5e6f7A8b9C0D1e2F3a4B5c6d7e8f9A0b1C2D3E",
+      "priceUsd": "604.180000",
+      "sources": {
+        "robinhood": {
+          "priceUsd": "604.100000",
+          "kind": "twap-5m",
+          "pool": "0x1022573b196bbf3328ff450a0730614396ef653d8ce13cdc9b35a7f3e27e5564",
+          "time": "2026-12-04T16:28:00Z"
+        },
+        "hyperliquid": {
+          "priceUsd": "604.250000",
+          "time": "2026-12-04T16:28:05Z"
+        }
+      },
+      "divergenceBps": 2,
+      "stale": false,
+      "marketOpen": true,
+      "bandBps": 50,
+      "onChain": {
+        "priceUsd": "604.180000",
+        "updatedAt": "2026-12-04T16:28:30Z",
+        "tx": {
+          "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+          "block": 12271449,
+          "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+        }
+      },
+      "pool": {
+        "poolId": "0x5ae4f4ae344a5e978f4c243d08daeeb6afa88d491eea0358e948529463163034",
+        "spotUsd": "604.119582"
+      }
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

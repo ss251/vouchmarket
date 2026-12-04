@@ -1,0 +1,352 @@
+[
+  {
+    "file": "health.json",
+    "method": "GET",
+    "path": "/v1/health",
+    "status": 200,
+    "type": "Health",
+    "envelope": false
+  },
+  {
+    "file": "market.json",
+    "method": "GET",
+    "path": "/v1/market",
+    "status": 200,
+    "type": "Market"
+  },
+  {
+    "file": "agents.json",
+    "method": "GET",
+    "path": "/v1/agents",
+    "status": 200,
+    "type": "AgentSummary",
+    "list": true
+  },
+  {
+    "file": "agent-ai-bull.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth",
+    "status": 200,
+    "type": "Agent"
+  },
+  {
+    "file": "agent-fedwatch.json",
+    "method": "GET",
+    "path": "/v1/agents/fedwatch.vouchmarket.eth",
+    "status": 200,
+    "type": "Agent"
+  },
+  {
+    "file": "agent-momentum.json",
+    "method": "GET",
+    "path": "/v1/agents/momentum.vouchmarket.eth",
+    "status": 200,
+    "type": "Agent"
+  },
+  {
+    "file": "agent-momentum-v2.json",
+    "method": "GET",
+    "path": "/v1/agents/momentum-v2.vouchmarket.eth",
+    "status": 200,
+    "type": "Agent"
+  },
+  {
+    "file": "agent-ai-bull-holdings.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/holdings",
+    "status": 200,
+    "type": "HoldingsResponse"
+  },
+  {
+    "file": "agent-ai-bull-charter.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/charter",
+    "status": 200,
+    "type": "Charter"
+  },
+  {
+    "file": "agent-ai-bull-trades.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/trades",
+    "status": 200,
+    "type": "Trade",
+    "list": true
+  },
+  {
+    "file": "agent-ai-bull-history.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/history",
+    "query": "range=1d",
+    "status": 200,
+    "type": "AgentHistory"
+  },
+  {
+    "file": "agent-ai-bull-ens.json",
+    "method": "GET",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/ens",
+    "status": 200,
+    "type": "Ens"
+  },
+  {
+    "file": "agent-momentum-delisting.json",
+    "method": "GET",
+    "path": "/v1/agents/momentum.vouchmarket.eth/delisting",
+    "status": 200,
+    "type": "Delisting"
+  },
+  {
+    "file": "ipos.json",
+    "method": "GET",
+    "path": "/v1/ipos",
+    "status": 200,
+    "type": "Ipo",
+    "list": true
+  },
+  {
+    "file": "ipos-all.json",
+    "method": "GET",
+    "path": "/v1/ipos",
+    "query": "status=scheduled,auction,ended,listed,failed",
+    "status": 200,
+    "type": "Ipo",
+    "list": true
+  },
+  {
+    "file": "ipo-ai-bull.json",
+    "method": "GET",
+    "path": "/v1/ipos/ai-bull.vouchmarket.eth",
+    "status": 200,
+    "type": "Ipo"
+  },
+  {
+    "file": "ipo-momentum-v2.json",
+    "method": "GET",
+    "path": "/v1/ipos/momentum-v2.vouchmarket.eth",
+    "status": 200,
+    "type": "Ipo"
+  },
+  {
+    "file": "ipo-momentum-v2-bids.json",
+    "method": "GET",
+    "path": "/v1/ipos/momentum-v2.vouchmarket.eth/bids",
+    "status": 200,
+    "type": "Bid",
+    "list": true
+  },
+  {
+    "file": "ipo-momentum-v2-bids-prepare.json",
+    "method": "POST",
+    "path": "/v1/ipos/momentum-v2.vouchmarket.eth/bids/prepare",
+    "status": 200,
+    "type": "PreparedBid",
+    "request": {
+      "file": "ipo-momentum-v2-bids-prepare.request.json",
+      "type": "PrepareBidRequest"
+    }
+  },
+  {
+    "file": "ipo-ai-bull-claim-prepare.json",
+    "method": "POST",
+    "path": "/v1/ipos/ai-bull.vouchmarket.eth/claim/prepare",
+    "status": 200,
+    "type": "PreparedClaim",
+    "request": {
+      "file": "ipo-ai-bull-claim-prepare.request.json",
+      "type": "PrepareClaimRequest"
+    }
+  },
+  {
+    "file": "agent-ai-bull-quote.json",
+    "method": "POST",
+    "path": "/v1/agents/ai-bull.vouchmarket.eth/quote",
+    "status": 200,
+    "type": "SwapQuote",
+    "request": {
+      "file": "agent-ai-bull-quote.request.json",
+      "type": "QuoteRequest"
+    }
+  },
+  {
+    "file": "swaps-prepare.json",
+    "method": "POST",
+    "path": "/v1/swaps/prepare",
+    "status": 200,
+    "type": "PreparedSwap",
+    "request": {
+      "file": "swaps-prepare.request.json",
+      "type": "PrepareSwapRequest"
+    }
+  },
+  {
+    "file": "agent-momentum-redeem-prepare.json",
+    "method": "POST",
+    "path": "/v1/agents/momentum.vouchmarket.eth/redeem/prepare",
+    "status": 200,
+    "type": "PreparedRedeem",
+    "request": {
+      "file": "agent-momentum-redeem-prepare.request.json",
+      "type": "PrepareRedeemRequest"
+    }
+  },
+  {
+    "file": "portfolio.json",
+    "method": "GET",
+    "path": "/v1/portfolio/0x5A6B7c8d9E0F1a2B3C4D5e6f7A8B9C0d1e2f3a4b",
+    "status": 200,
+    "type": "Portfolio"
+  },
+  {
+    "file": "portfolio-sponsor.json",
+    "method": "GET",
+    "path": "/v1/portfolio/0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "status": 200,
+    "type": "Portfolio"
+  },
+  {
+    "file": "portfolio-empty.json",
+    "method": "GET",
+    "path": "/v1/portfolio/0x7bFAb92101a2E0C5cB6e20694d105F8D0D6EACDc",
+    "status": 200,
+    "type": "Portfolio"
+  },
+  {
+    "file": "approvals.json",
+    "method": "GET",
+    "path": "/v1/approvals",
+    "status": 200,
+    "type": "Approval",
+    "list": true
+  },
+  {
+    "file": "approval-apr_7.json",
+    "method": "GET",
+    "path": "/v1/approvals/apr_7",
+    "status": 200,
+    "type": "Approval"
+  },
+  {
+    "file": "approval-apr_12.json",
+    "method": "GET",
+    "path": "/v1/approvals/apr_12",
+    "status": 200,
+    "type": "Approval"
+  },
+  {
+    "file": "approval-apr_7-prepare.json",
+    "method": "POST",
+    "path": "/v1/approvals/apr_7/prepare",
+    "status": 200,
+    "type": "ApprovalPrepared",
+    "request": {
+      "file": "approval-apr_7-prepare.request.json",
+      "type": "PrepareApprovalRequest"
+    }
+  },
+  {
+    "file": "approval-apr_7-submit.json",
+    "method": "POST",
+    "path": "/v1/approvals/apr_7/submit",
+    "status": 200,
+    "type": "Approval",
+    "request": {
+      "file": "approval-apr_7-submit.request.json",
+      "type": "SubmitApprovalRequest"
+    }
+  },
+  {
+    "file": "prices.json",
+    "method": "GET",
+    "path": "/v1/prices",
+    "status": 200,
+    "type": "Price",
+    "list": true
+  },
+  {
+    "file": "price-tnvda.json",
+    "method": "GET",
+    "path": "/v1/prices/tnvda",
+    "status": 200,
+    "type": "Price"
+  },
+  {
+    "file": "price-tnvda-history.json",
+    "method": "GET",
+    "path": "/v1/prices/tnvda/history",
+    "query": "range=1d",
+    "status": 200,
+    "type": "PriceHistory"
+  },
+  {
+    "file": "signals.json",
+    "method": "GET",
+    "path": "/v1/signals",
+    "status": 200,
+    "type": "Signal",
+    "list": true
+  },
+  {
+    "file": "fleet.json",
+    "method": "GET",
+    "path": "/v1/fleet",
+    "status": 200,
+    "type": "Fleet"
+  },
+  {
+    "file": "delistings.json",
+    "method": "GET",
+    "path": "/v1/delistings",
+    "status": 200,
+    "type": "AgentSummary",
+    "list": true
+  },
+  {
+    "file": "events.json",
+    "method": "GET",
+    "path": "/v1/events",
+    "status": 200,
+    "type": "EventsResponse"
+  },
+  {
+    "file": "error-not-found.json",
+    "method": "GET",
+    "path": "/v1/agents/nobody",
+    "status": 404,
+    "type": "ApiError"
+  },
+  {
+    "file": "error-invalid-address.json",
+    "method": "GET",
+    "path": "/v1/portfolio/0x1234",
+    "status": 400,
+    "type": "ApiError"
+  },
+  {
+    "file": "error-bad-cursor.json",
+    "method": "GET",
+    "path": "/v1/agents",
+    "query": "cursor=zzz",
+    "status": 400,
+    "type": "ApiError"
+  },
+  {
+    "file": "error-auction-not-live.json",
+    "method": "POST",
+    "path": "/v1/ipos/ai-bull.vouchmarket.eth/bids/prepare",
+    "status": 409,
+    "type": "ApiError"
+  },
+  {
+    "file": "error-below-clearing-price.json",
+    "method": "POST",
+    "path": "/v1/ipos/momentum-v2.vouchmarket.eth/bids/prepare",
+    "status": 422,
+    "type": "ApiError"
+  },
+  {
+    "file": "error-rate-limited.json",
+    "method": "GET",
+    "path": "/v1/agents",
+    "status": 429,
+    "type": "ApiError"
+  }
+]

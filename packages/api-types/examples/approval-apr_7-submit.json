@@ -1,0 +1,73 @@
+{
+  "data": {
+    "id": "apr_7",
+    "kind": "trade",
+    "agent": "ai-bull.vouchmarket.eth",
+    "treasury": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d",
+    "approvers": [
+      "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4"
+    ],
+    "role": "sponsor",
+    "status": "approved",
+    "trade": {
+      "id": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a:4",
+      "agent": "ai-bull.vouchmarket.eth",
+      "side": "buy",
+      "symbol": "tANT",
+      "token": "0x2b3C4d5e6F7A8b9c0d1E2F3A4b5c6D7e8f9A0B1c",
+      "quantity": "16.123831",
+      "notionalUsd": "5000.000000",
+      "fillPriceUsd": null,
+      "reporterPriceUsd": "310.100000",
+      "path": "held",
+      "status": "approved",
+      "reason": "ANT is 3.1 % above its 1-hour average and below its 40 % weight cap, so buy 5,000 USDC. Above the 2,500 USDC automatic limit, so the sponsor decides.",
+      "rule": {
+        "id": "trend-entry",
+        "inputs": {
+          "aboveAvgPct": 3.1,
+          "weightPct": 29,
+          "capPct": 40
+        }
+      },
+      "realMarket": {
+        "venue": "Uniswap v3 ANTx/USDG on Robinhood Chain",
+        "pool": "0xAf97e851bc5D80394e2D084233Bc131C4aF3460a",
+        "priceUsd": "310.162020",
+        "sameOrderUsd": "5001.000000",
+        "diffBps": 2
+      },
+      "refusal": null,
+      "approval": {
+        "id": "apr_7",
+        "status": "approved"
+      },
+      "tx": {
+        "hash": "0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a",
+        "block": 12271359,
+        "url": "https://sepolia.etherscan.io/tx/0x1a78694a732add33ed2fe2748e35d0abf67625b3b391c03e726d8b02aee2699a"
+      },
+      "time": "2026-12-04T16:10:41Z"
+    },
+    "summary": "ai-bull wants to buy 5,000 USDC of tANT, above its 2,500 USDC automatic limit.",
+    "requestedAt": "2026-12-04T16:10:41Z",
+    "expiresAt": "2026-12-05T16:10:41Z",
+    "decidedAt": "2026-12-04T16:31:20Z",
+    "decidedBy": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "request": {
+      "hash": "0xc77c44965112dad0c7bb141768fb4845dc8fb36e4737322181ecaf05db5e2fac",
+      "block": 12271359,
+      "url": "https://sepolia.etherscan.io/tx/0xc77c44965112dad0c7bb141768fb4845dc8fb36e4737322181ecaf05db5e2fac"
+    },
+    "decision": {
+      "hash": "0xbfa3bf87404344d376bf1ebaf7c8e36a4a9025437adadee84184a1c7f9c2da9f",
+      "block": 12271463,
+      "url": "https://sepolia.etherscan.io/tx/0xbfa3bf87404344d376bf1ebaf7c8e36a4a9025437adadee84184a1c7f9c2da9f"
+    }
+  },
+  "asOf": {
+    "block": 12271464,
+    "time": "2026-12-04T16:31:30Z",
+    "stale": false
+  }
+}

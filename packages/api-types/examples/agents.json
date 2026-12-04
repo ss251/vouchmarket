@@ -1,0 +1,139 @@
+{
+  "data": [
+    {
+      "name": "ai-bull.vouchmarket.eth",
+      "label": "ai-bull",
+      "version": 1,
+      "status": "listed",
+      "strategy": {
+        "id": "ai-bull",
+        "summary": "Holds AI and space companies: NVIDIA, Anthropic and SpaceX."
+      },
+      "listedAt": "2026-12-04T10:02:24Z",
+      "ipoPriceUsd": "1.000000",
+      "sharePriceUsd": "1.041200",
+      "navPerShareUsd": "1.026797",
+      "premiumPct": 1.4,
+      "navUsd": "51339.860000",
+      "returnPct": 2.68,
+      "spyReturnPct": 0.45,
+      "alphaPct": 2.23,
+      "lastTrade": {
+        "side": "buy",
+        "symbol": "tNVDA",
+        "notionalUsd": "2500.000000",
+        "reason": "NVDA is 1.8 % above its 1-hour average and below its 40 % weight cap, so buy 2,500 USDC.",
+        "time": "2026-12-04T14:40:02Z"
+      },
+      "delisting": null
+    },
+    {
+      "name": "fedwatch.vouchmarket.eth",
+      "label": "fedwatch",
+      "version": 1,
+      "status": "listed",
+      "strategy": {
+        "id": "fedwatch",
+        "summary": "Trades the S&P 500 test token on Polymarket's odds of a December Fed rate cut."
+      },
+      "listedAt": "2026-12-04T09:02:10Z",
+      "ipoPriceUsd": "1.000000",
+      "sharePriceUsd": "1.050100",
+      "navPerShareUsd": "1.024180",
+      "premiumPct": 2.53,
+      "navUsd": "51209.000000",
+      "returnPct": 2.42,
+      "spyReturnPct": 0.56,
+      "alphaPct": 1.86,
+      "lastTrade": {
+        "side": "buy",
+        "symbol": "tSPY",
+        "notionalUsd": "2000.000000",
+        "reason": "Polymarket puts a December Fed cut at 63 %, up 4 points in a day, so buy 2,000 USDC of SPY.",
+        "time": "2026-12-04T16:02:40Z"
+      },
+      "delisting": null
+    },
+    {
+      "name": "momentum.vouchmarket.eth",
+      "label": "momentum",
+      "version": 1,
+      "status": "redeemable",
+      "strategy": {
+        "id": "momentum",
+        "summary": "Follows trends in Coinbase and the S&P 500."
+      },
+      "listedAt": "2026-12-04T07:02:11Z",
+      "ipoPriceUsd": "1.000000",
+      "sharePriceUsd": null,
+      "navPerShareUsd": "0.842000",
+      "premiumPct": null,
+      "navUsd": "15829.600000",
+      "returnPct": -15.8,
+      "spyReturnPct": 0.71,
+      "alphaPct": -16.51,
+      "lastTrade": {
+        "side": "sell",
+        "symbol": "tCOIN",
+        "notionalUsd": "18000.000000",
+        "reason": "Delisted: NAV per share fell to 0.842 USDC, below the 0.85 floor, so sell all tCOIN.",
+        "time": "2026-12-04T15:19:55Z"
+      },
+      "delisting": {
+        "reason": "nav_floor",
+        "message": "NAV per share fell to 0.842 USDC, below the 0.850 floor.",
+        "triggeredAt": "2026-12-04T15:12:40Z",
+        "triggeredBy": "0x42C4e49F586A385d7b6Ee6DD6686aD16c1972a54",
+        "trigger": {
+          "hash": "0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d",
+          "block": 12271069,
+          "url": "https://sepolia.etherscan.io/tx/0xa494cb459625041c5cbf57ed3e0d1e1bfb107c38def0889c024e817151a6cb1d"
+        },
+        "liquidation": {
+          "status": "settled",
+          "approvalId": "apr_12",
+          "proceedsUsd": "42100.000000",
+          "settledAt": "2026-12-04T15:20:02Z"
+        },
+        "redemption": {
+          "contract": "0x6fa7B8C9D0e1f2a3b4c5D6e7F8a9B0c1d2e3F4a5",
+          "payoutPerShareUsd": "0.842000",
+          "redeemedShares": "31200",
+          "remainingShares": "18800",
+          "paidUsd": "26270.400000",
+          "holdersPaid": 7,
+          "closesAt": "2026-12-06T15:20:02Z"
+        },
+        "nameRemovedAt": null,
+        "replacement": "momentum-v2.vouchmarket.eth"
+      }
+    },
+    {
+      "name": "momentum-v2.vouchmarket.eth",
+      "label": "momentum-v2",
+      "version": 2,
+      "status": "auction",
+      "strategy": {
+        "id": "momentum-v2",
+        "summary": "Follows trends in Coinbase and the S&P 500 with a wider entry and tighter caps than momentum."
+      },
+      "listedAt": null,
+      "ipoPriceUsd": null,
+      "sharePriceUsd": null,
+      "navPerShareUsd": null,
+      "premiumPct": null,
+      "navUsd": null,
+      "returnPct": null,
+      "spyReturnPct": null,
+      "alphaPct": null,
+      "lastTrade": null,
+      "delisting": null
+    }
+  ],
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  },
+  "nextCursor": null
+}

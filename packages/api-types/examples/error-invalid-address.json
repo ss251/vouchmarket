@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "invalid_address",
+    "message": "0x1234 is not a 20-byte hex address.",
+    "details": {
+      "field": "address"
+    }
+  }
+}

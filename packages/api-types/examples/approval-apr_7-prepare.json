@@ -1,0 +1,72 @@
+{
+  "data": {
+    "approvalId": "apr_7",
+    "decision": "approve",
+    "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+    "typedData": {
+      "domain": {
+        "name": "Bloxchain",
+        "version": "1",
+        "chainId": 11155111,
+        "verifyingContract": "0x84E8016Bf393Ea274A7CC324eB563b5CeA0B608d"
+      },
+      "types": {
+        "EIP712Domain": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "chainId",
+            "type": "uint256"
+          },
+          {
+            "name": "verifyingContract",
+            "type": "address"
+          }
+        ],
+        "MetaTransaction": [
+          {
+            "name": "txId",
+            "type": "uint256"
+          },
+          {
+            "name": "action",
+            "type": "uint8"
+          },
+          {
+            "name": "signer",
+            "type": "address"
+          },
+          {
+            "name": "nonce",
+            "type": "uint256"
+          },
+          {
+            "name": "deadline",
+            "type": "uint256"
+          }
+        ]
+      },
+      "primaryType": "MetaTransaction",
+      "message": {
+        "txId": "7",
+        "action": "1",
+        "signer": "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4",
+        "nonce": "3",
+        "deadline": "1796402400"
+      }
+    },
+    "summary": "Approve ai-bull buying 5,000 USDC of tANT.",
+    "expiresAt": "2026-12-04T16:50:00Z"
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}

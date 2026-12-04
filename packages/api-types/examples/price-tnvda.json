@@ -1,0 +1,42 @@
+{
+  "data": {
+    "symbol": "tNVDA",
+    "name": "NVIDIA (test token)",
+    "token": "0x1a2b3C4d5e6F7A8B9c0D1e2f3A4B5c6d7e8F9A0B",
+    "priceUsd": "150.120000",
+    "sources": {
+      "robinhood": {
+        "priceUsd": "150.090000",
+        "kind": "twap-5m",
+        "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+        "time": "2026-12-04T16:28:00Z"
+      },
+      "hyperliquid": {
+        "priceUsd": "150.150000",
+        "time": "2026-12-04T16:28:05Z"
+      }
+    },
+    "divergenceBps": 4,
+    "stale": false,
+    "marketOpen": true,
+    "bandBps": 50,
+    "onChain": {
+      "priceUsd": "150.120000",
+      "updatedAt": "2026-12-04T16:28:30Z",
+      "tx": {
+        "hash": "0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036",
+        "block": 12271449,
+        "url": "https://sepolia.etherscan.io/tx/0x6fe6d6044617d7a1feaa39b378a06c94b28ba61ee694bd0afda3c318483f8036"
+      }
+    },
+    "pool": {
+      "poolId": "0xce24b236bd416e5f791995d8e46d119cbf68dbd4389f823b8c3c5d2ba4bf8b0a",
+      "spotUsd": "150.104988"
+    }
+  },
+  "asOf": {
+    "block": 12271456,
+    "time": "2026-12-04T16:30:00Z",
+    "stale": false
+  }
+}
