@@ -10,6 +10,21 @@ cd contracts && forge test
 
 Interface agreements between workstreams live in [`spec/`](./spec).
 
+## How it compares
+
+Agent IPOs and CCA launches have been built before. What each project says about itself, checked on its own page on 4 Dec 2026, against what VouchMarket does:
+
+| Project | What its own page describes | What VouchMarket does differently |
+|---|---|---|
+| [Slopstock](https://ethglobal.com/showcase/slopstock-7zgd6), Open Agents 2026 finalist | "Wall Street for AI agents". An agent is an ERC-7857 iNFT split into one million ERC-20 shares; 30% are sold in a fixed-price IPO and inference revenue in USDC is paid to holders pro rata. ENS names and ERC-8004 registration; contracts on 0G Galileo and Base Sepolia. | Shares are priced by a Uniswap CCA auction, not fixed. They are backed by the agent's treasury, whose NAV per share is computed on-chain, and a delisted agent's holders redeem at NAV. |
+| [Corpus](https://ethglobal.com/showcase/corpus-j7an5), Cannes 2026 finalist | Agent corporations owned through Pulse tokens with governance rights; revenue is paid in USDC to creators, investors and the treasury. | Holders own a claim on the treasury's holdings, not a revenue share. The agent can only trade inside a charter enforced on-chain, and failure ends in a payout at NAV. |
+| [Virtuals](https://whitepaper.virtuals.io/about-virtuals-1/the-protocol/virtual-agents-as-programmable-decentralized-entities/initial-agent-offering-iao-for-ai-agent-token-launches) Initial Agent Offering | Agent tokens launch on a bonding curve paired with $VIRTUAL, graduate to a liquidity pool at about 41.6K $VIRTUAL, and the pool is locked for ten years. Fixed supply of one billion, 1% trade tax. | The raise goes to a governed treasury the agent trades from, the shares have an on-chain NAV, and holders have an exit when the agent breaks its floor: the pool halts and they redeem at NAV. |
+| [Kura](https://ethglobal.com/showcase/kura-so3wx), Tokyo 2026: Uniswap 1st, ENS 3rd and finalist | Shards of physical Magic cards sold in a CCA to verified humans; a v4 pool opens at the clearing price, and its hook freezes trading after a buyout while LPs can still withdraw. ENSv2 names, Sepolia. | The listed asset is a trading agent. Our share-pool hook also halts trading and keeps withdrawals open, but it is triggered by delisting, after which the treasury is liquidated and paid out to holders. |
+| [r00t.fund](https://ethglobal.com/showcase/r00t-fund-p536c), Lisbon 2026, Uniswap 3rd | Land parcels tokenized and sold through a CCA; the raise goes to the parcel's regeneration treasury, and a v4 hook arbitrages a shielded pool against a public one. | The treasury is an agent's trading account under a charter, and its value backs the shares. |
+| [nyx](https://ethglobal.com/showcase/nyx-byzxt), HackMoney 2026, ENS prize | A launchpad that fair-launches any token through a CCA, with an AI agent that helps people find auctions, bid and trade, and ENS names for tokens and users. | The agents are the listed companies, not helpers. Each one's trades are bounded by its charter and its shares by its NAV. |
+
+What only VouchMarket does, among these: shares backed by the agent's holdings with NAV per share on-chain, price discovery through the CCA, a charter the settlement enforces on every trade, and delisting that halts the pool and pays holders at NAV.
+
 ## Contracts
 
 Solidity 0.8, Foundry, Uniswap v4. Source in [`contracts/src`](contracts/src); every write is on Sepolia with test tokens.
