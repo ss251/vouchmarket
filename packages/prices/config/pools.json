@@ -1,0 +1,111 @@
+{
+ "chainId": 4663,
+ "chain": "Robinhood Chain (Arbitrum Orbit L2, ETH gas)",
+ "rpcs": [
+  "https://rpc.mainnet.chain.robinhood.com",
+  "https://robinhood-rpc.publicnode.com",
+  "https://robinhood.api.pocket.network",
+  "https://rpc-robinhood.blockmachine.io",
+  "https://rpc.degenprotocol.io/robinhood",
+  "https://robinhood.rpc.blxrbdn.com",
+  "https://4663.rpc.thirdweb.com",
+  "https://robinhood.rpc.pinax.network",
+  "https://rpc.nodeflare.app/robinhood/public",
+  "https://robinhood-mainnet.gateway.tatum.io",
+  "https://robinhood.daybreak-rpc.network",
+  "https://rpc-robinhood.globalstake.io"
+ ],
+ "v4": {
+  "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+  "stateView": "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b"
+ },
+ "quote": {
+  "symbol": "USDG",
+  "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+  "decimals": 6,
+  "usdPerToken": "1"
+ },
+ "pools": [
+  {
+   "testSymbol": "tNVDA",
+   "name": "NVIDIA (test token)",
+   "stockSymbol": "NVDA",
+   "version": "v3",
+   "pool": "0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3",
+   "feeBps": 5,
+   "stock": {
+    "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+    "decimals": 18
+   },
+   "hyperliquid": {
+    "coin": "xyz:NVDA",
+    "scale": "1"
+   }
+  },
+  {
+   "testSymbol": "tANT",
+   "name": "Anthropic (test token)",
+   "stockSymbol": "ANT",
+   "version": "v3",
+   "pool": "0x75ae79fd767a7cc410ab4eed13f8d3498e878d6a",
+   "feeBps": 5,
+   "stock": {
+    "address": "0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373",
+    "decimals": 18
+   },
+   "hyperliquid": {
+    "coin": "xyz:ANT",
+    "scale": "1"
+   }
+  },
+  {
+   "testSymbol": "tSPCX",
+   "name": "SpaceX (test token)",
+   "stockSymbol": "SPCX",
+   "version": "v3",
+   "pool": "0xc61284332117c3fb23a2a56cceffd07f7af60029",
+   "feeBps": 5,
+   "stock": {
+    "address": "0x4a0e65a3eccec6dbe60ae065f2e7bb85fae35eea",
+    "decimals": 18
+   },
+   "hyperliquid": {
+    "coin": "xyz:SPCX",
+    "scale": "1"
+   }
+  },
+  {
+   "testSymbol": "tCOIN",
+   "name": "Coinbase (test token)",
+   "stockSymbol": "COIN",
+   "version": "v3",
+   "pool": "0x3a6ec0aa6c702323414d449b5f60f4b742a82ded",
+   "feeBps": 5,
+   "stock": {
+    "address": "0x6330d8c3178a418788df01a47479c0ce7ccf450b",
+    "decimals": 18
+   },
+   "hyperliquid": {
+    "coin": "xyz:COIN",
+    "scale": "1"
+   }
+  },
+  {
+   "testSymbol": "tSPY",
+   "name": "S&P 500 ETF (test token)",
+   "stockSymbol": "SPY",
+   "version": "v4",
+   "pool": "0xe5923c8a8be481ec89a2ca784a2bbfa4235de6d88f92260fd66b660c4babf907",
+   "feeBps": 5,
+   "stock": {
+    "address": "0x117cc2133c37b721f49de2a7a74833232b3b4c0c",
+    "decimals": 18
+   },
+   "hyperliquid": {
+    "coin": "xyz:SP500",
+    "scale": "0.1",
+    "note": "Hyperliquid lists the S&P 500 index, not SPY; SPY is taken as one tenth of the index, so the cross-check carries the ETF's small tracking gap."
+   }
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@agentic-markets/prices",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "read": "bun scripts/read.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
+  }
+}
