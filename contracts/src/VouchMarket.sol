@@ -22,6 +22,7 @@ import {DelistingHook} from "./DelistingHook.sol";
 import {
     AuctionParameters,
     Distribution,
+    IContinuousClearingAuction,
     ILBPStrategy,
     ILiquidityLauncher,
     LiquidityAllocationBracket,
@@ -38,7 +39,8 @@ import {
 ///         quote token, and when it clears, LBPStrategy opens the agent's v4 share pool at the
 ///         clearing price with this market's DelistingHook. `lpRateMps` of the raise seeds that
 ///         pool, and this market holds the pool position for the shareholders until delisting; the
-///         rest of the raise and any unsold shares go to the agent's governed treasury.
+///         rest of the raise goes to the agent's governed treasury. Shares the auction did not sell
+///         come back to this market and are burned (`burnUnsold`, open to anyone after the auction).
 ///
 ///         NAV per share counts the treasury's holdings and the quote side of the market's pool
 ///         position, over the shares outside the treasury and that position.
@@ -84,6 +86,7 @@ contract VouchMarket {
         uint64 listedAt;
         bool delisted;
         bool redemptionOpen;
+        bool unsoldBurned;
         uint8 delistReason;
         uint256 payoutPerShare;
         PoolKey sharePool;
@@ -118,6 +121,7 @@ contract VouchMarket {
         address sponsor,
         uint256 totalSupply
     );
+    event UnsoldSharesBurned(address indexed share, uint256 amount);
     event PositionRegistered(address indexed share, uint256 indexed tokenId);
     event Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare);
     event RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare);
@@ -138,6 +142,7 @@ contract VouchMarket {
     error TreasuryCannotRedeem();
     error ZeroShares();
     error InvalidPosition(uint256 tokenId);
+    error AuctionNotOver(uint64 endBlock);
 
     constructor(
         ILiquidityLauncher _launcher,
@@ -187,6 +192,7 @@ contract VouchMarket {
             listedAt: uint64(block.timestamp),
             delisted: false,
             redemptionOpen: false,
+            unsoldBurned: false,
             delistReason: 0,
             payoutPerShare: 0,
             sharePool: key
@@ -196,6 +202,22 @@ contract VouchMarket {
         emit AgentListed(
             p.node, share, p.treasury, p.ensName, auction, PoolId.unwrap(key.toId()), msg.sender, p.totalSupply
         );
+    }
+
+    // ---------------------------------------------------------------- after the auction
+
+    /// @notice After the auction ends, take back the shares it did not sell and burn them, so they
+    ///         never count as held by the public. Anyone may call it; delisting calls it too.
+    function burnUnsold(address share) public {
+        Listing storage l = _listing(share);
+        if (l.unsoldBurned) return;
+        uint64 end = IContinuousClearingAuction(l.auction).endBlock();
+        if (block.number < end) revert AuctionNotOver(end);
+        l.unsoldBurned = true;
+        IContinuousClearingAuction(l.auction).sweepUnsoldTokens();
+        uint256 amount = IERC20(share).balanceOf(address(this));
+        AgentShare(share).burn(amount);
+        emit UnsoldSharesBurned(share, amount);
     }
 
     // ---------------------------------------------------------------- pool position
@@ -277,6 +299,7 @@ contract VouchMarket {
     function delist(address share) external {
         Listing storage l = _listing(share);
         if (l.delisted) revert AlreadyDelisted(share);
+        burnUnsold(share);
         CharterSettlement.Charter memory c = settlement.charterOf(l.treasury);
         uint256 nav = navPerShare(share);
         uint8 reason;
@@ -389,7 +412,7 @@ contract VouchMarket {
     function _auctionParams(ListingParams calldata p) internal view returns (AuctionParameters memory) {
         return AuctionParameters({
             currency: quote,
-            tokensRecipient: p.treasury,
+            tokensRecipient: address(this),
             fundsRecipient: lbpStrategy,
             startBlock: p.startBlock,
             endBlock: p.endBlock,
