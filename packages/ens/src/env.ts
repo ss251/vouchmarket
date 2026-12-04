@@ -42,6 +42,25 @@ export function writeRpcUrls(): string[] {
   return [...new Set([...first, ...rpcUrls()])];
 }
 
+/**
+ * Text with every keyed RPC URL hidden, for logs and error messages: viem puts the request URL in its
+ * errors, and a URL with a path or query (such as an Alchemy endpoint) carries an API key. A path segment or
+ * query value of 16 characters or more is hidden on its own too.
+ */
+export function hideRpcUrls(text: string, urls: readonly string[] = [...rpcUrls(), ...writeRpcUrls()]): string {
+  const secrets = urls.flatMap((u) => {
+    try {
+      const { pathname, search, searchParams } = new URL(u);
+      const rest = pathname.replace(/\/+$/, "") + search;
+      const tokens = [...pathname.split("/"), ...searchParams.values()].filter((p) => p.length >= 16);
+      return rest ? [u, rest, ...tokens] : [];
+    } catch {
+      return [u];
+    }
+  });
+  return secrets.sort((a, b) => b.length - a.length).reduce((t, s) => t.split(s).join("/[hidden]"), text);
+}
+
 function transport(urls: string[]) {
   const t = urls.map((u) => http(u, { retryCount: 3, retryDelay: 500, timeout: 30_000 }));
   return t.length === 1 ? t[0]! : fallback(t);

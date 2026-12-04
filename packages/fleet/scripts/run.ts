@@ -18,7 +18,7 @@ import { route } from "@agentic-markets/agents/charter";
 import type { Market, PricePoint, Signals } from "@agentic-markets/agents/types";
 import { writeAgentRecords } from "@agentic-markets/ens/agentRecords";
 import { readDeployments } from "@agentic-markets/ens/deployments";
-import { isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
+import { hideRpcUrls, isLocal, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { agentRequestTrade, agentTrade, type TreasuryCtx } from "@agentic-markets/governed/treasury";
 import { readFedCut } from "@agentic-markets/signals";
@@ -81,7 +81,7 @@ async function readMarket(): Promise<Market> {
     signals.fedCutProbability = (await readFedCut()).probability;
   } catch (e) {
     signals.fedCutProbability = null;
-    console.log(`  fedwatch signal unavailable: ${(e as Error).message.split("\n")[0]}`);
+    console.log(`  fedwatch signal unavailable: ${hideRpcUrls((e as Error).message.split("\n")[0]!)}`);
   }
   return { now, marketOpen, quotes, signals };
 }
@@ -155,7 +155,7 @@ for (;;) {
         console.log(`  ${label}: ${dec.kind} - ${dec.reason}${r ? ` [${r.path}${r.code ? ` ${r.code}` : ""}]` : ""}${e.tx ? ` ${e.ok ? "sent" : `refused ${e.refusal}`} ${e.tx}` : ""}; records ${e.recordsTx}`);
       }
     } catch (err) {
-      console.error(`  ${label}: round failed: ${(err as Error).message.split("\n")[0]}`);
+      console.error(`  ${label}: round failed: ${hideRpcUrls((err as Error).message.split("\n")[0]!)}`);
       if (once) process.exitCode = 1;
     }
   }

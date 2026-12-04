@@ -8,7 +8,7 @@
 
 import { erc20Abi, maxUint256, parseAbi, type Address } from "viem";
 import { stockPoolHookAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
-import { loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
+import { hideRpcUrls, loadAccount, publicClient, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { deviationBps, planKeeperSwap, targetSqrtPriceX96 } from "../src/keeper.ts";
 
@@ -70,7 +70,7 @@ for (;;) {
     console.log(new Date().toISOString());
     await round();
   } catch (e) {
-    console.error(`round failed: ${(e as Error).message}`);
+    console.error(`round failed: ${hideRpcUrls((e as Error).message)}`);
     if (once) process.exit(1);
   }
   if (once) break;

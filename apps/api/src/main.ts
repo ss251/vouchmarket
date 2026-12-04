@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { hideRpcUrls } from "@agentic-markets/ens/env";
 import { connect } from "./chain.ts";
 import { ChainPreparer } from "./chainPreparer.ts";
 import { intervalScheduler, systemClock } from "./clock.ts";
@@ -11,16 +12,16 @@ import { startServer } from "./server.ts";
 import { MemoryMarketStore } from "./store.ts";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
-const hide = (text: string, secrets: string[]) => secrets.reduce((t, s) => t.split(s).join("[hidden]"), text);
 
 const config = loadConfig(process.env);
 const secrets = config.rpcUrls;
+const hide = (text: string) => hideRpcUrls(text, secrets);
 const deploymentsFile = config.deploymentsFile ?? resolve(import.meta.dir, "../../../deployments/sepolia.json");
 const store = new MemoryMarketStore();
 const bus = new RingEventBus();
 
 const deployments = await loadDeployments(deploymentsFile).catch((error: Error) => {
-  log(`Could not read the deployments file: ${hide(error.message, secrets)}`);
+  log(`Could not read the deployments file: ${hide(error.message)}`);
   return null;
 });
 const chain = config.rpcUrls.length > 0 ? connect(config.rpcUrls) : null;
@@ -32,6 +33,7 @@ const server = startServer({
   hostname: config.host,
   allowedOrigins: config.allowedOrigins,
   trustProxy: config.trustProxy,
+  redact: hide,
   ...(config.clientIpHeader ? { clientIpHeader: config.clientIpHeader } : {}),
   ...(chain && deployments ? { preparer: new ChainPreparer({ chain, store, deployments, clock: systemClock }) } : {}),
 });

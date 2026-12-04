@@ -30,6 +30,8 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Take the client address from this header, but only for a request whose socket address is loopback. */
   clientIpHeader?: string;
+  /** Hides secrets (such as a keyed RPC URL) in what the server logs. */
+  redact?: (text: string) => string;
   /** Requests per second and burst, per client address. */
   rateLimit?: { ratePerSecond: number; burst: number };
 }
@@ -118,7 +120,8 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
       return json("nextCursor" in reply ? { data: reply.data, asOf, nextCursor: reply.nextCursor } : { data: reply.data, asOf }, 200, headers);
     } catch (error) {
       if (error instanceof ApiException) return fail(error, headers);
-      console.error("request failed:", error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("request failed:", options.redact ? options.redact(message) : message);
       return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
     }
   }

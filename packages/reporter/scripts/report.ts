@@ -8,7 +8,7 @@
 
 import { readAll } from "@agentic-markets/prices";
 import { vouchPriceFeedAbi } from "@agentic-markets/abis";
-import { loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
+import { hideRpcUrls, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { planFeed } from "../src/plan.ts";
 
@@ -56,7 +56,7 @@ for (;;) {
   try {
     await round();
   } catch (e) {
-    console.error(`${new Date().toISOString()} round failed: ${(e as Error).message}`);
+    console.error(`${new Date().toISOString()} round failed: ${hideRpcUrls((e as Error).message)}`);
     if (once) process.exit(1);
   }
   if (once) break;

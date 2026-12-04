@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { isLocal, rpcUrls, writeRpcUrls } from "../src/env.ts";
+import { hideRpcUrls, isLocal, rpcUrls, writeRpcUrls } from "../src/env.ts";
 
 const KEYS = ["RPC_URL", "SEPOLIA_RPC_URLS", "SEPOLIA_WRITE_RPC_URLS"] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
@@ -31,5 +31,19 @@ describe("RPC selection", () => {
   test("a local RPC_URL is used alone for reads and writes", () => {
     set({ RPC_URL: "http://127.0.0.1:8545", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example" });
     expect([rpcUrls(), writeRpcUrls(), isLocal()]).toEqual([["http://127.0.0.1:8545"], ["http://127.0.0.1:8545"], true]);
+  });
+
+  test("hideRpcUrls hides keyed URLs and their key in any text, and leaves keyless public RPCs readable", () => {
+    const keyed = "https://eth-sepolia.g.alchemy.com/v2/abcDEF123_secret-KEY";
+    const text = `HTTP request failed.\nURL: ${keyed}\nRequest body: {}; retried via https://ethereum-sepolia-rpc.publicnode.com; key abcDEF123_secret-KEY`;
+    const out = hideRpcUrls(text, [keyed, "https://ethereum-sepolia-rpc.publicnode.com"]);
+    expect(out).not.toContain("abcDEF123_secret-KEY");
+    expect(out).toContain("https://ethereum-sepolia-rpc.publicnode.com");
+    expect(out).toContain("URL: /[hidden]");
+  });
+
+  test("hideRpcUrls reads the configured lists by default", () => {
+    set({ SEPOLIA_RPC_URLS: "https://public.example", SEPOLIA_WRITE_RPC_URLS: "https://keyed.example/v2/s3cr3tkey" });
+    expect(hideRpcUrls("failed at https://keyed.example/v2/s3cr3tkey")).toBe("failed at /[hidden]");
   });
 });
