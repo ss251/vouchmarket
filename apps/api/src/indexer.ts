@@ -5,6 +5,7 @@ import { charterSentences, type RawCharter } from "@agentic-markets/ens/charter"
 export { charterSentences };
 import { decodePaymentPreference, encodeEntry } from "@agentic-markets/ens/erc7930";
 import { readRegistrationFile } from "@agentic-markets/ens/erc8004";
+import { accountsKey, checkConsent, decodeAccounts, proofKey, type ConsentCheck } from "@agentic-markets/ens/ensip28";
 import { PERMIT2 } from "@agentic-markets/fleet/ipo";
 import { readInnerOutcomes } from "@bloxchain/sdk";
 import type {
@@ -746,18 +747,31 @@ export class Indexer {
     return block <= head ? this.timeOf(block) : this.headTime + Number(block - head) * BLOCK_SECONDS;
   }
 
-  private async readEns(l: AgentLedger): Promise<{ addr: Address | null; texts: Record<string, string>; datas: Record<string, Hex>; resolver: Address } | null> {
+  private async readEns(l: AgentLedger): Promise<{ addr: Address | null; texts: Record<string, string>; datas: Record<string, Hex>; resolver: Address; consents: ConsentCheck[] | null } | null> {
     try {
       const link = this.ensip25Key(l);
-      const r = await this.o.chain.records(l.name, { coinTypes: [60n], texts: link ? [...ENS_TEXTS, link] : ENS_TEXTS, datas: ENS_DATAS });
+      const chainId = this.o.deployments.chainId;
+      const listingKey = accountsKey(chainId);
+      const r = await this.o.chain.records(l.name, { coinTypes: [60n], texts: link ? [...ENS_TEXTS, link] : ENS_TEXTS, datas: [...ENS_DATAS, listingKey] });
       const raw = r.addresses["60"];
       const addr = raw && raw !== "0x" && raw.length === 42 ? getAddress(raw) : null;
-      return {
-        addr,
-        resolver: r.resolver,
-        texts: Object.fromEntries(Object.entries(r.texts).filter(([, v]) => v !== "")),
-        datas: Object.fromEntries(Object.entries(r.datas).filter(([, v]) => v !== "0x")) as Record<string, Hex>,
-      };
+      const datas = Object.fromEntries(Object.entries(r.datas).filter(([, v]) => v !== "0x")) as Record<string, Hex>;
+      let consents: ConsentCheck[] | null = null;
+      if (datas[listingKey] && l.node) {
+        let listed: Address[] = [];
+        try {
+          listed = decodeAccounts(datas[listingKey]);
+        } catch {
+          consents = [];
+        }
+        if (listed.length) {
+          const proofs = await this.o.chain.records(l.name, { datas: listed.map((a) => proofKey(chainId, a)) });
+          for (const [k, v] of Object.entries(proofs.datas)) if (v !== "0x") datas[k] = v as Hex;
+          const node = l.node;
+          consents = await Promise.all(listed.map((account) => checkConsent({ node, accountChainId: BigInt(chainId), account, proof: proofs.datas[proofKey(chainId, account)] as Hex | undefined, recordsChainId: chainId, nowSeconds: BigInt(this.headTime) })));
+        }
+      }
+      return { addr, resolver: r.resolver, texts: Object.fromEntries(Object.entries(r.texts).filter(([, v]) => v !== "")), datas, consents };
     } catch {
       return null;
     }
@@ -1139,7 +1153,7 @@ export class Indexer {
       records: { addr: ens?.addr ?? zeroAddress, text: ens?.texts ?? {}, data: ens?.datas ?? {} },
       checks: [
         registered ?? { id: "erc8004", label: ERC8004_LABEL, ok: false, detail: "The agent has no ERC-8004 registration." },
-        { id: "treasury-consent", label: "Treasury listed with consent (ENSIP-28)", ok: null, detail: "The server does not read the ENSIP-28 consent yet." },
+        accountsCheck(ens?.consents ?? null, ens?.addr ?? null),
         hashCheck,
         endpointCheck(ens?.texts ?? {}, l.label, this.o.publicOrigin),
         { id: "fee-asset", label: "Fee asset (ENSIP-31)", ok: fee, detail: feeDetail },
@@ -1501,6 +1515,22 @@ export function erc8004Verdict(o: { name: string; chainId: number; entry: Erc800
   if (!namesIt) return check(false, `${where} does not list ${o.name} as its ENS name.`);
   if (!linksBack) return check(false, `${where} names this ENS name, but the name has no ENSIP-25 agent-registration record for it.`);
   return check(true, `${where} names this ENS name, and the name's ENSIP-25 record links back.`);
+}
+
+const NO_TREASURY = "The treasury is not listed: its Bloxchain account cannot validate a signature under ERC-1271, so it cannot consent.";
+
+/** ENSIP-28: every account the name lists has consented to it. The id stays treasury-consent for clients that key on it. */
+export function accountsCheck(consents: ConsentCheck[] | null, operator: Address | null): Ens["checks"][number] {
+  const label = "Accounts listed with consent (ENSIP-28)";
+  const id = "treasury-consent";
+  if (consents === null) return { id, label, ok: null, detail: `The name lists no accounts. ${NO_TREASURY}` };
+  if (consents.length === 0) return { id, label, ok: false, detail: "The name's accounts listing cannot be read." };
+  const failed = consents.find((c) => !c.ok);
+  if (failed && !failed.ok) return { id, label, ok: false, detail: `${failed.account} is listed, but ${failed.reason}.` };
+  const who = (a: Address) => (operator && a === operator ? `The agent's own key ${a}` : a);
+  const until = (c: ConsentCheck) => (c.ok && c.expiresAt > 0n ? `, valid until ${isoTime(Number(c.expiresAt) * 1000).slice(0, 10)}` : "");
+  const listed = consents.map((c) => `${who(c.account)} is listed with its signed consent${until(c)}`).join("; ");
+  return { id, label, ok: true, detail: `${listed}. ${NO_TREASURY}` };
 }
 
 /** ENSIP-26: the name publishes at least one agent-endpoint. An MCP endpoint is listed, not called. */

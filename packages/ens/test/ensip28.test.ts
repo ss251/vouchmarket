@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { decodeAbiParameters, hashDomain, keccak256, recoverTypedDataAddress, stringToBytes } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { accountsKey, consentTypedData, encodeAccounts, encodeProof, proofKey, signConsent } from "../src/ensip28.ts";
+import { accountsKey, checkConsent, consentTypedData, decodeAccounts, encodeAccounts, encodeProof, proofKey, signConsent } from "../src/ensip28.ts";
 import { nodeOf } from "../src/names.ts";
 
 // Values published in ENSIP-28.
@@ -31,5 +31,29 @@ describe("ENSIP-28", () => {
     expect(expiresAt).toBe(c.expiresAt);
     expect(await recoverTypedDataAddress({ ...consentTypedData(c, 11155111), signature })).toBe(acct.address);
     expect(encodeAccounts([acct.address]).length).toBe(2 + 64);
+  });
+});
+
+describe("ENSIP-28 consent, checked", () => {
+  const acct = privateKeyToAccount(generatePrivateKey());
+  const other = privateKeyToAccount(generatePrivateKey());
+  const node = nodeOf("ai-bull.vouchmarket.eth");
+  const base = { node, accountChainId: 11155111n, account: acct.address, recordsChainId: 11155111, nowSeconds: 1_800_000_000n };
+  const proof = async (signer = acct, expiresAt = 1_900_000_000n, forNode = node) =>
+    encodeProof(expiresAt, await signer.signTypedData(consentTypedData({ node: forNode, accountChainId: 11155111n, account: acct.address, expiresAt }, 11155111)));
+
+  test("the listing decodes back to its accounts", () => {
+    expect(decodeAccounts(encodeAccounts([acct.address, other.address]))).toEqual([acct.address, other.address]);
+    expect(() => decodeAccounts("0x1234")).toThrow();
+  });
+  test("a proof the account signed for this name, unexpired, holds", async () => {
+    expect(await checkConsent({ ...base, proof: await proof() })).toEqual({ account: acct.address, ok: true, expiresAt: 1_900_000_000n });
+  });
+  test("a missing, expired, foreign or other-name proof fails and says why", async () => {
+    expect(await checkConsent({ ...base, proof: undefined })).toMatchObject({ ok: false, reason: "no consent proof" });
+    expect(await checkConsent({ ...base, proof: await proof(acct, 1_700_000_000n) })).toMatchObject({ ok: false, reason: "consent expired" });
+    expect(await checkConsent({ ...base, proof: await proof(other) })).toMatchObject({ ok: false, reason: "the proof was not signed by the account" });
+    expect(await checkConsent({ ...base, proof: await proof(acct, 1_900_000_000n, nodeOf("fedwatch.vouchmarket.eth")) })).toMatchObject({ ok: false });
+    expect(await checkConsent({ ...base, proof: "0xdead" })).toMatchObject({ ok: false, reason: "an unreadable consent proof" });
   });
 });

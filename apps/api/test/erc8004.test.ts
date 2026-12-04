@@ -3,7 +3,7 @@ import { erc8004IdentityRegistryAddress } from "@agentic-markets/abis";
 import { registrationFile } from "@agentic-markets/ens/erc8004";
 import { getAddress } from "viem";
 import { parseDeployments } from "../src/deployments.ts";
-import { endpointCheck, erc8004Verdict, type Erc8004Entry } from "../src/indexer.ts";
+import { accountsCheck, endpointCheck, erc8004Verdict, type Erc8004Entry } from "../src/indexer.ts";
 
 const NAME = "ai-bull.vouchmarket.eth";
 const WALLET = getAddress("0xe178F052f59F8537131F10608F96575beFA847F7");
@@ -58,5 +58,20 @@ describe("the ENSIP-26 endpoint check", () => {
     expect(endpointCheck({ "agent-endpoint[mcp]": `${origin}/mcp/fedwatch` }, "ai-bull", origin).ok).toBeNull();
     expect(endpointCheck({ "agent-endpoint[mcp]": "https://evil.example/mcp/ai-bull" }, "ai-bull", origin).ok).toBeNull();
     expect(endpointCheck({ "agent-endpoint[mcp]": `${origin}/mcp/ai-bull` }, "ai-bull").ok).toBeNull();
+  });
+});
+
+describe("the ENSIP-28 accounts check", () => {
+  const KEY = getAddress("0xe178F052f59F8537131F10608F96575beFA847F7");
+  test("passes when every listed account consented, naming the agent's own key and why the treasury is absent", () => {
+    const c = accountsCheck([{ account: KEY, ok: true, expiresAt: 1_828_000_000n }], KEY);
+    expect(c).toMatchObject({ id: "treasury-consent", label: "Accounts listed with consent (ENSIP-28)", ok: true });
+    expect(c.detail).toStartWith(`The agent's own key ${KEY} is listed with its signed consent, valid until 2027-12-05.`);
+    expect(c.detail).toContain("ERC-1271");
+  });
+  test("fails on any listed account without valid consent, and is unknown when nothing is listed", () => {
+    expect(accountsCheck([{ account: KEY, ok: false, reason: "consent expired" }], KEY)).toMatchObject({ ok: false, detail: `${KEY} is listed, but consent expired.` });
+    expect(accountsCheck([], KEY).ok).toBe(false);
+    expect(accountsCheck(null, KEY).ok).toBeNull();
   });
 });
