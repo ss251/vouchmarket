@@ -2,6 +2,9 @@ import { createServer, type ServerResponse } from "node:http";
 import { ApiError, fixtureGet } from "../lib/api";
 import type { Bid, Ipo, MarketEvent, Portfolio, Price, Trade } from "../lib/api-types";
 import { DEMO_HOLDER, fxApprovals, fxIpos, fxTrades } from "../lib/fixtures";
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, hexToBytes, namehash, parseAbi, zeroAddress, type Address, type Hex } from "viem";
+import { UNIVERSAL_RESOLVER, registrationKey } from "../lib/ens-live";
+import type { Agent } from "../lib/api-types";
 
 // A stand-in for the VouchMarket API on :18791: GETs answer from the fixtures, prepare routes return
 // canned transactions, so the dashboard's write flows run end to end against a stub wallet. The /__ routes
@@ -11,7 +14,7 @@ const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
 const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false });
 
-const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
+const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
 function push(type: MarketEvent["type"], agent: string, data: unknown): MarketEvent {
   const event = { seq: 4200 + state.emitted.length, type, time: asOf().time, agent, data } as MarketEvent;
@@ -49,6 +52,7 @@ function withState(path: string, body: { data: unknown }): unknown {
     if (url.pathname === "/v1/agents" && url.searchParams.get("status") === "listed") return { ...body, data: [] };
     if (url.pathname === "/v1/prices") return { ...body, data: (body.data as Price[]).map((p) => ({ ...p, sources: { ...p.sources, hyperliquid: null } })) };
   }
+  if (state.noErc8004 && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, erc8004: null } };
   if (state.noSharePrice && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, sharePriceUsd: null, premiumPct: null } };
   if (url.pathname === "/v1/agents/ai-bull/trades") return { ...body, data: [...state.trades, ...(body.data as Trade[])] };
   if (url.pathname === "/v1/events") {
@@ -68,7 +72,7 @@ function withState(path: string, body: { data: unknown }): unknown {
 const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__reset": () => {
     for (const c of state.clients) c.end();
-    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, emitted: [], trades: [] });
+    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, emitted: [], trades: [] });
     return {};
   },
   "/__state": (b) => Object.assign(state, b) && {},
@@ -83,6 +87,52 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/v1/approvals/apr_7/submit": (b) => ({ ...fxApprovals(Date.now())[0], status: b.decision === "approve" ? "approved" : "denied", decision: { hash: "0x" + "ab".repeat(32), block: 12270100, url: "https://sepolia.etherscan.io/tx/0x" + "ab".repeat(32) } }),
 };
 
+// A Sepolia JSON-RPC stand-in for ENS reads: the Universal Resolver's findResolver and reverseWithGateways, and one
+// resolver whose resolve(name, multicall) answers from the agent fixtures plus each agent's ENSIP-25 key.
+const RESOLVER: Address = "0xbd758F43636a5EE960e342c536717F478754C74A";
+const PRIMARY: Record<string, string> = {
+  "0x9a3c1d3be2fb4a0a51a43cf7bc2d4f6e1a8b7c20": "ai-bull.vouchmarket.eth",
+  "0x6f7b40bdc6bcf6963c84d411bf3388e104a1c1c4": "principal.vouchmarket.eth",
+};
+const ensAbi = parseAbi([
+  "function findResolver(bytes name) view returns (address resolver, bytes32 node, uint256 offset)",
+  "function reverseWithGateways(bytes lookupAddress, uint256 coinType, string[] gateways) view returns (string primary, address resolver, address reverseResolver)",
+  "function resolve(bytes name, bytes data) view returns (bytes)",
+  "function multicall(bytes[] data) returns (bytes[] results)",
+  "function addr(bytes32 node, uint256 coinType) view returns (bytes)",
+  "function text(bytes32 node, string key) view returns (string)",
+  "function data(bytes32 node, string key) view returns (bytes)",
+]);
+function dnsDecode(hex: Hex): string {
+  const b = hexToBytes(hex); const labels: string[] = [];
+  for (let i = 0; b[i]; i += b[i] + 1) labels.push(new TextDecoder().decode(b.slice(i + 1, i + 1 + b[i])));
+  return labels.join(".");
+}
+function ethCall(to: string, data: Hex): Hex {
+  if (to.toLowerCase() === UNIVERSAL_RESOLVER.toLowerCase()) {
+    const call = decodeFunctionData({ abi: ensAbi, data });
+    if (call.functionName === "findResolver") return encodeFunctionResult({ abi: ensAbi, functionName: "findResolver", result: [RESOLVER, namehash(dnsDecode(call.args[0])), 0n] });
+    if (call.functionName === "reverseWithGateways") return encodeFunctionResult({ abi: ensAbi, functionName: "reverseWithGateways", result: [PRIMARY[(call.args[0] as string).toLowerCase()] ?? "", zeroAddress, zeroAddress] });
+  }
+  const outer = decodeFunctionData({ abi: ensAbi, data });
+  if (outer.functionName !== "resolve") throw new Error("unsupported call");
+  const label = dnsDecode(outer.args[0]).split(".")[0];
+  const agent = (fixtureGet(`/v1/agents/${label}`) as { data: Agent }).data;
+  const text: Record<string, string> = { ...agent.ens.records.text, ...(agent.erc8004 ? { [registrationKey(agent.erc8004)]: "1" } : {}) };
+  const inner = decodeFunctionData({ abi: ensAbi, data: outer.args[1] });
+  const results = (inner.args[0] as Hex[]).map((c) => {
+    const r = decodeFunctionData({ abi: ensAbi, data: c });
+    if (r.functionName === "addr") return encodeFunctionResult({ abi: ensAbi, functionName: "addr", result: agent.ens.records.addr as Hex });
+    if (r.functionName === "text") return encodeFunctionResult({ abi: ensAbi, functionName: "text", result: text[r.args[1] as string] ?? "" });
+    return encodeFunctionResult({ abi: ensAbi, functionName: "data", result: (agent.ens.records.data[r.args[1] as string] ?? "0x") as Hex });
+  });
+  return encodeFunctionResult({ abi: ensAbi, functionName: "resolve", result: encodeAbiParameters([{ type: "bytes[]" }], [results]) });
+}
+function rpc(body: { id: number; method: string; params: [{ to: string; data: Hex }] }) {
+  const result = body.method === "eth_chainId" ? "0xaa36a7" : body.method === "eth_blockNumber" ? "0xbb3a00" : body.method === "eth_call" ? ethCall(body.params[0].to, body.params[0].data) : null;
+  return { jsonrpc: "2.0", id: body.id, result };
+}
+
 createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "content-type");
@@ -93,6 +143,10 @@ createServer(async (req, res) => {
     if (req.method === "POST") {
       let raw = "";
       for await (const c of req) raw += c;
+      if (url.pathname === "/rpc") {
+        const body = JSON.parse(raw);
+        return res.end(JSON.stringify(Array.isArray(body) ? body.map(rpc) : rpc(body)));
+      }
       const h = posts[url.pathname];
       if (!h) throw new ApiError(404, "not_found", "No such route.");
       return res.end(JSON.stringify({ data: h(JSON.parse(raw || "{}")), asOf: asOf() }));

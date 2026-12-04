@@ -36,9 +36,9 @@ export function Change({ value, className = "", suffix = "%" }: { value: number 
   return <span className={`num ${tone} ${className}`}>{sign}{Math.abs(value).toFixed(2)}{suffix}</span>;
 }
 
-export function ExtLink({ href, children, className = "" }: { href: string; children: ReactNode; className?: string }) {
+export function ExtLink({ href, children, className = "", title }: { href: string; children: ReactNode; className?: string; title?: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 underline decoration-line underline-offset-4 hover:decoration-ink ${className}`}>
+    <a href={href} title={title} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 underline decoration-line underline-offset-4 hover:decoration-ink ${className}`}>
       {children}
       <IconExt className="h-3 w-3 shrink-0" />
     </a>

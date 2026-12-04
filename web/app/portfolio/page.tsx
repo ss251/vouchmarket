@@ -9,6 +9,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { TradeRow } from "@/components/TradeRow";
 import { AgentMark, Card, Change, DemoNote, Pill, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase } from "@/lib/api";
+import { primaryNames } from "@/lib/ens-live";
 import { DEMO_HOLDER, DEMO_SPONSOR } from "@/lib/fixtures";
 import { fmtNum, fmtSharePrice, fmtUsd, shortHex } from "@/lib/format";
 import { n, ticker } from "@/lib/num";
@@ -41,6 +42,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const p = await api.portfolio(address);
   const d = p.data;
   const base = p.source === "live" ? apiBase() : "";
+  const name = p.source === "live" ? (await primaryNames([d.address], process.env.SEPOLIA_RPC || process.env.NEXT_PUBLIC_SEPOLIA_RPC))[d.address.toLowerCase()] : undefined;
   const empty = d.positions.length === 0 && d.bids.length === 0 && d.approvals.length === 0;
 
   return (
@@ -49,7 +51,8 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <DemoNote source={p.source} />
       <div className="mb-6">
         <div className="text-[13px] text-muted">Portfolio</div>
-        <h1 className="mt-1 break-all font-mono text-[18px] font-semibold sm:text-[22px]">{shortHex(d.address, 8, 6)}</h1>
+        <h1 className="mt-1 break-all font-mono text-[18px] font-semibold sm:text-[22px]">{name ?? shortHex(d.address, 8, 6)}</h1>
+        {name ? <div className="num mt-0.5 font-mono text-[13px] text-muted">{shortHex(d.address, 8, 6)}</div> : null}
       </div>
 
       {d.approvals.length ? (

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { primaryNames } from "@/lib/ens-live";
 import { shortHex } from "@/lib/format";
 import { connect, provider } from "@/lib/wallet-api";
 
@@ -20,10 +21,15 @@ export function useAccount(): [string | null, () => Promise<void>, boolean] {
 
 export function WalletButton() {
   const [account, doConnect, has] = useAccount();
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    setName(null);
+    if (account) primaryNames([account], process.env.NEXT_PUBLIC_SEPOLIA_RPC).then((n) => setName(n[account.toLowerCase()] ?? null)).catch(() => {});
+  }, [account]);
   if (account) {
     return (
-      <Link href={`/portfolio?address=${account}`} className="num inline-flex h-9 items-center rounded-full border border-line px-3 text-[13px] font-medium">
-        {shortHex(account)}
+      <Link href={`/portfolio?address=${account}`} title={account} className="num inline-flex h-9 items-center rounded-full border border-line px-3 text-[13px] font-medium">
+        {name ?? shortHex(account)}
       </Link>
     );
   }

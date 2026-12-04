@@ -2,6 +2,7 @@ import type { Agent } from "@/lib/api-types";
 import { fmtDate, fmtUsd, shortHex } from "@/lib/format";
 import { n } from "@/lib/num";
 import { IconCheck, IconShieldOk, IconX } from "./Icons";
+import { registrationKey, scanUrl } from "@/lib/ens-live";
 import { EnsVerify } from "./EnsVerify";
 import { Card, ExtLink } from "./ui";
 
@@ -54,16 +55,22 @@ export function EnsCard({ a }: { a: Agent }) {
         <ExtLink href={e.appUrl} className="text-[12px] text-muted">Open in ENS</ExtLink>
       </div>
       <div className="mt-1 break-all font-mono text-[13px]">{e.name}</div>
+      {a.erc8004 ? <ExtLink href={scanUrl(a.erc8004.agentId)} className="mt-1 inline-block text-[12px] text-muted">ERC-8004 #{a.erc8004.agentId} · 8004scan</ExtLink> : null}
       <ul className="mt-3 space-y-2">
-        {e.checks.map((c) => (
-          <li key={c.id} className="flex gap-2 text-[14px] leading-snug" title={c.detail}>
-            {c.ok === true ? <IconCheck className="mt-[3px] h-3.5 w-3.5 shrink-0 text-up" /> : c.ok === false ? <IconX className="mt-[3px] h-3.5 w-3.5 shrink-0 text-guard" /> : <span className="mt-[3px] h-3.5 w-3.5 shrink-0 text-center text-faint">?</span>}
-            <span>
-              {c.label}
-              <span className="block text-[12px] text-muted">{c.detail}</span>
-            </span>
-          </li>
-        ))}
+        {e.checks.map((c) => {
+          const note = c.id === "treasury-consent" && c.ok !== true;
+          const label = note ? "Treasury account (ENSIP-28)" : c.label;
+          const detail = note ? "Not listed on the name. ENSIP-28 needs the account itself to sign its consent, and the Bloxchain treasury can't sign under ERC-1271 yet." : c.detail;
+          return (
+            <li key={c.id} className="flex gap-2 text-[14px] leading-snug" data-check={c.id} title={detail}>
+              {note ? <span aria-label="Note" className="mt-[3px] grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-faint text-[9px] font-semibold text-muted">i</span> : c.ok === true ? <IconCheck aria-label="Passes" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-up" /> : c.ok === false ? <IconX aria-label="Fails" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-guard" /> : <span aria-label="Not checked" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-center text-faint">?</span>}
+              <span>
+                {label}
+                <span className="block text-[12px] text-muted">{detail}</span>
+              </span>
+            </li>
+          );
+        })}
       </ul>
       <details className="group mt-3 border-t border-line pt-3">
         <summary className="cursor-pointer list-none text-[13px] font-medium text-muted hover:text-ink">Records the name carries <span className="group-open:hidden">+</span><span className="hidden group-open:inline">−</span></summary>
@@ -73,12 +80,12 @@ export function EnsCard({ a }: { a: Agent }) {
           {Object.entries(e.records.data).map(([k, v]) => (<div key={k}><dt className="text-muted">data: {k}</dt><dd className="break-all font-mono">{v}</dd></div>))}
         </dl>
       </details>
-      <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} />
+      <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} expect={a.erc8004 ? { [registrationKey(a.erc8004)]: "1" } : {}} />
     </Card>
   );
 }
 
-export function TreasuryCard({ a }: { a: Agent }) {
+export function TreasuryCard({ a, names = {} }: { a: Agent; names?: Record<string, string> }) {
   const rows: [string, string, string][] = [
     ["Treasury", a.treasury.address, "Bloxchain governed account; holds the money"],
     ["Agent key", a.operator, "May only propose trades"],
@@ -94,8 +101,9 @@ export function TreasuryCard({ a }: { a: Agent }) {
           <li key={k} className="text-[14px]">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-medium">{k}</span>
-              <ExtLink href={`https://sepolia.etherscan.io/address/${addr}`} className="num font-mono text-[12px] text-muted">{shortHex(addr)}</ExtLink>
+              <ExtLink href={`https://sepolia.etherscan.io/address/${addr}`} title={addr} className="num font-mono text-[12px] text-muted">{names[addr.toLowerCase()] ?? shortHex(addr)}</ExtLink>
             </div>
+            {names[addr.toLowerCase()] ? <div className="num font-mono text-[11px] text-faint">{shortHex(addr)}</div> : null}
             <div className="text-[12px] text-muted">{note}</div>
           </li>
         ))}

@@ -163,3 +163,33 @@ test("a listed agent whose share price is not read yet can still be quoted", asy
   await expect(page.getByText("Uniswap v4 AI-BULL/USDC")).toBeVisible();
   await expect(page.getByText("NaN")).toHaveCount(0);
 });
+
+test("the ENS card links the ERC-8004 entry, words ENSIP-28 plainly, and the browser re-reads the ENSIP-25 key", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  await expect(page.getByRole("link", { name: "ERC-8004 #11530 · 8004scan" })).toHaveAttribute("href", "https://www.8004scan.io/agents/sepolia/11530");
+  const ensip28 = page.locator('[data-check="treasury-consent"]');
+  await expect(ensip28).toContainText("Treasury account (ENSIP-28)");
+  await expect(ensip28).toContainText("the Bloxchain treasury can't sign under ERC-1271 yet");
+  await expect(ensip28.getByLabel("Note")).toBeVisible();
+  await page.getByRole("button", { name: "Check it on Sepolia yourself" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11530]" });
+  await expect(row).toContainText("matches");
+  await expect(page.getByRole("status").getByText("differs")).toHaveCount(0);
+});
+
+test("an agent with no ERC-8004 entry shows no registry link", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { noErc8004: true } });
+  await page.goto("/agents/ai-bull");
+  await expect(page.locator('[data-check="erc8004"]')).toBeVisible();
+  await expect(page.getByRole("link", { name: /8004scan/ })).toHaveCount(0);
+});
+
+test("primary names stand in for addresses in Who can do what, the portfolio and the wallet chip", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  await expect(page.getByRole("link", { name: "ai-bull.vouchmarket.eth" }).first()).toBeVisible();
+  await expect(page.getByText("Guardian").locator("..").getByRole("link")).toHaveText(/^0x/);
+  await page.goto(`/portfolio?address=${SPONSOR}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("principal.vouchmarket.eth");
+  await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" }).first()).toHaveAttribute("title", SPONSOR);
+});

@@ -14,6 +14,7 @@ import { TradePanel } from "@/components/TradePanel";
 import { TradeRow } from "@/components/TradeRow";
 import { AgentMark, Card, Change, DemoNote, ExtLink, Pill, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase, getOrNull } from "@/lib/api";
+import { primaryNames } from "@/lib/ens-live";
 import type { Agent, AgentStatus, Ipo } from "@/lib/api-types";
 import { fmtCompactUsd, fmtDate, fmtNum, fmtSharePrice, fmtUsd } from "@/lib/format";
 import { n, ticker } from "@/lib/num";
@@ -77,6 +78,7 @@ export default async function AgentPage({ params }: Props) {
   const loaded = await getOrNull(api.agent(decodeURIComponent(name)));
   if (!loaded) notFound();
   const a = loaded.data;
+  const names = loaded.source === "live" ? await primaryNames([a.operator, a.treasury.address, a.treasury.sponsor, a.treasury.guardian], process.env.SEPOLIA_RPC || process.env.NEXT_PUBLIC_SEPOLIA_RPC) : {};
   const base = apiBase();
 
   if (a.status === "scheduled" || a.status === "auction" || a.status === "ended" || a.status === "failed") {
@@ -98,7 +100,7 @@ export default async function AgentPage({ params }: Props) {
             <aside className="space-y-6">
               <CharterCard a={a} />
               <EnsCard a={a} />
-              <TreasuryCard a={a} />
+              <TreasuryCard a={a} names={names} />
             </aside>
           </div>
         </>
@@ -223,7 +225,7 @@ export default async function AgentPage({ params }: Props) {
           ) : null}
           <CharterCard a={a} />
           <EnsCard a={a} />
-          <TreasuryCard a={a} />
+          <TreasuryCard a={a} names={names} />
         </aside>
       </div>
     </>

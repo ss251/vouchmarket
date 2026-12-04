@@ -55,6 +55,37 @@ export async function readLive(name: string, texts: string[], datas: string[], r
   return out;
 }
 
+const SEPOLIA_ID = 11155111;
+
+// ERC-7930 interoperable address: version 1, EVM chain type, the chain id's bytes, then the 20-byte address.
+export function erc7930(chainId: number, address: string): Hex {
+  const ref = chainId.toString(16).padStart(Math.ceil(chainId.toString(16).length / 2) * 2, "0");
+  return `0x00010000${(ref.length / 2).toString(16).padStart(2, "0")}${ref}14${address.slice(2).toLowerCase()}`;
+}
+
+/** The ENSIP-25 text key that links a name to its ERC-8004 entry; its value is "1". */
+export const registrationKey = (link: { registry: string; agentId: string }) => `agent-registration[${erc7930(SEPOLIA_ID, link.registry)}][${link.agentId}]`;
+
+export const scanUrl = (agentId: string) => `https://www.8004scan.io/agents/sepolia/${agentId}`;
+
+const names = new Map<string, { name: string | null; at: number }>();
+
+/** Primary names (reverse records whose forward resolution matches, checked by the Universal Resolver), cached for a minute. */
+export async function primaryNames(addrs: string[], rpc?: string): Promise<Record<string, string>> {
+  const client = createPublicClient({ chain: sepolia, transport: http(rpc || undefined, { timeout: 4000, retryCount: 0 }) });
+  const out: Record<string, string> = {};
+  await Promise.all([...new Set(addrs.map((a) => a.toLowerCase()))].map(async (a) => {
+    const hit = names.get(a);
+    let name = hit && Date.now() - hit.at < 60_000 ? hit.name : undefined;
+    if (name === undefined) {
+      name = await client.getEnsName({ address: a as Address, universalResolverAddress: UNIVERSAL_RESOLVER }).catch(() => hit?.name ?? null);
+      names.set(a, { name, at: Date.now() });
+    }
+    if (name) out[a] = name;
+  }));
+  return out;
+}
+
 export type Verdict = "match" | "differs" | "unset";
 
 export function compare(api: string | null | undefined, chain: string | null | undefined): Verdict {

@@ -104,12 +104,12 @@ function ens(name: string, addr: Address, treasury: Address, agentId: string, ha
     appUrl: `https://sepolia.app.ens.domains/${name}`,
     records: {
       addr,
-      text: { ...text, treasury, [`agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][${agentId}]`]: "1" },
+      text: { ...text, treasury },
       data: { "charter-hash": hash, "payment-preference": "0x0001000003aa36a714240b0316df57887dbbe58b586508b19e633a14aa", "vouch-status": "0x01" },
     },
     checks: [
       { id: "erc8004", label: "Registered agent (ERC-8004, linked by ENSIP-25)", ok: true, detail: `Agent ${agentId} in the Sepolia IdentityRegistry names this ENS name.` },
-      { id: "treasury-consent", label: "Treasury listed with consent (ENSIP-28)", ok: true, detail: "Consent signed by the treasury's owner key; the account cannot sign for itself." },
+      { id: "treasury-consent", label: "Treasury listed with consent (ENSIP-28)", ok: null, detail: "The server does not read the ENSIP-28 consent yet." },
       { id: "charter-hash", label: "Charter on the name matches the treasury's", ok: true, detail: `${hash.slice(0, 6)}\u2026${hash.slice(-4)} on both.` },
       { id: "endpoint", label: "Agent endpoint (ENSIP-26)", ok: true, detail: "MCP endpoint answers." },
       { id: "fee-asset", label: "Fee asset (ENSIP-31)", ok: true, detail: "Test USDC on Sepolia." },
