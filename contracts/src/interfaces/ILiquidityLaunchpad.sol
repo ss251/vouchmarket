@@ -81,6 +81,27 @@ interface IInitializerHook is IERC165 {
 
 /// @notice The subset of the Continuous Clearing Auction this repository and its tests use.
 interface IContinuousClearingAuction {
+    /// @dev Uniswap's CheckpointLib.Checkpoint; currencyRaisedAtClearingPriceQ96X7 is a ValueX7 (uint256).
+    struct Checkpoint {
+        uint256 clearingPrice;
+        uint256 currencyRaisedAtClearingPriceQ96X7;
+        uint256 cumulativeMpsPerPrice;
+        uint24 cumulativeMps;
+        uint64 prev;
+        uint64 next;
+    }
+
+    /// @dev Uniswap's BidLib.Bid.
+    struct Bid {
+        uint64 startBlock;
+        uint24 startCumulativeMps;
+        uint64 exitedBlock;
+        uint256 maxPrice;
+        address owner;
+        uint256 amountQ96;
+        uint256 tokensFilled;
+    }
+
     function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes calldata hookData)
         external
         payable
@@ -90,7 +111,14 @@ interface IContinuousClearingAuction {
     function isGraduated() external view returns (bool);
     function currencyRaised() external view returns (uint256);
     function exitBid(uint256 bidId) external;
+    /// @notice Exits a bid filled only in part: one whose max price is the final clearing price, or one outbid
+    ///         during the auction. lastFullyFilledCheckpointBlock is the last checkpoint whose clearing price is
+    ///         strictly below the bid's max price; outbidBlock is the first checkpoint strictly above it, or 0.
+    function exitPartiallyFilledBid(uint256 bidId, uint64 lastFullyFilledCheckpointBlock, uint64 outbidBlock) external;
     function claimTokens(uint256 bidId) external;
+    function bids(uint256 bidId) external view returns (Bid memory);
+    function nextBidId() external view returns (uint256);
+    function checkpoints(uint64 blockNumber) external view returns (Checkpoint memory);
     function token() external view returns (address);
     function currency() external view returns (address);
     function endBlock() external view returns (uint64);

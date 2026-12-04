@@ -2,10 +2,117 @@
 export const continuousClearingAuctionAbi = [
   {
     "type": "function",
+    "name": "bids",
+    "inputs": [
+      {
+        "name": "bidId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct IContinuousClearingAuction.Bid",
+        "components": [
+          {
+            "name": "startBlock",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "startCumulativeMps",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "exitedBlock",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "maxPrice",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "owner",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "amountQ96",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tokensFilled",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "checkpoint",
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "checkpoints",
+    "inputs": [
+      {
+        "name": "blockNumber",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct IContinuousClearingAuction.Checkpoint",
+        "components": [
+          {
+            "name": "clearingPrice",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "currencyRaisedAtClearingPriceQ96X7",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cumulativeMpsPerPrice",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cumulativeMps",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "prev",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "next",
+            "type": "uint64",
+            "internalType": "uint64"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -100,6 +207,29 @@ export const continuousClearingAuctionAbi = [
   },
   {
     "type": "function",
+    "name": "exitPartiallyFilledBid",
+    "inputs": [
+      {
+        "name": "bidId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "lastFullyFilledCheckpointBlock",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "outbidBlock",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "fundsRecipient",
     "inputs": [],
     "outputs": [
@@ -120,6 +250,19 @@ export const continuousClearingAuctionAbi = [
         "name": "",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "nextBidId",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"

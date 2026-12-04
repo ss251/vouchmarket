@@ -130,7 +130,53 @@ export async function migrate(pc: PublicClient, caller: Account, _auction: Addre
   return { transactionHash: r.transactionHash, positions };
 }
 
-export async function settleBid(pc: PublicClient, caller: Account, auction: Address, bidId: bigint) {
-  await send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "exitBid", args: [bidId] });
-  return send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "claimTokens", args: [bidId] });
+type CheckpointLink = { clearingPrice: bigint; next: bigint };
+
+/**
+ * The lastFullyFilledCheckpointBlock hint for exitPartiallyFilledBid: walking the auction's checkpoints
+ * from the bid's start block, the last one whose clearing price is strictly below the bid's max price.
+ * Returns null when the bid was never fully filled at any checkpoint.
+ */
+export async function lastFullyFilledCheckpoint(read: (block: bigint) => Promise<CheckpointLink>, startBlock: bigint, maxPrice: bigint): Promise<bigint | null> {
+  let block = startBlock;
+  let cp = await read(block);
+  if (cp.clearingPrice >= maxPrice) return null;
+  for (;;) {
+    const next = await read(cp.next);
+    if (next.clearingPrice >= maxPrice || cp.next === block) return block;
+    block = cp.next;
+    cp = next;
+  }
+}
+
+export type BidExit = { bidId: bigint; owner: Address; how: "exitBid" | "exitPartiallyFilledBid" | "already exited"; exitTx: Hex | null; claimTx: Hex | null; tokensFilled: bigint };
+
+/**
+ * Exits a bid after its auction and claims its shares for the bid's owner (anyone may send both). A bid
+ * above the final clearing price exits whole; a bid at exactly the clearing price was filled only in part
+ * and exits through exitPartiallyFilledBid with the checkpoint hint above. A bid already exited is only
+ * claimed. A bid below the clearing price was outbid and is left alone.
+ */
+export async function settleBid(pc: PublicClient, caller: Account, auction: Address, bidId: bigint): Promise<BidExit | null> {
+  const at = (functionName: string, args: readonly unknown[] = []) => pc.readContract({ address: auction, abi: continuousClearingAuctionAbi, functionName: functionName as never, args: args as never });
+  const bid = (await at("bids", [bidId])) as { startBlock: bigint; exitedBlock: bigint; maxPrice: bigint; owner: Address; tokensFilled: bigint };
+  const clearing = (await at("clearingPrice")) as bigint;
+  let how: BidExit["how"] = "already exited";
+  let exitTx: Hex | null = null;
+  if (bid.exitedBlock === 0n) {
+    if (bid.maxPrice < clearing) return null;
+    if (bid.maxPrice > clearing) {
+      how = "exitBid";
+      exitTx = (await send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "exitBid", args: [bidId] })).transactionHash;
+    } else {
+      const read = async (block: bigint) => (await at("checkpoints", [block])) as CheckpointLink;
+      const hint = await lastFullyFilledCheckpoint(read, bid.startBlock, bid.maxPrice);
+      if (hint === null) throw new Error(`bid ${bidId} at the clearing price has no fully filled checkpoint from block ${bid.startBlock}`);
+      how = "exitPartiallyFilledBid";
+      exitTx = (await send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "exitPartiallyFilledBid", args: [bidId, hint, 0n] })).transactionHash;
+    }
+  }
+  const exited = exitTx ? ((await pc.readContract({ address: auction, abi: continuousClearingAuctionAbi, functionName: "bids", args: [bidId], blockNumber: (await pc.getTransactionReceipt({ hash: exitTx })).blockNumber })) as { tokensFilled: bigint }) : bid;
+  const claimTx = exited.tokensFilled > 0n ? (await send(pc, caller, { address: auction, abi: continuousClearingAuctionAbi, functionName: "claimTokens", args: [bidId] })).transactionHash : null;
+  return { bidId, owner: bid.owner, how, exitTx, claimTx, tokensFilled: exited.tokensFilled };
 }

@@ -113,7 +113,10 @@ await untilBlock(listing.endBlock + 2n);
 const m = await migrate(pc, relayer, listing.auction, mc.market, listing.share);
 const clearing = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "clearingPrice" });
 const raised = await pc.readContract({ address: listing.auction, abi: continuousClearingAuctionAbi, functionName: "currencyRaised" });
-for (const b of bids) if (b.maxUsd > q96ToUsd(clearing)) await settleBid(pc, relayer, listing.auction, b.id);
+for (const b of bids) {
+  const exit = await settleBid(pc, relayer, listing.auction, b.id);
+  if (exit?.how === "exitPartiallyFilledBid") console.log(`   bid ${b.id} sat at the clearing price, so it was filled in part: exited ${tx(exit.exitTx!)}, ${(Number(exit.tokensFilled) / 1e18).toFixed(2)} shares claimed`);
+}
 const toTreasury = await pc.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [treasury] });
 const holders = await Promise.all(bidders.map((b) => pc.readContract({ address: listing.share, abi: erc20Abi, functionName: "balanceOf", args: [b.address] })));
 console.log(`   cleared at ${q96ToUsd(clearing)} USDC/share; raised ${Number(raised) / 1e6}; treasury holds ${Number(toTreasury) / 1e6} USDC  migrate ${tx(m.transactionHash)}`);
