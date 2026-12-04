@@ -77,7 +77,7 @@ for (const [i, b] of bidders.entries()) {
   }
 }
 console.log(`   bidders funded with ${amounts.join(", ")} tUSDC and Permit2 approved`);
-if (local) await pc.request({ method: "anvil_setBalance" as never, params: [sponsor.address, "0x16345785D8A0000"] as never });
+if (local) for (const a of [sponsor, relayer, agent, issuer]) await pc.request({ method: "anvil_setBalance" as never, params: [a.address, "0x16345785D8A0000"] as never });
 const node = namehash(`${label}.vouchmarket.eth`);
 const [approvedTreasury, approvedSponsor] = await pc.readContract({ address: mc.market, abi: vouchMarketAbi, functionName: "listingApproval", args: [node] });
 if (approvedTreasury !== treasury || approvedSponsor !== sponsor.address) {
