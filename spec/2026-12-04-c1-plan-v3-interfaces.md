@@ -58,7 +58,10 @@ struct Charter {
 
 - `adoptCharter(Charter c) returns (bytes32 charterHash)`; `charterHash = keccak256(abi.encode(c))`,
   the value for the agent's `charter-hash` ENS record. The treasury also approves CharterSettlement
-  for tUSDC and every charter asset.
+  for tUSDC and every charter asset. Only an approved treasury may adopt one
+  (`TreasuryNotApproved(address treasury)`): `VouchMarket.approveListing` approves it, or the
+  registrar calls `approveTreasury(treasury)` directly (event `TreasuryApproved(address indexed treasury)`;
+  view `approvedTreasury(treasury)`).
 - **Path a**: `trade(address asset, bool buy, uint256 amountIn, uint256 minAmountOut) returns (uint256 amountOut)`.
   Buy spends `amountIn` tUSDC; sell spends `amountIn` of the asset. Selector for the account policy: `trade(address,bool,uint256,uint256)`.
 - **Path b**: `requestTrade(address asset, bool buy, uint128 amountIn, uint128 minAmountOut) returns (uint256 id)`
@@ -94,7 +97,14 @@ Events: `CharterAdopted(address indexed treasury, bytes32 indexed charterHash, a
 
 ## 4. VouchMarket (listing, NAV, delisting, redemption)
 
-**IPO, one call per agent** (the sponsor calls it; the CCA and LBPStrategy are Uniswap's deployed ones):
+**Approval first**: the registrar (the C1 deployer) calls
+`approveListing(bytes32 node, address treasury, address sponsor)` (event
+`ListingApproved(bytes32 indexed node, address indexed treasury, address indexed sponsor)`; view
+`listingApproval(node) returns (address treasury, address sponsor)`). A treasury backs one listing only
+(`TreasuryTaken(address treasury)`; view `shareOfTreasury(treasury)`). The approval also lets the
+treasury adopt its charter, so the charter can be adopted before or after listing.
+
+**IPO, one call per agent** (the approved sponsor calls it, otherwise `NotApproved(bytes32 node)`; the CCA and LBPStrategy are Uniswap's deployed ones):
 
 ```solidity
 struct ListingParams {
@@ -117,9 +127,9 @@ function list(ListingParams p) returns (address share, address auction);
   VouchMarket: after `endBlock` anyone calls `burnUnsold(share)` to sweep and burn them (`delist`
   calls it too; before `endBlock` it reverts `AuctionNotOver(uint64 endBlock)`).
 - After `endBlock`, anyone calls Uniswap's `LBPStrategy.migrate(auction)` at or after
-  `migrationBlock` to open the share pool, then `VouchMarket.registerPosition(share, tokenId)` for
-  each position PositionManager minted to the market in that call (the last ids before
-  `PositionManager.nextTokenId()`; usually one). Bidders then `exitBid(bidId)` and
+  `migrationBlock` to open the share pool. The DelistingHook sees the strategy mint the pool
+  position and the market records it (`PositionRegistered`); nothing else to call, and a position
+  anyone else mints to the market never counts. Bidders then `exitBid(bidId)` and
   `claimTokens(bidId)` on the auction. Bidders fund bids through Permit2: approve Permit2 for tUSDC, then
   `Permit2.approve(tUSDC, auction, amount, expiration)`, then `auction.submitBid(maxPriceQ96, amount, owner, hookData)`.
 - A $1 floor for an 18-decimal share in 6-decimal tUSDC is `2**96 / 1e12` in Q96, snapped to the tick grid.
@@ -129,17 +139,25 @@ Views: `listingOf(share)`, `shareOfNode(node)`, `shares(i)`, `sharesCount()`,
 `outstandingShares(share)` (supply less the treasury's shares and the market position's shares),
 `navPerShare(share)` (treasury NAV plus the position's quote, over outstanding shares).
 
-**Delisting**: `delist(address share)`: anyone when `navPerShare < charter.navFloorPerShare`
-(reason 1), or the guardian at any time (reason 2); otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`.
+**Delisting**: `delist(address share)`, only after `endBlock`: anyone when the share pool is open
+(migration recorded a position, otherwise `NotMigrated(address share)`) and
+`navPerShare < charter.navFloorPerShare` (reason 1), or the guardian at any time (reason 2);
+otherwise `AboveNavFloor(uint256 navPerShare, uint256 floor)`. If the guardian delists before
+migration, `migrate` fails safe and LBPStrategy sends the raise to the treasury, which redemption
+then pays back to the holders.
 It halts the share pool (DelistingHook: swaps and liquidity deposits revert `PoolIsHalted(PoolId)`;
 withdrawals still work) and the treasury's trading.
 
 **Liquidation and redemption**: the guardian calls `CharterSettlement.liquidate` for each asset
-held; then anyone calls `openRedemption(share)` (refused with `NotLiquidated(address asset)` while
-any charter asset is still held), which closes the market's pool position (its tUSDC joins the pot,
-its shares are burned), moves the treasury's tUSDC into VouchMarket and fixes
-`payoutPerShare = pot * 1e18 / (supply - treasury's shares)`. Holders approve VouchMarket for their shares and
-call `redeem(share, amount) returns (uint256 payout)`; the shares are burned.
+held; then anyone calls `openRedemption(share)`, refused with `NotMigrated(share)` until
+`LBPStrategy.migrate` has run and with `NotLiquidated(address asset)` while a charter asset worth
+1 tUSDC or more at the feed price is still held (smaller dust is ignored, `REDEMPTION_DUST_QUOTE`).
+It closes the market's pool position (its tUSDC joins the pot, its shares are burned), moves the
+treasury's tUSDC into VouchMarket and fixes the pot and the shares it pays
+(`listingOf(share).potLeft`, `.sharesLeft`; `payoutPerShare = pot * 1e18 / shares` for display;
+`NothingToRedeem(share)` when no share is outside the treasury). Holders approve VouchMarket for
+their shares and call `redeem(share, amount) returns (uint256 payout)`: `payout = amount * potLeft / sharesLeft`,
+paid from this listing's pot only (`ExceedsOutstanding(uint256 amount, uint256 sharesLeft)` past it); the shares are burned.
 
 Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `UnsoldSharesBurned(address indexed share, uint256 amount)`, `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
 `Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare)`,
