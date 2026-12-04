@@ -1,9 +1,10 @@
 import { erc20Abi, getAddress, keccak256, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
-import { charterSettlementAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
+import { charterSettlementAbi, erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { charterSentences, type RawCharter } from "@agentic-markets/ens/charter";
 export { charterSentences };
-import { decodePaymentPreference } from "@agentic-markets/ens/erc7930";
+import { decodePaymentPreference, encodeEntry } from "@agentic-markets/ens/erc7930";
+import { readRegistrationFile } from "@agentic-markets/ens/erc8004";
 import { PERMIT2 } from "@agentic-markets/fleet/ipo";
 import { readInnerOutcomes } from "@bloxchain/sdk";
 import type {
@@ -16,6 +17,7 @@ import type {
   Charter,
   Delisting,
   Ens,
+  Erc8004Link,
   Fleet,
   Holding,
   HistoryPoint,
@@ -119,6 +121,7 @@ export class Indexer {
   private readonly portfolios = new Map<string, Portfolio>();
   private readonly lastPriceKey = new Map<string, string>();
   private readonly raises = new Map<string, bigint>();
+  private readonly registrations = new Map<string, { at: number; entry: Erc8004Entry }>();
   private nextApproval = 1;
   private pending: Pending[] = [];
   private headTime = 0;
@@ -742,7 +745,8 @@ export class Indexer {
 
   private async readEns(l: AgentLedger): Promise<{ addr: Address | null; texts: Record<string, string>; datas: Record<string, Hex>; resolver: Address } | null> {
     try {
-      const r = await this.o.chain.records(l.name, { coinTypes: [60n], texts: ENS_TEXTS, datas: ENS_DATAS });
+      const link = this.ensip25Key(l);
+      const r = await this.o.chain.records(l.name, { coinTypes: [60n], texts: link ? [...ENS_TEXTS, link] : ENS_TEXTS, datas: ENS_DATAS });
       const raw = r.addresses["60"];
       const addr = raw && raw !== "0x" && raw.length === 42 ? getAddress(raw) : null;
       return {
@@ -754,6 +758,29 @@ export class Indexer {
     } catch {
       return null;
     }
+  }
+
+  private agentIdOf(l: AgentLedger): string | null {
+    return this.o.deployments.agents.find((a) => a.name === l.name)?.agentId ?? null;
+  }
+
+  /** ENSIP-25's text key on the name for the agent's ERC-8004 entry: the registry as an ERC-7930 address, then the id. */
+  private ensip25Key(l: AgentLedger): string | null {
+    const id = this.agentIdOf(l);
+    return id ? `agent-registration[${encodeEntry({ chainId: BigInt(this.o.deployments.chainId), token: erc8004IdentityRegistryAddress })}][${id}]` : null;
+  }
+
+  /** The agent's IdentityRegistry entry, read at most once a minute. */
+  private async readErc8004(l: AgentLedger): Promise<Erc8004Entry | null> {
+    const agentId = this.agentIdOf(l);
+    if (!agentId) return null;
+    const cached = this.registrations.get(agentId);
+    if (cached && this.o.clock.now() - cached.at < 60_000) return cached.entry;
+    const call = (functionName: "tokenURI" | "ownerOf" | "getAgentWallet") => this.tryRead<string>({ address: erc8004IdentityRegistryAddress, abi: erc8004IdentityRegistryAbi, functionName, args: [BigInt(agentId)] });
+    const [uri, owner, wallet] = await Promise.all([call("tokenURI"), call("ownerOf"), call("getAgentWallet")]);
+    const entry: Erc8004Entry = { agentId, uri, owner: owner ? getAddress(owner) : null, wallet: wallet && wallet !== zeroAddress ? getAddress(wallet) : null };
+    if (uri !== null) this.registrations.set(agentId, { at: this.o.clock.now(), entry });
+    return entry;
   }
 
   private async refresh(head: bigint): Promise<void> {
@@ -896,7 +923,8 @@ export class Indexer {
     const m = deployments.market;
     const listing = l.listing;
     const treasury = l.treasury;
-    const ens = await this.readEns(l);
+    const [ens, registration] = await Promise.all([this.readEns(l), this.readErc8004(l)]);
+    const erc8004 = registration ? erc8004Verdict({ name: l.name, chainId: deployments.chainId, entry: registration, linkRecord: ens?.texts[this.ensip25Key(l)!] }) : null;
     const quoteInfo = m ? await this.token(m.quote) : null;
 
     let charterRaw: RawCharter | null = null;
@@ -990,8 +1018,8 @@ export class Indexer {
       alphaPct: alpha,
       holdings,
       charter,
-      ens: this.ensObject(l, ens, charter, quoteInfo),
-      erc8004: null,
+      ens: this.ensObject(l, ens, charter, quoteInfo, erc8004?.check ?? null),
+      erc8004: erc8004?.link ?? null,
       mcpEndpoint: ens?.texts["agent-endpoint[mcp]"] ?? null,
       lastTrade,
       delisting,
@@ -1061,7 +1089,7 @@ export class Indexer {
     if (latest && latest.side === match[1] && latest.symbol === match[2] && Math.round(Number(latest.notionalUsd)) === Number(match[3])) latest.reason = match[4]!;
   }
 
-  private ensObject(l: AgentLedger, ens: Awaited<ReturnType<Indexer["readEns"]>>, charter: Charter, quote: TokenInfo | null): Ens {
+  private ensObject(l: AgentLedger, ens: Awaited<ReturnType<Indexer["readEns"]>>, charter: Charter, quote: TokenInfo | null, registered: Ens["checks"][number] | null): Ens {
     const onChainHash = charter.hash !== "0x" + "0".repeat(64) ? charter.hash : null;
     const named = ens?.datas["charter-hash"] ?? null;
     let fee: boolean | null = null;
@@ -1080,17 +1108,16 @@ export class Indexer {
       onChainHash && named
         ? { id: "charter-hash", label: "Charter on the name matches the treasury's", ok: lower(named) === lower(onChainHash), detail: lower(named) === lower(onChainHash) ? `${short(named)} on both.` : `The name carries ${short(named)}, the treasury ${short(onChainHash)}.` }
         : { id: "charter-hash", label: "Charter on the name matches the treasury's", ok: null, detail: named ? "The treasury has not adopted a charter." : "The name has no charter-hash record." };
-    const endpoint = ens?.texts["agent-endpoint[mcp]"];
     return {
       name: l.name,
       resolver: ens?.resolver ?? l.resolver ?? zeroAddress,
       appUrl: `https://sepolia.app.ens.domains/${l.name}`,
       records: { addr: ens?.addr ?? zeroAddress, text: ens?.texts ?? {}, data: ens?.datas ?? {} },
       checks: [
-        { id: "erc8004", label: "Registered agent (ERC-8004, linked by ENSIP-25)", ok: null, detail: "The server does not read the ENSIP-25 link yet." },
+        registered ?? { id: "erc8004", label: ERC8004_LABEL, ok: false, detail: "The agent has no ERC-8004 registration." },
         { id: "treasury-consent", label: "Treasury listed with consent (ENSIP-28)", ok: null, detail: "The server does not read the ENSIP-28 consent yet." },
         hashCheck,
-        { id: "endpoint", label: "Agent endpoint (ENSIP-26)", ok: endpoint ? null : false, detail: endpoint ? "The record is set; the server does not call the endpoint." : "The name has no agent-endpoint[mcp] record." },
+        endpointCheck(ens?.texts ?? {}),
         { id: "fee-asset", label: "Fee asset (ENSIP-31)", ok: fee, detail: feeDetail },
       ],
     };
@@ -1412,6 +1439,56 @@ export function priceFeedState(prices: ReadonlyArray<{ updatedAt: number; stale:
 
 /** An agent's status: what redemption and delisting have made of it, else its IPO's status, so the agent and IPO routes never disagree. */
 /** A redemption is closed once what is left would pay nothing: an auction's rounding can leave a few wei of shares in the auction contract. */
+const ERC8004_LABEL = "Registered agent (ERC-8004, linked by ENSIP-25)";
+
+export interface Erc8004Entry {
+  agentId: string;
+  /** tokenURI, or null when it could not be read. */
+  uri: string | null;
+  owner: Address | null;
+  wallet: Address | null;
+}
+
+const NETWORKS: Record<number, string> = { 1: "ethereum", 11155111: "sepolia", 8453: "base", 84532: "base-sepolia" };
+
+/**
+ * ENSIP-25 holds when both directions agree: the registry's file lists the ENS name as a service, and the
+ * name carries agent-registration[<registry>][<id>]. An inactive entry fails, with the file's own reason.
+ */
+export function erc8004Verdict(o: { name: string; chainId: number; entry: Erc8004Entry; linkRecord: string | undefined }): { link: Erc8004Link; check: Ens["checks"][number] } {
+  const { agentId } = o.entry;
+  const file = o.entry.uri === null ? null : readRegistrationFile(o.entry.uri);
+  const namesIt = file?.services.some((s) => s.name === "ENS" && s.endpoint.toLowerCase() === o.name.toLowerCase()) ?? false;
+  const linksBack = (o.linkRecord ?? "") !== "";
+  const network = NETWORKS[o.chainId] ?? String(o.chainId);
+  const link: Erc8004Link = {
+    registry: erc8004IdentityRegistryAddress,
+    agentId,
+    active: file?.active ?? false,
+    linked: namesIt && linksBack,
+    owner: o.entry.owner ?? zeroAddress,
+    agentWallet: o.entry.wallet,
+    url: `https://8004scan.io/agents/${network}/${agentId}`,
+  };
+  const where = `Agent ${agentId} in the ${network === "sepolia" ? "Sepolia " : ""}IdentityRegistry`;
+  const check = (ok: boolean | null, detail: string) => ({ link, check: { id: "erc8004", label: ERC8004_LABEL, ok, detail } });
+  if (!file) return check(null, `${where} has a registration file the server cannot read.`);
+  if (!file.active) return check(false, `${where} is inactive: ${file.description.split(/(?<=\.) /)[0]}`);
+  if (!namesIt) return check(false, `${where} does not list ${o.name} as its ENS name.`);
+  if (!linksBack) return check(false, `${where} names this ENS name, but the name has no ENSIP-25 agent-registration record for it.`);
+  return check(true, `${where} names this ENS name, and the name's ENSIP-25 record links back.`);
+}
+
+/** ENSIP-26: the name publishes at least one agent-endpoint. An MCP endpoint is listed, not called. */
+export function endpointCheck(texts: Record<string, string>): Ens["checks"][number] {
+  const label = "Agent endpoint (ENSIP-26)";
+  const mcp = texts["agent-endpoint[mcp]"];
+  const web = texts["agent-endpoint[web]"];
+  if (mcp) return { id: "endpoint", label, ok: null, detail: `agent-endpoint[mcp] is ${mcp}; the server does not call it.` };
+  if (web) return { id: "endpoint", label, ok: true, detail: `agent-endpoint[web] is ${web}. The name lists no MCP endpoint.` };
+  return { id: "endpoint", label, ok: false, detail: "The name has no agent-endpoint record." };
+}
+
 /** The strategy as packages/agents runs it; an agent it does not know is described by its name's description, then the first line of its agent-context. */
 export function strategyOf(label: string, family: string, texts: Record<string, string>): Agent["strategy"] {
   const known = LAUNCH_STRATEGIES[label];

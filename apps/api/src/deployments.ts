@@ -30,7 +30,7 @@ export interface Deployments {
   market: MarketContracts | null;
   treasuries: TreasuryDeployment[];
   /** Labels of the agents whose names the ENS lane wired, with each one's resolver and the registry that holds the name. */
-  agents: Array<{ label: string; name: string; node: Hex; resolver: Address; registry: Address | null }>;
+  agents: Array<{ label: string; name: string; node: Hex; resolver: Address; registry: Address | null; agentId: string | null }>;
   /** The lowest block of any recorded ENS deployment transaction: nothing of the market is older. */
   firstBlock: bigint | null;
 }
@@ -72,6 +72,7 @@ export function parseDeployments(raw: unknown): Deployments {
   const ens = object(file["ens"]);
   const contracts = object(ens["contracts"]);
   const names = object(ens["names"]);
+  const registrations = object(ens["agents"]);
   const agents: Deployments["agents"] = [];
   for (const [key, entry] of Object.entries(contracts)) {
     if (!key.startsWith("AgentResolver:")) continue;
@@ -79,7 +80,8 @@ export function parseDeployments(raw: unknown): Deployments {
     const resolver = address(entry);
     const named = Object.entries(names).find(([name]) => name.split(".")[0] === label);
     const node = named ? text(object(named[1])["node"]) : null;
-    if (resolver && named && node) agents.push({ label, name: named[0], node: node as Hex, resolver, registry: address(object(named[1])["registry"]) });
+    const agentId = named ? text(object(registrations[named[0]])["agentId"]) : null;
+    if (resolver && named && node) agents.push({ label, name: named[0], node: node as Hex, resolver, registry: address(object(named[1])["registry"]), agentId: agentId && /^\d+$/.test(agentId) ? agentId : null });
   }
 
   let firstBlock: bigint | null = null;

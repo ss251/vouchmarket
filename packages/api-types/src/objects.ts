@@ -208,6 +208,16 @@ export interface Erc8004Link {
   registry: Address;
   /** The agent id as a decimal string. */
   agentId: string;
+  /** The registration file's `active`: false once the agent is delisted. The server always sends this and the fields below. */
+  active?: boolean;
+  /** Both directions hold: the registry's file names this ENS name, and the name's ENSIP-25 `agent-registration` record names this entry. */
+  linked?: boolean;
+  /** The entry's owner in the IdentityRegistry. */
+  owner?: Address;
+  /** The registry's `getAgentWallet`; nullable. */
+  agentWallet?: Address | null;
+  /** The entry on 8004scan. */
+  url?: string;
 }
 
 /** NAV of the treasury. */

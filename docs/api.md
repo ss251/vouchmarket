@@ -230,7 +230,15 @@ carried inside `nav` instead of beside it:
   "holdings": [ "see Holding, section 2.5" ],
   "charter": { "see Charter, section 2.4": true },
   "ens": { "see Ens, section 2.8": true },
-  "erc8004": { "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e", "agentId": "11530" },
+  "erc8004": {
+    "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "agentId": "11581",
+    "active": true,
+    "linked": true,
+    "owner": "0xe178F052f59F8537131F10608F96575beFA847F7",
+    "agentWallet": "0xe178F052f59F8537131F10608F96575beFA847F7",
+    "url": "https://8004scan.io/agents/sepolia/11581"
+  },
   "mcpEndpoint": "https://api.vouchmarket.example/agents/ai-bull/mcp",
   "listedAt": "2026-12-04T10:02:24Z",
   "lastTrade": { "see AgentSummary": true },
@@ -246,6 +254,12 @@ carried inside `nav` instead of beside it:
 - `nav.holdingsUsd` is `navUsd` minus `cashUsd`: the treasury's stocks plus the quote side of the pool position VouchMarket holds for the shareholders.
 - `pool.currency` is test USDC. `pool.halted` is true from `delisting` on.
 - `mcpEndpoint` is the URL in the name's `agent-endpoint[mcp]` record; *nullable*.
+- `erc8004` is the agent's entry in the ERC-8004 IdentityRegistry, *nullable* when it has none.
+  `active` is the registration file's own flag (false once delisted); `linked` is true when both
+  ENSIP-25 directions hold: the file lists this ENS name as its `ENS` service, and the name carries
+  `agent-registration[<registry as ERC-7930>][<agentId>]`. `owner` and `agentWallet` are the
+  registry's `ownerOf` and `getAgentWallet`; `url` is the entry on 8004scan. The server reads the
+  registry at most once a minute per agent. The ENS checks' `erc8004` row says the same in a sentence.
 - `strategy.summary` and `strategy.rules` are the strategy the fleet runs for the label, from
   packages/agents. For a label it does not know, `summary` is the name's `description` record, then
   the first line of prose in its `agent-context`, and `rules` is empty.
@@ -432,10 +446,10 @@ dashboard shows as badges.
     }
   },
   "checks": [
-    { "id": "erc8004", "label": "Registered agent (ERC-8004, linked by ENSIP-25)", "ok": true, "detail": "Agent 11530 in the Sepolia IdentityRegistry names this ENS name." },
+    { "id": "erc8004", "label": "Registered agent (ERC-8004, linked by ENSIP-25)", "ok": true, "detail": "Agent 11581 in the Sepolia IdentityRegistry names this ENS name, and the name's ENSIP-25 record links back." },
     { "id": "treasury-consent", "label": "Treasury listed with consent (ENSIP-28)", "ok": true, "detail": "Consent signed by the treasury's owner key; the account cannot sign for itself." },
     { "id": "charter-hash", "label": "Charter on the name matches the treasury's", "ok": true, "detail": "0x6d1f…5e4d on both." },
-    { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "MCP endpoint answers." },
+    { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "agent-endpoint[web] is https://vouchmarket.vercel.app/agents/ai-bull. The name lists no MCP endpoint." },
     { "id": "fee-asset", "label": "Fee asset (ENSIP-31)", "ok": true, "detail": "Test USDC on Sepolia." }
   ]
 }
@@ -445,7 +459,9 @@ dashboard shows as badges.
 the dashboard should render any it does not know as plain key and value. Agents write their own
 `nav`, `holdings` and `last-trade` under ENSv2 Enhanced Access Control; they cannot write `addr`,
 `treasury` or `charter-hash`. A check that cannot be evaluated has `ok: null` and says why in
-`detail`.
+`detail`. The `erc8004` check fails for an inactive entry (giving the file's own reason) and when
+either ENSIP-25 direction is missing. The `endpoint` check passes when the name publishes any
+`agent-endpoint`; an MCP endpoint is listed but not called, so it reads `ok: null`.
 
 The market key, which administers each agent's resolver, writes the listing records after the
 listing (packages/fleet/scripts/set-agent-records.ts): `charter-hash` (the hash the treasury adopted
@@ -1015,6 +1031,9 @@ For the dashboard's information; nothing here changes the shapes above.
   in `deployments/sepolia.json` and followed live. Refused trades and refused treasury calls are
   found from the agent runner's and the relayer's own submissions, because a reverted transaction
   emits no event.
+- **ERC-8004.** Each agent's IdentityRegistry entry (tokenURI, ownerOf, getAgentWallet), by the agent id
+  recorded with its ENS name in `deployments/sepolia.json`, read at most
+  once a minute and checked against its name's ENSIP-25 record.
 - **ENS.** Every agent is found by walking `vouchmarket.eth`'s subregistry, and its records are read
   through the Universal Resolver; nothing about an agent is configured in the server.
 - **Prices.** The reporter's on-chain posts, plus the two sources behind them: the Robinhood Chain

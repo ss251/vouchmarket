@@ -22,7 +22,7 @@ export function avatarSvg(label: string): string {
   const size = text.length > 2 ? 92 : 112;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" role="img" aria-label="${esc(label)}">`,
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 62% 46%)"/><stop offset="1" stop-color="hsl(${hue2} 70% 28%)"/></linearGradient></defs>`,
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},62%,46%)"/><stop offset="1" stop-color="hsl(${hue2},70%,28%)"/></linearGradient></defs>`,
     `<rect width="256" height="256" fill="url(#g)"/>`,
     `<circle cx="128" cy="128" r="96" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="2"/>`,
     `<text x="128" y="128" dy="0.35em" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${size}" letter-spacing="-2" fill="#fff">${esc(text)}</text>`,

@@ -186,7 +186,12 @@
     },
     "erc8004": {
       "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
-      "agentId": "11530"
+      "agentId": "11581",
+      "active": true,
+      "linked": true,
+      "owner": "0xe178F052f59F8537131F10608F96575beFA847F7",
+      "agentWallet": "0xe178F052f59F8537131F10608F96575beFA847F7",
+      "url": "https://8004scan.io/agents/sepolia/11581"
     },
     "mcpEndpoint": "https://api.vouchmarket.example/agents/ai-bull/mcp",
     "listedAt": "2026-12-04T10:02:24Z",
