@@ -24,12 +24,30 @@ export const vouchMarketAbi = [
         "internalType": "contract CharterSettlement"
       },
       {
+        "name": "_positionManager",
+        "type": "address",
+        "internalType": "contract IPositionManager"
+      },
+      {
         "name": "_deployer",
         "type": "address",
         "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "MAX_POSITIONS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -56,6 +74,19 @@ export const vouchMarketAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "burnUnsold",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -290,6 +321,11 @@ export const vouchMarketAbi = [
             "internalType": "bool"
           },
           {
+            "name": "unsoldBurned",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
             "name": "delistReason",
             "type": "uint8",
             "internalType": "uint8"
@@ -389,6 +425,81 @@ export const vouchMarketAbi = [
   },
   {
     "type": "function",
+    "name": "poolPositionAmounts",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "quoteAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "shareAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "positionManager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IPositionManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "positionShare",
+    "inputs": [
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "positionsOf",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "quote",
     "inputs": [],
     "outputs": [
@@ -422,6 +533,24 @@ export const vouchMarketAbi = [
         "internalType": "uint256"
       }
     ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "registerPosition",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
     "stateMutability": "nonpayable"
   },
   {
@@ -639,6 +768,25 @@ export const vouchMarketAbi = [
   },
   {
     "type": "event",
+    "name": "PositionRegistered",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Redeemed",
     "inputs": [
       {
@@ -700,6 +848,25 @@ export const vouchMarketAbi = [
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "UnsoldSharesBurned",
+    "inputs": [
+      {
+        "name": "share",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "AboveNavFloor",
     "inputs": [
@@ -733,6 +900,17 @@ export const vouchMarketAbi = [
   },
   {
     "type": "error",
+    "name": "AuctionNotOver",
+    "inputs": [
+      {
+        "name": "endBlock",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "AuctionNotRegistered",
     "inputs": []
   },
@@ -745,6 +923,17 @@ export const vouchMarketAbi = [
     "type": "error",
     "name": "InvalidListing",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidPosition",
+    "inputs": [
+      {
+        "name": "tokenId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
   },
   {
     "type": "error",
