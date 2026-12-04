@@ -42,9 +42,19 @@ export type IpoPlan = {
   lpRateMps: number;
 };
 
+/** Sends and waits. writeContract throws before broadcasting when its gas estimate fails, which a node a
+ *  block behind the last receipt can cause, so a throw is tried again twice, a block apart. */
 async function send(pc: PublicClient, account: Account, req: { address: Address; abi: readonly unknown[]; functionName: string; args: readonly unknown[] }) {
   const wc = walletClient(account);
-  const hash = await wc.writeContract({ ...req, account, chain: wc.chain } as never);
+  let hash: Hex | undefined;
+  for (let attempt = 1; !hash; attempt++) {
+    try {
+      hash = await wc.writeContract({ ...req, account, chain: wc.chain } as never);
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 12_000));
+    }
+  }
   const r = await pc.waitForTransactionReceipt({ hash });
   if (r.status !== "success") throw new Error(`${req.functionName} reverted: ${hash}`);
   return r;

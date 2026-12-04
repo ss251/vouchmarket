@@ -13,7 +13,7 @@
 // between steps so each lands on a watching dashboard on its own. A strategy that holds at listing
 // ends the run after the charter: the fleet loop trades it from there.
 
-import { erc20Abi, getAddress, maxUint256, parseUnits, type Account, type Address, type Hex } from "viem";
+import { erc20Abi, getAddress, maxUint256, namehash, parseUnits, type Account, type Address, type Hex } from "viem";
 import { charterSettlementAbi, continuousClearingAuctionAbi, testStockAbi, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { route } from "@agentic-markets/agents/charter";
@@ -78,6 +78,16 @@ for (const [i, b] of bidders.entries()) {
 }
 console.log(`   bidders funded with ${amounts.join(", ")} tUSDC and Permit2 approved`);
 if (local) await pc.request({ method: "anvil_setBalance" as never, params: [sponsor.address, "0x16345785D8A0000"] as never });
+const node = namehash(`${label}.vouchmarket.eth`);
+const [approvedTreasury, approvedSponsor] = await pc.readContract({ address: mc.market, abi: vouchMarketAbi, functionName: "listingApproval", args: [node] });
+if (approvedTreasury !== treasury || approvedSponsor !== sponsor.address) {
+  const wc = walletClient(issuer);
+  const h = await wc.writeContract({ account: issuer, chain: wc.chain, address: mc.market, abi: vouchMarketAbi, functionName: "approveListing", args: [node, treasury, sponsor.address] });
+  const r = await pc.waitForTransactionReceipt({ hash: h });
+  if (r.status !== "success") throw new Error(`approveListing reverted ${h}`);
+  console.log(`   the registrar approved the listing: ${label} with treasury ${treasury}, sponsor ${sponsor.address}  ${tx(h)}`);
+  summary.approveTx = h;
+}
 const listing = await listAgent(pc, sponsor, mc.market, {
   label,
   parent: "vouchmarket.eth",
