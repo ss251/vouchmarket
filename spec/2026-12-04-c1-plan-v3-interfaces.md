@@ -112,8 +112,10 @@ struct ListingParams {
 function list(ListingParams p) returns (address share, address auction);
 ```
 
-- The raise above the LP share and any unsold shares go to `treasury`. The share-pool LP
-  position goes to VouchMarket, which holds it for the shareholders until delisting.
+- The raise above the LP share goes to `treasury`. The share-pool LP position goes to VouchMarket,
+  which holds it for the shareholders until delisting. Shares the auction did not sell come back to
+  VouchMarket: after `endBlock` anyone calls `burnUnsold(share)` to sweep and burn them (`delist`
+  calls it too; before `endBlock` it reverts `AuctionNotOver(uint64 endBlock)`).
 - After `endBlock`, anyone calls Uniswap's `LBPStrategy.migrate(auction)` at or after
   `migrationBlock` to open the share pool, then `VouchMarket.registerPosition(share, tokenId)` for
   each position PositionManager minted to the market in that call (the last ids before
@@ -139,7 +141,7 @@ its shares are burned), moves the treasury's tUSDC into VouchMarket and fixes
 `payoutPerShare = pot * 1e18 / (supply - treasury's shares)`. Holders approve VouchMarket for their shares and
 call `redeem(share, amount) returns (uint256 payout)`; the shares are burned.
 
-Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
+Events: `PositionRegistered(address indexed share, uint256 indexed tokenId)`, `UnsoldSharesBurned(address indexed share, uint256 amount)`, `AgentListed(bytes32 indexed node, address indexed share, address indexed treasury, string name, address auction, bytes32 poolId, address sponsor, uint256 totalSupply)`,
 `Delisted(bytes32 indexed node, uint8 reason, uint256 navPerShare)`,
 `RedemptionOpened(bytes32 indexed node, uint256 pot, uint256 outstandingShares, uint256 payoutPerShare)`,
 `Redeemed(bytes32 indexed node, address indexed holder, uint256 shares, uint256 payout)`.
