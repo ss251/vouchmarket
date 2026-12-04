@@ -48,6 +48,13 @@ export function clientAddress(headers: Headers, socketAddress: string | undefine
   const forwarded = options.trustProxy ? headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
   return forwarded || socket;
 }
+/** An allowed-origin entry with one `*` as a regular expression: the star stands for a single DNS label of [a-z0-9-], so it never crosses a dot or a slash. */
+export function wildcardOrigin(entry: string): RegExp {
+  const [head = "", tail = "", ...extra] = entry.split("*");
+  if (extra.length > 0) throw new Error(`An allowed origin may carry one *, got "${entry}".`);
+  const escape = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escape(head)}[a-z0-9-]+${escape(tail)}$`);
+}
 const SWEEP_INTERVAL_MS = 60_000;
 
 /** The API as a function from a request and the client address to a response. */
@@ -60,7 +67,8 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
   const anyOrigin = allowed.has("*");
   const localhost = allowed.has(LOCALHOST_ORIGINS);
-  const originAllowed = (origin: string) => anyOrigin || allowed.has(origin) || (localhost && LOCAL_ORIGIN.test(origin));
+  const patterns = [...allowed].filter((o) => o !== "*" && o.includes("*")).map(wildcardOrigin);
+  const originAllowed = (origin: string) => anyOrigin || allowed.has(origin) || (localhost && LOCAL_ORIGIN.test(origin)) || patterns.some((p) => p.test(origin));
 
   const cors = (method: string, origin: string | null): Record<string, string> => {
     const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After" };

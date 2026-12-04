@@ -121,7 +121,7 @@ describe("helpers", () => {
 
 describe("loadConfig", () => {
   test("defaults to port 8790, the dashboard and localhost as browser origins, and no proxy", () => {
-    expect(loadConfig({})).toMatchObject({ port: 8790, allowedOrigins: ["https://vouchmarket.vercel.app", "localhost"], trustProxy: false });
+    expect(loadConfig({})).toMatchObject({ port: 8790, allowedOrigins: ["https://vouchmarket.vercel.app", "https://vouchmarket-*-ss251s-projects.vercel.app", "localhost"], trustProxy: false });
   });
   test("reads PORT, API_ALLOWED_ORIGINS and API_TRUST_PROXY", () => {
     expect(loadConfig({ PORT: "9000", API_ALLOWED_ORIGINS: "https://a.example, https://b.example/ ,", API_TRUST_PROXY: "1" })).toMatchObject({

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { basicAccountAbi } from "@bloxchain/sdk/abi";
 import { encodeAbiParameters, encodeErrorResult, encodeFunctionData, getAddress, parseAbi, toFunctionSelector, type Abi, type Address, type Hex } from "viem";
 import type { Chain } from "../src/chain.ts";
-import { loadConfig, DASHBOARD_ORIGIN } from "../src/config.ts";
+import { loadConfig, DASHBOARD_ORIGIN, PREVIEW_ORIGINS } from "../src/config.ts";
 import { parseDeployments } from "../src/deployments.ts";
 import { RingEventBus } from "../src/events.ts";
 import { q96ToUsd } from "../src/format.ts";
@@ -88,7 +88,7 @@ describe("CORS with the default origins", () => {
   const quote = example("agent-ai-bull-quote.request.json");
 
   test("the dashboard and localhost are the defaults", () => {
-    expect(config.allowedOrigins).toEqual([DASHBOARD_ORIGIN, "localhost"]);
+    expect(config.allowedOrigins).toEqual([DASHBOARD_ORIGIN, PREVIEW_ORIGINS, "localhost"]);
   });
   test("a GET from any of them answers with CORS headers", async () => {
     for (const origin of allowed) expect((await t.get("/v1/agents", { Origin: origin })).headers.get("access-control-allow-origin")).toBe("*");

@@ -1,6 +1,9 @@
 /** The browser origin of the dashboard. */
 export const DASHBOARD_ORIGIN = "https://vouchmarket.vercel.app";
 
+/** Origins of the dashboard's Vercel preview deployments: `*` is one DNS label. */
+export const PREVIEW_ORIGINS = "https://vouchmarket-*-ss251s-projects.vercel.app";
+
 /** Allows any `http://localhost` or `http://127.0.0.1` origin, whatever its port, for development. */
 export const LOCALHOST_ORIGINS = "localhost";
 
@@ -9,7 +12,7 @@ export interface Config {
   port: number;
   /** Address the server binds to (`API_HOST`); loopback unless the operator says otherwise. */
   host: string;
-  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated). Defaults to the dashboard and localhost. */
+  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated; an entry may carry one `*` for a single DNS label). Defaults to the dashboard, its Vercel previews and localhost. */
   allowedOrigins: string[];
   /** Read the client address from `X-Forwarded-For` (`API_TRUST_PROXY=1`). */
   trustProxy: boolean;
@@ -31,13 +34,18 @@ const whole = (name: string, raw: string, max: number): number => {
   return n;
 };
 
+const checkOrigin = (origin: string): string => {
+  if (origin.split("*").length > 2) throw new Error(`API_ALLOWED_ORIGINS: an entry may carry one *, got "${origin}".`);
+  return origin;
+};
+
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const origins = env["API_ALLOWED_ORIGINS"];
   const start = env["INDEXER_START_BLOCK"];
   return {
     port: whole("PORT", env["PORT"] ?? "8790", 65535),
     host: env["API_HOST"]?.trim() || "127.0.0.1",
-    allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean),
+    allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, PREVIEW_ORIGINS, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean).map(checkOrigin),
     trustProxy: env["API_TRUST_PROXY"] === "1",
     clientIpHeader: env["API_CLIENT_IP_HEADER"]?.trim().toLowerCase() || undefined,
     rpcUrl: env["RPC_URL"]?.trim() || undefined,
