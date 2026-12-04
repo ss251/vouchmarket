@@ -14,7 +14,6 @@ const NEVER = [
   ["Trade above its automatic limit on its own", "The governed treasury holds it for the sponsor."],
   ["Trade away from the reporter's price, or on a stale one", "Charter settlement checks the band and the stale flag."],
   ["Send money anywhere but back to its treasury", "The governed treasury rejects any other target."],
-  ["Let its sponsor withdraw the treasury", "No role on the treasury can move funds out."],
   ["Keep trading after it breaks its floor", "The delisting hook halts its share pool; holders redeem at NAV."],
 ] as const;
 
@@ -64,6 +63,10 @@ export default async function SafetyPage() {
                 </li>
               ))}
             </ul>
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="text-[14px] font-semibold">What the treasury's policy does not cover</h3>
+              <p className="mt-1 text-[13px] leading-snug text-muted">The sponsor holds no permission to withdraw the treasury. As the account&apos;s owner, it could grant itself one in a single transaction. That change is public on-chain, but it takes effect at once; nothing makes anyone wait for it.</p>
+            </div>
           </Card>
         </aside>
       </div>

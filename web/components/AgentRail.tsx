@@ -82,7 +82,7 @@ export function TreasuryCard({ a }: { a: Agent }) {
   const rows: [string, string, string][] = [
     ["Treasury", a.treasury.address, "Bloxchain governed account; holds the money"],
     ["Agent key", a.operator, "May only propose trades"],
-    ["Sponsor", a.treasury.sponsor, "Approves big trades; can never withdraw"],
+    ["Sponsor", a.treasury.sponsor, "Approves big trades; holds no withdraw permission, though as owner it could grant itself one at once"],
     ["Guardian", a.treasury.guardian, "May halt; approves delisting sales"],
   ];
   if (a.share) rows.push(["Share token", a.share.token, `${a.share.symbol}, ${Number(a.share.outstanding).toLocaleString("en-US")} outstanding`]);

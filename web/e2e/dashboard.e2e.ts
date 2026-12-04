@@ -109,6 +109,8 @@ test("the refusals page lists every stopped trade with its rule", async ({ page 
   await expect(page.getByRole("heading", { name: "Refused on-chain" })).toBeVisible();
   await expect(page.locator("[data-trade-status=refused]")).toHaveCount(4);
   await expect(page.getByText("Stale price").first()).toBeVisible();
+  await expect(page.getByText("What the treasury's policy does not cover")).toBeVisible();
+  await expect(page.getByText(/can never withdraw/)).toHaveCount(0);
 });
 
 test("phone width keeps the nav and the refusals readable", async ({ page }) => {
