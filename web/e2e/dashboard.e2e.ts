@@ -132,3 +132,14 @@ test("a fresh deployment with no listed agent, no IPO yet and no Hyperliquid mar
   await expect(page.getByRole("heading", { name: "Its IPO is not on-chain yet" })).toBeVisible();
   await expect(page.getByText("Who can do what")).toBeVisible();
 });
+
+test("a stream that opens but stays silent falls back to polling once it misses an event", async ({ page, request }) => {
+  await request.post(`${MOCK}/__state`, { data: { streamSilent: true } });
+  await page.goto("/agents/ai-bull");
+  await expect(page.locator("[data-live=stream]")).toHaveText("Live");
+  await page.evaluate(() => ((window as unknown as { __same: boolean }).__same = true));
+  await request.post(`${MOCK}/__emit`);
+  await expect(page.getByText(/Live test: Apple broke out/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator("[data-live=polling]")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true);
+});

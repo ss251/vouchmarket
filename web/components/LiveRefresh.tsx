@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import type { MarketEvent } from "@/lib/api-types";
 
 const POLL_MS = 5000;
+const WATCHDOG_MS = 15_000;
+const SILENT_AFTER_MS = 10_000;
 const MIN_REFRESH_GAP_MS = 1500;
 const FAILURES_BEFORE_POLLING = 2;
 
@@ -19,10 +21,12 @@ export function LiveRefresh({ base, types, agent }: { base: string; types: strin
   useEffect(() => {
     if (!base) return;
     let closed = false;
+    let polling = false;
     let last = 0;
     let lastRefresh = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let poller: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setInterval> | undefined;
     let es: EventSource | null = null;
 
     const refresh = () => {
@@ -33,29 +37,30 @@ export function LiveRefresh({ base, types, agent }: { base: string; types: strin
         routerRef.current.refresh();
       }, Math.max(0, lastRefresh + MIN_REFRESH_GAP_MS - Date.now()));
     };
-    const query = (extra: Record<string, string>) => {
+    const events = async (extra: Record<string, string>) => {
       const q = new URLSearchParams({ types, ...extra });
       if (agent) q.set("agent", agent);
-      return q;
+      const res = await fetch(new URL(`/v1/events?${q}`, base), { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return ((await res.json()) as { data: { events: MarketEvent[]; last: number } }).data;
     };
 
     const poll = async () => {
       if (closed) return;
       try {
-        const q = query(last ? { after: String(last), limit: "200" } : { limit: "1" });
-        const res = await fetch(new URL(`/v1/events?${q}`, base), { cache: "no-store" });
-        if (res.ok) {
-          const { data } = (await res.json()) as { data: { events: MarketEvent[]; last: number } };
-          if (last && (data.events.length || data.last < last)) refresh();
-          last = data.events.at(-1)?.seq ?? data.last;
-        }
+        const data = await events(last ? { after: String(last), limit: "200" } : { limit: "1" });
+        if (last && (data.events.length || data.last < last)) refresh();
+        last = data.events.at(-1)?.seq ?? data.last;
       } catch {}
       if (!closed) poller = setTimeout(poll, POLL_MS);
     };
 
     const startPolling = () => {
+      if (polling) return;
+      polling = true;
       es?.close();
       es = null;
+      clearInterval(watchdog);
       setMode("polling");
       poll();
     };
@@ -63,8 +68,18 @@ export function LiveRefresh({ base, types, agent }: { base: string; types: strin
     if (typeof EventSource === "undefined") {
       startPolling();
     } else {
+      events({ limit: "1" }).then((d) => { last = Math.max(last, d.events.at(-1)?.seq ?? 0); }, () => {});
+      watchdog = setInterval(async () => {
+        try {
+          const newest = (await events({ limit: "1" })).events.at(-1);
+          if (newest && newest.seq > last && Date.now() - Date.parse(newest.time) > SILENT_AFTER_MS) {
+            startPolling();
+            refresh();
+          }
+        } catch {}
+      }, WATCHDOG_MS);
       let failures = 0;
-      es = new EventSource(new URL(`/v1/stream?${query({})}`, base));
+      es = new EventSource(new URL(`/v1/stream?${new URLSearchParams(agent ? { types, agent } : { types })}`, base));
       es.onopen = () => {
         failures = 0;
         setMode("stream");
@@ -87,6 +102,7 @@ export function LiveRefresh({ base, types, agent }: { base: string; types: strin
       es?.close();
       clearTimeout(timer);
       clearTimeout(poller);
+      clearInterval(watchdog);
     };
   }, [base, types, agent]);
 

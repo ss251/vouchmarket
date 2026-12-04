@@ -11,7 +11,7 @@ const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
 const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false });
 
-const state = { streamDown: false, claimable: false, fresh: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
+const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
 function emitTrade(): MarketEvent {
   const base = fxTrades(Date.now()).find((t) => t.agent === "ai-bull.vouchmarket.eth" && t.status === "refused") as Trade;
@@ -57,7 +57,7 @@ function withState(path: string, body: { data: unknown }): unknown {
 const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__reset": () => {
     for (const c of state.clients) c.end();
-    Object.assign(state, { streamDown: false, claimable: false, fresh: false, emitted: [], trades: [] });
+    Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, emitted: [], trades: [] });
     return {};
   },
   "/__state": (b) => Object.assign(state, b) && {},
@@ -87,6 +87,10 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/v1/stream") {
       if (state.streamDown) throw new ApiError(503, "unavailable", "The stream is off in this test.");
+      if (state.streamSilent) {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        return res.flushHeaders();
+      }
       return stream(res, Number(req.headers["last-event-id"] ?? 0));
     }
     res.end(JSON.stringify(withState(url.pathname + url.search, fixtureGet(url.pathname + url.search) as { data: unknown })));
