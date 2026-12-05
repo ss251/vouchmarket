@@ -56,7 +56,7 @@ $("walletBtn").addEventListener("click", () => { location.href = SITE + "/portfo
 
 const stage = createStage({
   wrap, canvas, labelLayer: $("stageLabels"), flash,
-  bottom: document.querySelector(".stage-bottom"), top: document.querySelector(".stage-pitch"),
+  bottom: document.querySelector(".stage-bottom"), top: document.querySelector(".stage-pitch"), hud: document.querySelector(".stage-top-right"),
   onPick: (key) => openDrawerFor(key),
 });
 
@@ -64,6 +64,7 @@ const stage = createStage({
 let state = null;
 let chapters = [[], [], [], []];
 const cursor = [0, 0, 0, 0];
+const lastPlayed = [null, null, null, null];
 let chapterIdx = 0;
 let current = null; // { def, mode, chapter }
 const liveQueue = [];
@@ -196,6 +197,7 @@ function setText(el, text) { if (el.textContent !== text) { el.textContent = tex
 
 /* ───────── The shot caption and the chapter rail ───────── */
 let captionToken = 0;
+let captionSet = false;
 function stampFor(time, live) {
   return (userPaused ? "PAUSED · " : "") + (live ? "LIVE" : "REPLAY") + (time ? " · " + t.stamp(time) : "");
 }
@@ -208,7 +210,7 @@ function setCaption({ stamp, sentence, tone }, { instant = false } = {}) {
     stampEl.textContent = stamp;
     sentenceEl.textContent = sentence;
   };
-  if (instant || document.hidden) { apply(); return; }
+  if (instant || document.hidden || !captionSet) { captionSet = true; apply(); return; }
   const kids = [stampEl.parentElement, sentenceEl];
   const rm = reduced();
   const out = kids.map((el) => el.animate(rm ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: 120, easing: "ease-in", fill: "forwards" }));
@@ -219,7 +221,6 @@ function setCaption({ stamp, sentence, tone }, { instant = false } = {}) {
     kids.forEach((el) => el.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }));
   }, () => {});
 }
-function setStamp(text) { stampEl.textContent = text; }
 function setRail(ch) {
   chapterBtns.forEach((btn, i) => {
     const on = i === ch;
@@ -231,7 +232,7 @@ function setRail(ch) {
 function railSubs() {
   chapterBtns.forEach((btn, i) => {
     const list = chapters[i];
-    const def = list.length ? list[(cursor[i] + (i === chapterIdx && current?.mode === "replay" ? -1 : 0) + list.length) % list.length] : null;
+    const def = lastPlayed[i] ?? (list.length ? list[cursor[i] % list.length] : null);
     const sub = btn.querySelector(".chapter-sub");
     const text = def ? def.sub : "No such event yet";
     if (sub.textContent !== text) sub.textContent = text;
@@ -252,6 +253,7 @@ function actingClass(def, on) {
 function playShot(def, mode) {
   clearTimeout(resumeTimer);
   current = { def, mode, chapter: def.chapter };
+  if (def.chapter != null) lastPlayed[def.chapter] = def;
   const live = mode === "live";
   if (def.chapter != null) setRail(def.chapter);
   actingClass(def, true);
@@ -270,7 +272,7 @@ function playShot(def, mode) {
       if (i === 0 || def.kind !== "delist") return;
       if (beat.kind === "haltRefusal") setFlash(beat);
       if (beat.kind === "payout") {
-        setCaption({ stamp: stampFor(beat.payouts[0].time, live), sentence: beat.sentence, tone: "revert" });
+        setCaption({ stamp: stampFor(beat.time, live), sentence: beat.sentence, tone: "revert" });
         return;
       }
       setCaption({ stamp: stampFor(beat.time, live), sentence: beat.sentence, tone: "revert" });
@@ -282,7 +284,9 @@ function playShot(def, mode) {
       const s = fillHusk(rec, j);
       stage.setHuskMass(def.agent, s.remaining);
       fillMobile(def, s);
-      if (p.time) setStamp(stampFor(p.time, live));
+      const last = j === rec.payouts.length - 1 && rec.closed;
+      const sentence = "Holder " + p.holdersPaid + " paid at " + f.px(p.perShare ?? rec.perShare) + " USDC a share: " + f.usd(p.paidUsd) + " USDC " + (last ? "paid to " + p.holdersPaid + " holders." : "paid in total.");
+      setCaption({ stamp: p.time ? stampFor(p.time, live) : stampEl.textContent, sentence, tone: "revert" });
       srLive.textContent = (p.time ? t.stamp(p.time) + ". " : "") + s.holders + ": " + f.usd(p.paidUsd) + " USDC paid in total.";
     },
     onEnd: () => {
@@ -307,7 +311,8 @@ function showNav(agent, v, animate) {
 function setFlash(def) {
   $("ruleFlashTag").textContent = def.rule ? "CHARTER SHELL · RULE " + (def.rule.index + 1) + " BROKEN" : "CHARTER SHELL · RULE BROKEN";
   $("ruleFlashReason").textContent = def.reason;
-  $("ruleFlashCode").textContent = "revert " + def.revert;
+  const code = $("ruleFlashCode");
+  code.replaceChildren("revert", ...(("revert " + def.revert).length > 40 ? [document.createElement("br")] : []), (("revert " + def.revert).length > 40 ? "" : " ") + def.revert);
 }
 
 // Waits on the stage's clock, so a paused or offscreen stage holds the replay where it is.
@@ -330,9 +335,18 @@ function advance() {
     if (chapters[i].length) { chapterIdx = i; playShot(chapters[i][cursor[i]++ % chapters[i].length], "replay"); return; }
   }
 }
+// A shot cut short (a chapter tap or a live event) leaves the cards as the record stands now.
+function endCurrent() {
+  if (!current) return;
+  const def = current.def;
+  actingClass(def, false);
+  if (def.kind === "delist" && def.rec) { fillHusk(def.rec, null); stage.setHuskMass(def.agent, null); }
+  if (def.kind === "settled" && def.navAfter) { const a = agentBy(state, def.agent); if (a) fillListedCallout(a); }
+}
 function jump(i) {
   if (!chapters[i].length) return;
   pending = null;
+  endCurrent();
   stage.stop();
   stage.resetView();
   liveQueue.length = 0;
@@ -343,6 +357,7 @@ function interruptLive(def) {
   if (!def) return;
   if (current?.mode === "live" && stage.running) { if (liveQueue.length < 6) liveQueue.push(def); return; }
   pending = null;
+  endCurrent();
   stage.stop();
   playShot(def, "live");
 }
@@ -377,7 +392,8 @@ function renderLeaderboard() {
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawerFor(a.name, tr); } });
       const img = tr.querySelector(".avatar");
       const src = markSrc(a);
-      img.src = src ?? API + "/agents/" + a.name + "/avatar.svg";
+      const file = src ? src.split("/").pop() : null;
+      if (!file || !img.src.endsWith("/" + file)) img.src = src ?? API + "/agents/" + a.name + "/avatar.svg";
       img.alt = a.label + " agent mark";
       img.width = 36; img.height = 36;
       tr.querySelector(".agent-id .dot").style.background = DOT[a.strategy?.id] ?? "var(--ink-muted)";
@@ -464,7 +480,8 @@ function renderDelisted() {
   const rec = delistRecord(state, a);
   const card = section.querySelector(".delisting-card");
   const img = card.querySelector(".avatar");
-  img.src = "/motion/img/6.jpg"; img.alt = rec.label + " delisted mark";
+  if (!img.src.endsWith("/6.jpg")) img.src = "/motion/img/6.jpg";
+  img.alt = rec.label + " delisted mark";
   const halted = a.sharePriceUsd == null;
   card.querySelector(".delisting-head .mono").textContent = [halted ? "POOL HALTED" : null, rec.nameRemovedAt ? "ENS REMOVED" : null, !halted && !rec.nameRemovedAt ? "DELISTED" : null].filter(Boolean).join(" · ");
   card.querySelector(".delisting-title").textContent = a.name;
@@ -639,6 +656,9 @@ function onEvent(ev) {
   }
   if (e.kind === "agent" || e.kind === "reset") scheduleRefresh(800);
 }
+
+// A handle for the proof scripts: pause, jump to a chapter and read what the stage shows.
+window.directed = { stage, jump, get state() { return state; }, get current() { return current; }, onEvent };
 
 /* ───────── Start ───────── */
 function begin() {

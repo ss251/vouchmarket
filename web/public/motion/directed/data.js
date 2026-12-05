@@ -272,7 +272,7 @@ export function delistShot(state, agent, { live = false, step = null } = {}) {
   }
   if ((!step || step === "redeemed" || step === "update") && rec.payouts.length) {
     beats.push({
-      kind: "payout", time: rec.payouts[0].time, payouts: rec.payouts, perShare: rec.perShare, nameRemovedAt: rec.nameRemovedAt,
+      kind: "payout", time: rec.opened?.time ?? rec.payouts[0].time, payouts: rec.payouts, perShare: rec.perShare, nameRemovedAt: rec.nameRemovedAt,
       sentence: "Holders redeem " + label + "'s shares at " + f.px(rec.perShare) + " USDC each, paid from its treasury.",
     });
   }
@@ -287,7 +287,10 @@ export function delistShot(state, agent, { live = false, step = null } = {}) {
 
 // Circuit's four chapters, each a list of real shots, newest first, taking turns between agents.
 export function buildChapters(state) {
-  const trades = allTrades(state);
+  // Chapters 01 to 03 play on the bodies in the field now: the listed agents. The delisted agent's own
+  // story, its halted refusal included, is chapter 04.
+  const listed = new Set(state.listed.map((a) => a.name));
+  const trades = allTrades(state).filter((tr) => listed.has(tr.agent));
   const fills = trades.filter((tr) => isFill(tr) && tr.path !== "liquidation");
   const refused = trades.filter((tr) => tr.status === "refused" && tr.refusal);
   const roundRobin = (list) => {

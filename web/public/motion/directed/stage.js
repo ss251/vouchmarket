@@ -47,16 +47,16 @@ const LIME = "#b7ff50";
 export const radiusFor = (navUsd) => clamp(68 * Math.sqrt(Math.max(0, Number(navUsd) || 0) / 9000), 0, 96);
 export const glowFor = (premiumPct) => (premiumPct == null ? 0.1 : clamp(0.1 + Number(premiumPct) / 16, 0.1, 1));
 export const heightFor = (alphaPct) => (alphaPct == null ? 0 : clamp(-Number(alphaPct) * 34, -150, 120));
-const HUSK_R = 30;
+const HUSK_R = 44;
 
 const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a.toFixed(3) + ")";
 const mix = (a, b, k) => [Math.round(lerp(a[0], b[0], k)), Math.round(lerp(a[1], b[1], k)), Math.round(lerp(a[2], b[2], k))];
 
 // Shot lengths in ms. The camera springs in, the event plays, the camera eases back to the overview.
-export const SHOT = { settled: 2900, refusal: 2900, beat: 2400, payout: 3600, gap: 450 };
+export const SHOT = { settled: 2900, refusal: 2900, beat: 2400, payout: 4800, gap: 450 };
 
-export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPick }) {
+export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud, onPick }) {
   const ctx = canvas.getContext("2d", { alpha: true });
   const mq = matchMedia("(prefers-reduced-motion: reduce)");
   let reduced = mq.matches;
@@ -73,9 +73,9 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
   const camSprings = Object.values(cam);
   const springConfig = (vd, b) => camSprings.forEach((s) => s.config(vd, b));
 
-  const overview = () => (narrow
-    ? { yaw: 0.02, pitch: 0.3, fx: 10, fy: 6, fz: -10, zoom: 1.18, ox: 0 }
-    : { yaw: 0.06, pitch: 0.27, fx: 8, fy: -2, fz: -18, zoom: 1.0, ox: 0 });
+  // Juice's camera looks at a focus point scaled by (0.45, 0.35, 0.45); the overview sits between its shots.
+  const juiceCam = (yaw, pitch, x, y, z, zoom, ox = 0) => ({ yaw, pitch, fx: x * 0.45, fy: y * 0.35, fz: z * 0.45, zoom, ox });
+  const overview = () => (narrow ? juiceCam(-0.1, 0.24, -40, 20, -10, 1.16) : juiceCam(0.04, 0.27, -20, 60, -40, 1.0));
 
   function setCam(c, { snap = false } = {}) {
     for (const k of Object.keys(cam)) { cam[k].to(c[k]); if (snap) cam[k].snap(); }
@@ -188,12 +188,14 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
   flashRO.observe(flash);
 
   let bandTop = 60, bandBottom = 0;
+  let fixed = []; // the pitch and the playback buttons, which the rule flash keeps clear of
   function measureBands() {
     const wr = wrap.getBoundingClientRect();
     const b = bottom?.getBoundingClientRect();
     const tp = top?.getBoundingClientRect();
     bandBottom = b ? b.top - wr.top - 10 : H - 175;
     bandTop = tp ? Math.max(48, tp.bottom - wr.top + 6) : 60;
+    fixed = [tp, hud?.getBoundingClientRect()].filter(Boolean).map((r) => ({ x: r.left - wr.left + r.width / 2, y: r.top - wr.top + r.height / 2, w: r.width + 16, h: r.height + 16 }));
   }
 
   /* ───── Shots ───── */
@@ -203,15 +205,13 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
     const o = overview();
     let cam0 = { ...o };
     if (b) {
-      const k = narrow ? 0.62 : 0.7;
-      const yCenter = b.delisted ? b.y.target + 34 : b.y.target;
-      cam0 = {
-        yaw: o.yaw + clamp(-b.x / 700, -0.3, 0.3) + (b.delisted ? 0.18 : 0),
-        pitch: b.delisted ? 0.33 : 0.21,
-        fx: lerp(o.fx, b.x, k), fy: lerp(o.fy, yCenter, k), fz: lerp(o.fz, b.z, k),
-        zoom: narrow ? 1.42 : 1.24,
-        ox: narrow ? 0 : def.kind === "refusal" || def.kind === "delist" ? -0.06 : 0,
-      };
+      // Juice's shot cameras: yaw and pitch by where the actor stands, focus on the actor, then a push-in.
+      const left = b.x < -60, right = b.x > 60;
+      const asset = def.kind === "refusal" && def.chapter === 2;
+      const yaw = b.delisted ? 0.28 : left ? (asset ? -0.48 : -0.32) : right ? (asset ? 0.42 : 0.3) : 0.08;
+      const pitch = b.delisted ? 0.34 : def.kind === "settled" ? 0.24 : asset ? 0.16 : 0.22;
+      const y = b.delisted ? b.y.target + 10 : b.y.target + 10;
+      cam0 = juiceCam(yaw, pitch, b.x, y, b.z, narrow ? 1.3 : b.delisted ? 1.12 : 1.22);
     }
     const beats = def.kind === "delist" ? def.beats : [def];
     let t = 0;
@@ -225,29 +225,60 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
     shot = { def, beats: timeline, start: clock, len: t + tail, fired: new Set(), hooks, cam: cam0, body: b, back: false };
     for (const bb of bodies.values()) bb.focus.to(bb === b || !b ? 1 : 0.42);
     if (!user && !reduced) { springConfig(0.6, 0.1); setCam(cam0); }
-    if (b) b.side.to(def.kind === "refusal" && !narrow ? -1 : b.delisted ? 1.6 : b.baseSide);
+    if (b?.delisted) b.side.to(2);
     wake();
   }
   function stop() {
     shot = null;
-    for (const b of bodies.values()) { b.focus.to(1); b.side.to(b.baseSide ?? 1); }
+    for (const b of bodies.values()) {
+      b.focus.to(1); b.side.to(b.baseSide ?? 1);
+      b.hit = 0; b.pulse = 0; b.packet = null; b.ripple = null; b.streams = null; b.anchor = null;
+      for (const h of b.holders) { h.lit.to(1); if (reduced) h.lit.snap(); }
+    }
     if (!user) { springConfig(0.9, 0); setCam(overview(), { snap: reduced }); }
     flashOff();
     wake();
   }
 
   function flashOn() { if (!flashState.on) { flashState.on = true; flash.classList.add("visible"); } }
-  function flashOff() { if (flashState.on) { flashState.on = false; flash.classList.remove("visible"); } }
+  function flashOff() { if (flashState.on) { flashState.on = false; flashState.at = null; flash.classList.remove("visible"); } }
 
   const fire = (key, fn) => { if (!shot.fired.has(key)) { shot.fired.add(key); fn?.(); } };
 
   // Packet path in screen space: from the core out along angle a; pass goes through the shell, bounce
   // strikes it and falls back inside. Returns null when the packet is not on screen.
   const PACKET_ANGLE = Math.atan2(-0.38, 0.92);
+  // The packet heads away from the body's card, so the rule flash never covers the agent's numbers.
+  const angleFor = (b) => (b.baseSide < 0 ? PACKET_ANGLE : Math.PI - PACKET_ANGLE);
+  // A settled packet leaves through the clearest side of the shell: the direction whose path stays farthest
+  // from the other bodies and from every card, so the pass is never hidden. Juice's up-right wins ties.
+  function passAngleFor(b, p, radius, shellR) {
+    if (shot && shot.body === b && shot.passAngle != null) return shot.passAngle;
+    const reach = radius * 0.4 + shellR * 1.45;
+    const obstacles = [];
+    for (const o of bodies.values()) {
+      if (o !== b && o.vis.x > 0.1) obstacles.push({ round: true, x: o.p.sx, y: o.p.sy, r: Math.max(8, o.r.x * o.p.scale * 1.42) });
+      const c = o.callout;
+      if (c && c.cx != null && c.o !== "0") obstacles.push({ round: false, x: c.cx, y: c.cy, w: c.w, h: c.h });
+    }
+    let best = PACKET_ANGLE, bestScore = -Infinity;
+    for (let k = 0; k < 16; k++) {
+      const a = PACKET_ANGLE + (k * TAU) / 16;
+      let score = Infinity;
+      for (const f of [0.55, 0.8, 1]) {
+        const x = p.sx + Math.cos(a) * reach * f, y = p.sy + Math.sin(a) * reach * f;
+        if (x < 8 || x > W - 8 || y < 8 || y > bandBottom) { score = -1e4; break; }
+        for (const o of obstacles) score = Math.min(score, o.round ? Math.hypot(x - o.x, y - o.y) - o.r : Math.max(Math.abs(x - o.x) - o.w / 2, Math.abs(y - o.y) - o.h / 2));
+      }
+      if (score > bestScore + 1) { bestScore = score; best = a; }
+    }
+    if (shot && shot.body === b) shot.passAngle = best;
+    return best;
+  }
   function packetAt(kind, u, cx, cy0, r, shellR, a = PACKET_ANGLE) {
     const ca = Math.cos(a), sa = Math.sin(a);
     if (kind === "pass") {
-      const d = lerp(r * 0.35, shellR * 2.15, easeInOut(u));
+      const d = lerp(r * 0.4, r * 0.4 + shellR * 1.45, easeInOut(u));
       return { x: cx + ca * d, y: cy0 + sa * d, alpha: u < 0.85 ? 1 : 1 - (u - 0.85) / 0.15 };
     }
     // bounce: out to the shell over the first 55%, then back inside with a damped return
@@ -298,6 +329,7 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
       const kind = beat.kind;
       if (kind === "settled" || kind === "guardian") {
         const pu = seg(u, 260, 1500);
+        if (shot.passBeat !== i) { shot.passBeat = i; shot.passAngle = null; }
         if (pu > 0 && pu < 1) b.packet = { kind: "pass", u: pu, color: LIME, size: beat.scale ?? def.scale ?? 1 };
         const cross = seg(u, 700, 1500);
         if (u >= 700) fire("pass" + i, () => hooks.onPass?.(i, beat));
@@ -457,14 +489,15 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
 
     // The broken rule lights where the packet struck, and the shell rings out from there
     if (b.ripple != null || (b.hit || 0) > 0.02) {
-      const ax = p.sx + Math.cos(PACKET_ANGLE) * shellR, ay = p.sy + Math.sin(PACKET_ANGLE) * shellR;
+      const pa = angleFor(b);
+      const ax = p.sx + Math.cos(pa) * shellR, ay = p.sy + Math.sin(pa) * shellR;
       ctx.save();
       ctx.strokeStyle = RED;
       ctx.lineCap = "round";
       ctx.globalAlpha *= clamp(b.hit || 0, 0, 1);
       ctx.lineWidth = 3;
       ctx.shadowColor = RED; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.arc(p.sx, p.sy, shellR, PACKET_ANGLE - 0.42, PACKET_ANGLE + 0.42); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, shellR, pa - 0.42, pa + 0.42); ctx.stroke();
       ctx.restore();
       if (b.ripple != null) {
         const k = b.ripple;
@@ -474,14 +507,15 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
         ctx.beginPath(); ctx.arc(b.packet || !b.delisted ? ax : p.sx, b.packet || !b.delisted ? ay : p.sy, (b.packet || !b.delisted ? 10 + k * 34 : shellR + k * 26), 0, TAU); ctx.stroke();
         ctx.restore();
       }
-      b.anchor = { x: ax, y: ay };
+      b.anchor = { x: ax, y: ay, dir: Math.cos(pa) >= 0 ? 1 : -1 };
     }
 
     // The trade packet, with a short trail
     if (b.packet && !reduced) {
       const pk = b.packet;
-      const head = packetAt(pk.kind, pk.u, p.sx, p.sy, radius, shellR);
-      const tail = packetAt(pk.kind, Math.max(0, pk.u - 0.09), p.sx, p.sy, radius, shellR);
+      const pa = pk.kind === "pass" ? passAngleFor(b, p, radius, shellR) : angleFor(b);
+      const head = packetAt(pk.kind, pk.u, p.sx, p.sy, radius, shellR, pa);
+      const tail = packetAt(pk.kind, Math.max(0, pk.u - 0.09), p.sx, p.sy, radius, shellR, pa);
       const size = 6.5 * Math.sqrt(pk.size) * Math.max(0.8, Math.min(1.3, p.scale / 0.75));
       ctx.save();
       ctx.globalAlpha *= head.alpha;
@@ -542,7 +576,8 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
     });
   }
 
-  // Juice's callout placement beside each body, kept inside the stage and apart from each other.
+  // Juice's callout placement: beside each body (ai-bull's to the left, the others to the right, the
+  // delisted card below), kept inside the stage and apart from each other; the farther card yields.
   function placeCallouts(list) {
     if (narrow) { if (flashState.on) flashOff(); return; }
     const rects = [];
@@ -551,44 +586,75 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, onPi
       if (!c) continue;
       const p = b.p;
       const radius = b.r.x * p.scale;
-      const side = b.side.x;
       let lx, ly;
-      if (b.delisted && side < 1.3) { lx = p.sx + radius * 1.25 * 0; ly = p.sy + radius * 0.75 + c.h * 0.5 + 6; }
-      else if (b.delisted) { lx = p.sx + radius * 1.6 + c.w * 0.5; ly = p.sy - radius * 0.2; }
-      else { lx = p.sx + side * (radius * 1.15 + c.w * 0.5 - 40); ly = p.sy - radius * 0.65; }
+      if (b.delisted) {
+        const k = clamp(b.side.x - 1, 0, 1);
+        lx = p.sx + lerp(0, radius * 1.3 + c.w * 0.5, k);
+        ly = p.sy + lerp(radius * 0.75, -radius * 0.9, k);
+      } else {
+        lx = p.sx + (b.baseSide < 0 ? -1.15 : 1.25) * radius;
+        ly = p.sy - radius * 0.65;
+      }
       const off = p.sx < -radius * 2 || p.sx > W + radius * 2;
       rects.push({ b, c, x: lx, y: ly, off, z: p.z });
     }
-    // Keep cards apart: the farther card yields.
+    for (const r of rects) { r.x = clamp(r.x, r.c.w / 2 + 12, W - r.c.w / 2 - 12); r.y = clamp(r.y, bandTop + r.c.h / 2, Math.max(bandTop + r.c.h / 2, bandBottom - r.c.h / 2)); }
     for (let it = 0; it < 4; it++) {
       for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i], d = rects[j];
-        const ox = (a.c.w + d.c.w) / 2 + 8 - Math.abs(a.x - d.x);
-        const oy = (a.c.h + d.c.h) / 2 + 8 - Math.abs(a.y - d.y);
+        if (a.off || d.off) continue;
+        const ox = (a.c.w + d.c.w) / 2 + 6 - Math.abs(a.x - d.x);
+        const oy = (a.c.h + d.c.h) / 2 + 6 - Math.abs(a.y - d.y);
         if (ox > 0 && oy > 0) {
           const far = a.z > d.z ? a : d, near = far === a ? d : a;
-          if (oy < ox) far.y += far.y < near.y ? -oy : oy;
+          if (oy <= ox) far.y += far.y < near.y ? -oy : oy;
           else far.x += far.x < near.x ? -ox : ox;
         }
       }
     }
+    const order = rects.slice().sort((a, d) => d.z - a.z);
     for (const r of rects) {
       const { c, b } = r;
       const x = clamp(r.x, c.w / 2 + 12, W - c.w / 2 - 12);
       const y = clamp(r.y, bandTop + c.h / 2, Math.max(bandTop + c.h / 2, bandBottom - c.h / 2));
       const tf = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) translate(-50%,-50%)";
       if (tf !== c.t) { c.t = tf; c.el.style.transform = tf; }
-      const op = r.off ? "0" : String(Math.round(b.vis.x * (0.4 + 0.6 * b.focus.x) * 100) / 100);
+      c.cx = x; c.cy = y;
+      const op = r.off ? "0" : String(Math.round(b.vis.x * (0.45 + 0.55 * b.focus.x) * 100) / 100);
       if (op !== c.o) { c.o = op; c.el.style.opacity = op; }
-      const z = String(Math.round(500 - b.p.z));
+      const z = String(2 + order.indexOf(r));
       if (z !== c.z) { c.z = z; c.el.style.zIndex = z; }
     }
-    // The rule flash, beside the point where the packet struck
+    // The rule flash beside the point where the packet struck (Juice's placement), moved to whichever
+    // nearby spot covers the fewest numbers on the other cards.
     if (flashState.on && shot?.body?.anchor) {
       const a = shot.body.anchor;
-      const x = clamp(a.x + 28 + flashState.w * 0.5 - 60, flashState.w / 2 + 12, W - flashState.w / 2 - 12);
-      const y = clamp(a.y - 18, bandTop + flashState.h, bandBottom);
-      const tf = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) translate(-50%,-100%)";
+      const fw = flashState.w, fh = flashState.h;
+      const cards = rects.filter((r) => !r.off).map((r) => ({ x: clamp(r.x, r.c.w / 2 + 12, W - r.c.w / 2 - 12), y: clamp(r.y, bandTop + r.c.h / 2, Math.max(bandTop + r.c.h / 2, bandBottom - r.c.h / 2)), w: r.c.w, h: r.c.h, own: r.b === shot.body }));
+      const own = cards.find((c) => c.own);
+      const j0 = [a.x + a.dir * 28, a.y - 18];
+      const lift = own ? Math.min(j0[1], own.y - own.h / 2 - 10) : j0[1];
+      const spots = [j0, [j0[0], lift], [a.x + a.dir * (fw * 0.5 + 24), lift], [a.x - a.dir * 28, a.y - 18], [a.x + a.dir * (fw * 0.5 + 24), a.y + fh * 0.5], [a.x + a.dir * 28, a.y + fh + 40]];
+      let best = null;
+      for (const [sx0, sy0] of spots) {
+        const x = clamp(sx0, fw / 2 + 12, W - fw / 2 - 12);
+        const y = clamp(sy0, 12 + fh, bandBottom);
+        let cost = Math.hypot(x - j0[0], y - j0[1]) * 0.02;
+        for (const c of fixed) {
+          const ox = Math.min(x + fw / 2, c.x + c.w / 2) - Math.max(x - fw / 2, c.x - c.w / 2);
+          const oy = Math.min(y, c.y + c.h / 2) - Math.max(y - fh, c.y - c.h / 2);
+          if (ox > 0 && oy > 0) cost += ox * oy * 4;
+        }
+        for (const c of cards) {
+          const ox = Math.min(x + fw / 2, c.x + c.w / 2) - Math.max(x - fw / 2, c.x - c.w / 2);
+          const oy = Math.min(y, c.y + c.h / 2) - Math.max(y - fh, c.y - c.h / 2);
+          if (ox > 0 && oy > 0) cost += ox * oy * (c.own ? 3 : 1);
+        }
+        if (!best || cost < best.cost) best = { x, y, cost };
+      }
+      if (!flashState.at) flashState.at = { x: best.x, y: best.y };
+      else { flashState.at.x = lerp(flashState.at.x, best.x, 0.25); flashState.at.y = lerp(flashState.at.y, best.y, 0.25); }
+      const tf = "translate3d(" + flashState.at.x.toFixed(1) + "px," + flashState.at.y.toFixed(1) + "px,0) translate(-50%,-100%)";
       if (tf !== flashState.t) { flashState.t = tf; flash.style.transform = tf; }
     }
   }
