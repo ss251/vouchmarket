@@ -1,0 +1,438 @@
+/* Circuit direction: the motion layer. Juice's own CSS stays untouched inline in index.html;
+   everything here either reserves space for live data or drives motion that encodes a real event. */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --font-sans: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* A fallback face with Inter's metrics, so the font swap does not reflow text. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+
+/* Inter's capitals are as wide as Arial's at the same size (its lowercase runs about 7 % wider),
+   so the table's capital headers get their own fallback and keep the column widths when Inter arrives. */
+@font-face {
+  font-family: 'Inter Caps Fallback';
+  src: local('Arial');
+  size-adjust: 100%;
+  ascent-override: 96.88%;
+  descent-override: 24.12%;
+  line-gap-override: 0%;
+}
+
+/* JetBrains Mono's metrics (0.6 em advance, 1.02 / 0.30 ascent and descent) on a local monospace,
+   so a ch-wide placeholder or a column of numbers keeps its width when the web font arrives. */
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src: local('Menlo'), local('DejaVu Sans Mono'), local('Courier New'), local('Liberation Mono');
+  size-adjust: 99.7%;
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+/* ── LOADING PLACEHOLDERS: same line boxes as the data they stand for ── */
+.sk {
+  display: inline-block;
+  width: var(--w, 6ch);
+  max-width: 100%;
+  height: 0.72em;
+  vertical-align: middle;
+  background: var(--border);
+}
+
+.sk-ink { background: rgba(1, 0, 1, 0.16); }
+
+/* A number cannot wrap, so neither does its placeholder: the column keeps the same minimum width. */
+.leader-table td.mono .sk { max-width: none; }
+.sk-box { background: var(--bg-card); }
+.is-skeleton { cursor: default; pointer-events: none; }
+.is-skeleton .refusal-struck::after { transform: scaleX(0); }
+
+/* ── CIRCUIT HEAD: the label keeps Juice's width whatever event it names ── */
+.circuit-label {
+  flex: 0 1 calc(13px + 30 * (1ch + 0.6px));
+  min-width: 0;
+}
+
+.circuit-label .pulse-dot.is-live { animation: none; }
+
+.circuit-btn {
+  position: relative;
+  transition-property: color, border-color, background-color, opacity, scale;
+  transition-duration: 140ms;
+  transition-timing-function: ease;
+}
+
+.circuit-btn:active:not(:disabled) { scale: 0.97; }
+
+.circuit-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.circuit-btn-progress {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+/* ── CIRCUIT SVG ── */
+.circuit-wire-active.red {
+  stroke: var(--red-bench);
+  animation-duration: 0.9s;
+}
+
+.circuit-wire-active.rev { animation-name: flowDashReverse; }
+
+.circuit-wire-draw {
+  fill: none;
+  stroke: var(--red-bench);
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.node-flash {
+  fill: var(--lime-glow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.node-flash.red { fill: var(--red-glow); }
+
+.gate-scan {
+  fill: var(--lime);
+  opacity: 0;
+}
+
+.circuit-svg text { transition: fill 200ms ease; }
+
+/* ── READOUT: height reserved for the longest event it will show ── */
+.circuit-readout {
+  position: relative;
+  min-height: var(--readout-min, 58px);
+}
+
+.readout-text { min-width: 0; }
+
+.readout-ghost {
+  position: absolute;
+  pointer-events: none;
+}
+
+.circuit-tag { transition: color 200ms ease, border-color 200ms ease; }
+
+/* ── DIGIT ROLL ── */
+.nowrap,
+.dg-word { white-space: nowrap; }
+
+.dg {
+  display: inline-block;
+  position: relative;
+  clip-path: inset(0);
+}
+
+.dg-old {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* ── LEADERBOARD ── */
+.prem-bar-fill {
+  width: 100%;
+  transform-origin: left center;
+}
+
+.prem-bar-fill.neg { background: var(--red-bench); }
+
+/* The agent column takes whatever the numbers leave, as it does in Juice once data is in, so the
+   placeholders and the real rows lay the columns out the same way. */
+.leader-table td:first-child { width: 100%; }
+
+.leader-table th { font-family: 'Inter', 'Inter Caps Fallback', -apple-system, BlinkMacSystemFont, sans-serif; }
+
+.leader-table tbody tr:focus-visible,
+.activity-card:focus-visible {
+  outline: 1px solid var(--lime-muted);
+  outline-offset: -1px;
+}
+
+.leader-table td.val-lime,
+.leader-table td.val-red,
+.ret-stack > span:first-child { transition: color 200ms ease; }
+
+.activity-card {
+  transition-property: border-color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+
+.activity-card:active { scale: 0.985; }
+
+/* A tag is one word: on a narrow card the agent's name moves under it instead of folding the tag. */
+.activity-card-top {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.trade-tag { white-space: nowrap; }
+
+.wallet-btn { transition-property: border-color, background-color, scale; }
+.wallet-btn:active { scale: 0.97; }
+
+.drawer-close { transition: color 140ms ease, border-color 140ms ease, scale 150ms ease-out; }
+.drawer-close:active { scale: 0.97; }
+
+/* ── REFUSALS: the revert chip lands after the strike-through has drawn ── */
+.refusal-revert {
+  transition: opacity 220ms var(--ease-out) 420ms, transform 220ms var(--ease-out) 420ms;
+}
+
+.refusal-card.js-pending .refusal-revert {
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+  transition-delay: 0ms;
+}
+
+a.refusal-revert:hover { border-color: var(--ink-dim); }
+
+/* ── DELISTING CHART ── */
+#dcLine { stroke-dasharray: 1; }
+
+/* ── DRAWER ── */
+.drawer {
+  overscroll-behavior: contain;
+  view-transition-name: agent-drawer;
+}
+
+.drawer-backdrop { view-transition-name: drawer-scrim; }
+
+.drawer-ident {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vt-away { visibility: hidden; }
+
+.drawer-chart { padding: 14px 14px 12px; }
+
+#dChart {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.dc-line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+
+.dc-price { stroke: var(--lime); }
+.dc-nav { stroke: var(--ink-muted); }
+.dc-area { fill: var(--lime-glow); stroke: none; }
+.dc-area.neg { fill: var(--red-glow); }
+.dc-gap line { stroke: var(--lime); stroke-width: 1; }
+.dc-gap.neg line { stroke: var(--red-bench); }
+
+.dc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: var(--ink-muted);
+}
+
+.dc-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dc-key {
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  background: var(--ink-muted);
+}
+
+.dc-key-price { background: var(--lime); }
+.dc-key-prem { height: 6px; background: var(--lime-glow); }
+
+.holdings-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.holding-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.holding-sym {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.weight-track {
+  position: relative;
+  height: 3px;
+  background: var(--border);
+}
+
+.weight-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--lime);
+  transform-origin: left center;
+}
+
+.weight-cap {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 7px;
+  background: var(--ink-muted);
+}
+
+.quote-btn {
+  display: block;
+  transition: scale 150ms ease-out;
+}
+
+.quote-btn:active { scale: 0.97; }
+
+/* Shared-element drawer transition (View Transition API). The page itself stays still. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(agent-mark),
+::view-transition-group(agent-name) {
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-drawer);
+}
+
+::view-transition-new(agent-drawer) { animation: vt-drawer-in 320ms var(--ease-drawer) both; }
+::view-transition-old(agent-drawer) { animation: vt-drawer-out 230ms var(--ease-drawer) both; }
+::view-transition-new(drawer-scrim) { animation: vt-fade-in 320ms var(--ease-drawer) both; }
+::view-transition-old(drawer-scrim) { animation: vt-fade-out 230ms var(--ease-drawer) both; }
+
+@keyframes vt-drawer-in { from { transform: translateX(100%); } }
+@keyframes vt-drawer-out { to { transform: translateX(100%); } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+
+/* ── DELISTED: the single column never grows past its panel (Juice's overflows it on phones) ── */
+@media (max-width: 1024px) {
+  .delisted-panel { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── NARROW SCREENS: below the table's own minimum width (about 944 px) every number would sit
+   behind a horizontal scroll, so the table becomes one card per agent instead ── */
+@media (max-width: 979px) {
+  .activity-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .table-wrap { overflow-x: visible; }
+
+  .leader-table,
+  .leader-table tbody,
+  .leader-table td {
+    display: block;
+  }
+
+  .leader-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .leader-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding: 16px;
+  }
+
+  .leader-table td,
+  .leader-table td:first-child {
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    min-width: 0;
+  }
+
+  .leader-table td:first-child { grid-column: 1 / -1; }
+
+  .leader-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 400;
+    letter-spacing: 0.4px;
+    color: var(--ink-muted);
+  }
+
+  .prem-gap-wrap,
+  .ret-stack { align-items: flex-start; }
+}
+
+@media (max-width: 640px) {
+  .circuit-readout { min-height: var(--readout-min, 94px); }
+
+  .leader-table tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .delisted-title {
+    font-size: clamp(20px, 5.8vw, 26px);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Reduced motion: Juice's rule already stops its CSS animations; these keep colour and
+   opacity cues readable at 200 ms or less. All movement is removed in motion.js. */
+@media (prefers-reduced-motion: reduce) {
+  .circuit-tag,
+  .circuit-svg text,
+  .ret-stack > span:first-child {
+    transition-duration: 150ms !important;
+  }
+
+  .refusal-revert { transition: none; }
+}
