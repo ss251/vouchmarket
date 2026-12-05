@@ -1,8 +1,8 @@
-import { createPublicClient, getAddress, http, isAddress, isHex, keccak256, parseAbi, type Abi, type Address, type Hex } from "viem";
+import { createPublicClient, getAddress, http, isAddress, isHex, keccak256, parseAbi, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import deployments from "../../deployments/sepolia.json";
 import { API_BASE } from "./config";
-import { decodeAccountCalls, decodeStrict, SAFE7579_ADAPTER, SAFE_141_SINGLETONS, type Call } from "./paymaster-decode";
+import { decodeAccountCalls, decodeStrict, SAFE7579_ADAPTER, SAFE7579_LAUNCHPAD, SAFE_141_SINGLETONS, type Call } from "./paymaster-decode";
 
 export const SEPOLIA_CHAIN_ID = 11155111;
 const SEPOLIA_HEX = "0xaa36a7";
@@ -156,6 +156,8 @@ const swapCall = parseAbi(["function execute(bytes commands, bytes[] inputs, uin
 const isOneOf = (data: Hex, abis: readonly Abi[]) => abis.some((abi) => decodeStrict(abi, data) !== null);
 const createProxyWithNonce = parseAbi(["function createProxyWithNonce(address singleton, bytes initializer, uint256 saltNonce)"]);
 const createAccount = parseAbi(["function createAccount(bytes[] owners, uint256 nonce)"]);
+/** The launchpad call Safe's factory runs on a new proxy: Reown's creating userOp sends it as the initializer. */
+const preValidationSetup = parseAbi(["function preValidationSetup(bytes32 initHash, address to, bytes preInit)"]);
 
 const IPO_STATUSES = "scheduled,auction,ended,listed,failed";
 const MAX_IPO_PAGES = 10;
@@ -278,7 +280,14 @@ function creationRefusal(op: Record<string, unknown>, entryPoint: string, format
   const init = creation(op, entryPoint);
   if (!init) return null;
   if (lower(init.factory) === lower(SAFE_PROXY_FACTORY)) {
-    if (!decodeStrict(createProxyWithNonce, init.factoryData)) return `Safe's factory may only be given createProxyWithNonce.`;
+    const args = decodeStrict(createProxyWithNonce, init.factoryData);
+    if (!args) return `Safe's factory may only be given createProxyWithNonce.`;
+    const [singleton, initializer] = args as [Address, Hex, bigint];
+    if (lower(singleton) !== lower(SAFE7579_LAUNCHPAD)) return `Safe's factory may only make a proxy on the Safe7579 launchpad, not on ${singleton}.`;
+    const launch = decodeStrict(preValidationSetup, initializer);
+    if (!launch) return "A new Safe's initializer must be the launchpad's preValidationSetup.";
+    const [, to, preInit] = launch as [Hex, Address, Hex];
+    if (getAddress(to) !== getAddress(zeroAddress) || preInit !== "0x") return "The launchpad's preValidationSetup may not run anything on the new Safe; its setupSafe does that.";
     return format === "safe7579.setupSafe" ? null : "A new Safe may only start by installing Safe7579 through setupSafe.";
   }
   if (COINBASE_FACTORIES.some((f) => f === lower(init.factory))) return decodeStrict(createAccount, init.factoryData) ? null : "Coinbase's factory may only be given createAccount.";

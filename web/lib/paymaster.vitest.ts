@@ -639,7 +639,9 @@ describe("the accounts VouchMarket sponsors", () => {
   const factoryCreate = (factory: string, factoryData: Hex, sender: Address = FOREIGN) => ({ ...userOp(enc.executeBatchTuple(bidCalls()), sender), factory, factoryData });
   const createProxyWithNonce = parseAbi(["function createProxyWithNonce(address singleton, bytes initializer, uint256 saltNonce)"]);
   const createAccount = parseAbi(["function createAccount(bytes[] owners, uint256 nonce)"]);
-  const safeFactoryData = encodeFunctionData({ abi: createProxyWithNonce, args: [SAFE_141, REOWN_V7_FIRST_USEROP.slice(0, 10) as Hex, 1n] });
+  const preValidationSetup = parseAbi(["function preValidationSetup(bytes32 initHash, address to, bytes preInit)"]);
+  const launchpadInit = encodeFunctionData({ abi: preValidationSetup, args: ["0xa721d527aa4b7ce1b8849fc4cdde85ffbdcb0785a7402c18da163e3220b956f9", "0x0000000000000000000000000000000000000000", "0x"] });
+  const factoryData = (singleton: Address = LAUNCHPAD, initializer: Hex = launchpadInit) => encodeFunctionData({ abi: createProxyWithNonce, args: [singleton, initializer, 1n] });
   const coinbaseFactoryData = encodeFunctionData({ abi: createAccount, args: [["0x1234"], 0n] });
 
   it("refuses FIR-160's first proof: an account of the attacker's own that our decoder reads as a tUSDC approval", async () => {
@@ -680,7 +682,7 @@ describe("the accounts VouchMarket sponsors", () => {
 
   it("sponsors Reown's v7 account being created by Safe's own factory with its real setupSafe", async () => {
     const h = harness();
-    const op = { ...userOp(REOWN_V7_FIRST_USEROP, FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: safeFactoryData };
+    const op = { ...userOp(REOWN_V7_FIRST_USEROP, FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: factoryData() };
     const { json } = await h.post(rpc("pm_getPaymasterStubData", [op, EP7, "0xaa36a7", {}]));
     expect(json.result).toEqual(STUB);
     expect(h.upstream).toHaveLength(1);
@@ -688,7 +690,7 @@ describe("the accounts VouchMarket sponsors", () => {
 
   it("refuses a Safe from Safe's factory that does not start with setupSafe", async () => {
     const h = harness();
-    const plain = { ...userOp(enc.executeBatchTuple(bidCalls()), FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: safeFactoryData };
+    const plain = { ...userOp(enc.executeBatchTuple(bidCalls()), FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: factoryData() };
     const again = await h.post(rpc("pm_getPaymasterStubData", [plain, EP7, "0xaa36a7", {}]));
     expect(again.json.error.data.reason).toBe("A new Safe may only start by installing Safe7579 through setupSafe.");
   });
@@ -699,6 +701,8 @@ describe("the accounts VouchMarket sponsors", () => {
     expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(SAFE_PROXY_FACTORY, wrong), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("Safe's factory may only be given createProxyWithNonce.");
     const coinbase = COINBASE_FACTORIES[0]!;
     expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(coinbase, wrong), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("Coinbase's factory may only be given createAccount.");
+    expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(SAFE_PROXY_FACTORY, factoryData(LAUNCHPAD, "0x")), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("A new Safe's initializer must be the launchpad's preValidationSetup.");
+    expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(SAFE_PROXY_FACTORY, factoryData(LAUNCHPAD, encodeFunctionData({ abi: preValidationSetup, args: ["0xa721d527aa4b7ce1b8849fc4cdde85ffbdcb0785a7402c18da163e3220b956f9", FOREIGN, "0x"] }))), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("The launchpad's preValidationSetup may not run anything on the new Safe; its setupSafe does that.");
     expect(h.upstream).toHaveLength(0);
   });
 
@@ -709,6 +713,15 @@ describe("the accounts VouchMarket sponsors", () => {
     const op6 = { ...userOp(enc.executeBatchPairs(bidCalls()), FOREIGN), initCode: `${COINBASE_FACTORIES[0]}${coinbaseFactoryData.slice(2)}` as Hex };
     const v6 = await h.post(rpc("pm_getPaymasterStubData", [op6, EP6, "0xaa36a7", {}]));
     expect(v6.json.result).toEqual(STUB);
+  });
+
+  it("refuses FIR-160's finding 11: Safe's real factory asked for a proxy on the attacker's singleton", async () => {
+    const h = harness({ kinds: { [FOREIGN]: null } });
+    const attackerSingleton = "0xeeee00000000000000000000000000000000000f" as Address;
+    const { json } = await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(SAFE_PROXY_FACTORY, factoryData(attackerSingleton)), EP7, "0xaa36a7", {}]));
+    expect(json.error.code).toBe(ERRORS.refused.code);
+    expect(json.error.data).toEqual({ reason: `Safe's factory may only make a proxy on the Safe7579 launchpad, not on ${getAddress(attackerSingleton)}.` });
+    expect(h.upstream).toHaveLength(0);
   });
 
   it("reads a creating userOp's factory and factoryData from either EntryPoint", () => {
