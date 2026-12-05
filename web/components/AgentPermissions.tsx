@@ -6,7 +6,7 @@ import { browserWallet, grantPermission, loadGrants, loadPermissionsConfig, Perm
 import { errorText } from "@/lib/wallet-api";
 import { Countdown } from "./Countdown";
 import { type ActionState, TxResult } from "./TxResult";
-import { Pill } from "./ui";
+import { Card, Pill } from "./ui";
 
 const DURATIONS = [
   { label: "1 hour", seconds: 3_600 },
@@ -67,6 +67,7 @@ function GrantRow({ g, ticker, onRevoke, busy }: { g: PermissionGrant; ticker: s
  */
 export function AgentPermissions({ agent, ticker, base }: { agent: string; ticker: string; base: string }) {
   const [config, setConfig] = useState<PermissionsConfig | null>(null);
+  const [served, setServed] = useState(true);
   const [principal, setPrincipal] = useState<string | null>(null);
   const [grants, setGrants] = useState<PermissionGrant[]>([]);
   const [choice, setChoice] = useState<string>(OTHER);
@@ -82,7 +83,7 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
         setConfig(c);
         if (c.agents[0]) setChoice(c.agents[0].address);
       })
-      .catch(() => setConfig(null));
+      .catch(() => setServed(false));
     sharedAccount(browserWallet).then(setPrincipal).catch(() => undefined);
   }, [base]);
 
@@ -134,53 +135,56 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
   }
 
   const busy = state.kind === "busy";
+  if (!base || !served) return null;
   return (
-    <div data-testid="agent-permissions">
-      <h2 className="text-[17px] font-semibold tracking-tight">Let an agent buy {ticker} for you</h2>
-      <p className="mt-1 text-[13px] text-muted">Give an agent&apos;s key a capped, time-boxed tUSDC allowance from your own wallet. It trades through VouchMarket&apos;s API or MCP server, and you can revoke it whenever you like.</p>
+    <Card className="p-5">
+      <div data-testid="agent-permissions">
+        <h2 className="text-[17px] font-semibold tracking-tight">Let an agent buy {ticker} for you</h2>
+        <p className="mt-1 text-[13px] text-muted">Give an agent&apos;s key a capped, time-boxed tUSDC allowance from your own wallet. It trades through VouchMarket&apos;s API or MCP server, and you can revoke it whenever you like.</p>
 
-      <label className="mt-4 block text-[13px] font-medium" htmlFor="perm-agent">Agent</label>
-      {config?.agents.length ? (
-        <select id="perm-agent" value={choice} onChange={(e) => setChoice(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-bg px-3 text-[14px] outline-none focus:border-ink">
-          {config.agents.map((a) => <option key={a.address} value={a.address}>{a.name ?? shortHex(a.address)}</option>)}
-          <option value={OTHER}>Another agent&apos;s key…</option>
-        </select>
-      ) : null}
-      {!picked ? (
-        <input id={config?.agents.length ? "perm-session" : "perm-agent"} aria-label="Agent's session key" placeholder="0x… the agent's session key" value={session} onChange={(e) => setSession(e.target.value.trim())} className="mt-1 h-11 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[13px] outline-none focus:border-ink" />
-      ) : null}
+        <label className="mt-4 block text-[13px] font-medium" htmlFor="perm-agent">Agent</label>
+        {config?.agents.length ? (
+          <select id="perm-agent" value={choice} onChange={(e) => setChoice(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-line bg-bg px-3 text-[14px] outline-none focus:border-ink">
+            {config.agents.map((a) => <option key={a.address} value={a.address}>{a.name ?? shortHex(a.address)}</option>)}
+            <option value={OTHER}>Another agent&apos;s key…</option>
+          </select>
+        ) : null}
+        {!picked ? (
+          <input id={config?.agents.length ? "perm-session" : "perm-agent"} aria-label="Agent's session key" placeholder="0x… the agent's session key" value={session} onChange={(e) => setSession(e.target.value.trim())} className="mt-1 h-11 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[13px] outline-none focus:border-ink" />
+        ) : null}
 
-      <label className="mt-3 block text-[13px] font-medium" htmlFor="perm-amount">Spend up to</label>
-      <div className="mt-1 flex items-center rounded-xl border border-line bg-bg px-3 focus-within:border-ink">
-        <input id="perm-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} className="num h-12 w-full bg-transparent text-[20px] font-semibold outline-none" />
-        <span className="text-[14px] text-muted">tUSDC</span>
-      </div>
-
-      <div className="mt-3 text-[13px] font-medium" id="perm-duration">For</div>
-      <div className="mt-1 flex gap-1 rounded-full bg-surface-2 p-1" role="radiogroup" aria-labelledby="perm-duration">
-        {DURATIONS.map((d) => (
-          <button key={d.seconds} type="button" role="radio" aria-checked={duration === d.seconds} onClick={() => setDuration(d.seconds)} className={`h-9 flex-1 rounded-full text-[14px] font-semibold ${duration === d.seconds ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{d.label}</button>
-        ))}
-      </div>
-
-      <div className="mt-4 space-y-1.5 rounded-xl bg-surface-2 px-3 py-3 text-[13px]">
-        <div className="flex justify-between gap-3"><span className="text-muted">Enforced on-chain</span><span className="text-right">cap, end time, revocation</span></div>
-        <div className="flex justify-between gap-3"><span className="text-muted">The agent can</span><span className="text-right">buy {ticker} for you; shares go to your wallet</span></div>
-        <div className="flex justify-between gap-3"><span className="text-muted">Standard</span><span className="text-right">ERC-7715, MetaMask 13.23+</span></div>
-      </div>
-
-      <button type="button" onClick={grant} disabled={!validTarget || !validAmount || busy} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-40">
-        {busy ? state.step : "Grant permission in wallet"}
-      </button>
-      <TxResult state={state} />
-
-      {grants.length ? (
-        <div className="mt-5 border-t border-line pt-3">
-          <h3 className="text-[14px] font-semibold">Your permissions</h3>
-          <ul className="divide-y divide-line">{grants.map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} busy={busy} />)}</ul>
+        <label className="mt-3 block text-[13px] font-medium" htmlFor="perm-amount">Spend up to</label>
+        <div className="mt-1 flex items-center rounded-xl border border-line bg-bg px-3 focus-within:border-ink">
+          <input id="perm-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} className="num h-12 w-full bg-transparent text-[20px] font-semibold outline-none" />
+          <span className="text-[14px] text-muted">tUSDC</span>
         </div>
-      ) : null}
-      <p className="mt-3 text-[12px] text-muted">MetaMask&apos;s DelegationManager enforces the cap and the end time and stops the agent the moment you revoke. VouchMarket only prepares buys of {ticker} that settle in your wallet, in one transaction.</p>
-    </div>
+
+        <div className="mt-3 text-[13px] font-medium" id="perm-duration">For</div>
+        <div className="mt-1 flex gap-1 rounded-full bg-surface-2 p-1" role="radiogroup" aria-labelledby="perm-duration">
+          {DURATIONS.map((d) => (
+            <button key={d.seconds} type="button" role="radio" aria-checked={duration === d.seconds} onClick={() => setDuration(d.seconds)} className={`h-9 flex-1 rounded-full text-[14px] font-semibold ${duration === d.seconds ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{d.label}</button>
+          ))}
+        </div>
+
+        <div className="mt-4 space-y-1.5 rounded-xl bg-surface-2 px-3 py-3 text-[13px]">
+          <div className="flex justify-between gap-3"><span className="text-muted">Enforced on-chain</span><span className="text-right">cap, end time, revocation</span></div>
+          <div className="flex justify-between gap-3"><span className="text-muted">The agent can</span><span className="text-right">buy {ticker} for you; shares go to your wallet</span></div>
+          <div className="flex justify-between gap-3"><span className="text-muted">Standard</span><span className="text-right">ERC-7715, MetaMask 13.23+</span></div>
+        </div>
+
+        <button type="button" onClick={grant} disabled={!validTarget || !validAmount || busy} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-40">
+          {busy ? state.step : "Grant permission in wallet"}
+        </button>
+        <TxResult state={state} />
+
+        {grants.length ? (
+          <div className="mt-5 border-t border-line pt-3">
+            <h3 className="text-[14px] font-semibold">Your permissions</h3>
+            <ul className="divide-y divide-line">{grants.map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} busy={busy} />)}</ul>
+          </div>
+        ) : null}
+        <p className="mt-3 text-[12px] text-muted">MetaMask&apos;s DelegationManager enforces the cap and the end time and stops the agent the moment you revoke. VouchMarket only prepares buys of {ticker} that settle in your wallet, in one transaction.</p>
+      </div>
+    </Card>
   );
 }

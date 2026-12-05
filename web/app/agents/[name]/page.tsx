@@ -225,7 +225,7 @@ export default async function AgentPage({ params }: Props) {
             <Card className="p-5"><TradePanel label={a.label} ticker={ticker(a.label)} price={n(a.sharePriceUsd)} nav={n(a.nav.navPerShareUsd)} halted={a.pool?.halted ?? false} base={loaded.source === "live" ? base : ""} /></Card>
           ) : null}
           {a.status === "listed" && a.pool && !a.pool.halted ? (
-            <Card className="p-5"><AgentPermissions agent={a.label} ticker={ticker(a.label)} base={loaded.source === "live" ? base : ""} /></Card>
+            <AgentPermissions agent={a.label} ticker={ticker(a.label)} base={loaded.source === "live" ? base : ""} />
           ) : null}
           <CharterCard a={a} />
           <EnsCard a={a} />

@@ -83,3 +83,13 @@ test("at phone width the grant form and the permission fit the screen", async ({
   const widest = await page.getByTestId("agent-permissions").evaluate((card) => Math.max(...[card, ...card.querySelectorAll("*")].map((el) => el.getBoundingClientRect().right)));
   expect(widest).toBeLessThanOrEqual(390);
 });
+
+test("an API that does not serve permissions yet shows no grant card", async ({ page }) => {
+  await page.route("**/v1/permissions/config", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "No such route." } }) }));
+  await page.addInitScript(stubWallet);
+  const asked = page.waitForRequest("**/v1/permissions/config");
+  await page.goto("/agents/ai-bull");
+  await asked;
+  await expect(page.getByRole("button", { name: "Grant permission in wallet" })).toHaveCount(0);
+  await expect(page.getByTestId("agent-permissions")).toHaveCount(0);
+});
