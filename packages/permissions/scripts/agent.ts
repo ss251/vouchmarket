@@ -17,7 +17,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createPublicClient, createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
-import { getAddress } from "viem";
+import { getAddress, parseUnits } from "viem";
 import { readSelfBatch } from "../src/execute.ts";
 import { readRouterPaidSwap } from "../src/router.ts";
 import { DELEGATION_MANAGER, STATELESS_DELEGATOR, UNIVERSAL_ROUTER } from "../src/sepolia.ts";
@@ -104,8 +104,9 @@ async function round(mcp: Client): Promise<void> {
       log(`refusing: ${String((e as Error).message ?? e)}`);
       continue;
     }
-    if (!same(swap.recipient, g.principal) || !same(swap.tokenOut, g.token) || swap.amountIn > Number(BigInt(g.remainingUsd.replace(".", "").padStart(9, "0")))) {
-      log(`refusing: the swap sends ${swap.tokenOut} to ${swap.recipient}, not ${g.agent}'s shares to the principal`);
+    const remaining = parseUnits(g.remainingUsd, 6);
+    if (!same(swap.tokenIn, g.token) || same(swap.tokenOut, g.token) || !same(swap.recipient, g.principal) || swap.amountIn > remaining) {
+      log(`refusing: the swap does not pay the principal their shares for at most ${g.remainingUsd} ${g.tokenSymbol}, from their own ${g.tokenSymbol}`);
       continue;
     }
     const authorizationList = p.authorization ? [await wallet.signAuthorization({ contractAddress: p.authorization.contractAddress, executor: "self" })] : undefined;
