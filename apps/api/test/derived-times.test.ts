@@ -51,7 +51,7 @@ describe("statusSince: the chain time a status took effect", () => {
     expect(statusSince(l, null, "delisting")).toBe(DELISTED);
     expect(statusSince(l, null, "redeemable")).toBe(OPENED);
     expect(statusSince(l, null, "closed")).toBe(OPENED);
-    l.redeems.push({ holder: HOLDER, shares: 8000n * 10n ** 18n, payout: 8_671_841_443n, time: REDEEMED });
+    l.redeems.push({ holder: HOLDER, shares: 8000n * 10n ** 18n, payout: 8_671_841_443n, block: 12270921n, time: REDEEMED });
     expect(statusSince(l, null, "closed")).toBe(REDEEMED);
   });
 
@@ -65,9 +65,9 @@ describe("events a restart's first pass derives again", () => {
   function firstPass(built: Array<{ ledger: AgentLedger; status: AgentStatus; ipo: Ipo | null }>) {
     const deployments = parseDeployments({ market: { VouchMarket: MARKET, CharterSettlement: MARKET, VouchPriceFeed: MARKET, tUSDC: USDC } });
     const indexer = new Indexer({ chain: {} as Chain, deployments, store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() });
-    const internal = indexer as unknown as { headTime: number; derivedEvents(built: unknown[], prices: unknown[]): Array<{ type: string; time: string; agent: string | null; data: { status: string } }> };
+    const internal = indexer as unknown as { headTime: number; derivedEvents(built: unknown[], prices: unknown[], head: bigint): Array<{ event: { type: string; time: string; agent: string | null; data: { status: string } } }> };
     internal.headTime = HEAD;
-    return internal.derivedEvents(built.map((b) => ({ ledger: b.ledger, agent: { name: b.ledger.name, status: b.status, nav: null }, ipo: b.ipo, navKey: "" })), []);
+    return internal.derivedEvents(built.map((b) => ({ ledger: b.ledger, agent: { name: b.ledger.name, status: b.status, nav: null }, ipo: b.ipo, navKey: "" })), [], 12277013n).map((e) => e.event);
   }
 
   test("a listed IPO keeps its pool's initialization time, not the pass's head time", () => {
@@ -83,7 +83,7 @@ describe("events a restart's first pass derives again", () => {
     l.status = "redeemable";
     l.ipoStatus = "listed";
     l.redemption = { block: 12270908n, hash: hash(6), time: OPENED, pot: 8_671_841_443n, outstanding: 8000n * 10n ** 18n, payoutPerShare: 1_083_980n };
-    l.redeems.push({ holder: HOLDER, shares: 8000n * 10n ** 18n, payout: 8_671_841_443n, time: REDEEMED });
+    l.redeems.push({ holder: HOLDER, shares: 8000n * 10n ** 18n, payout: 8_671_841_443n, block: 12270921n, time: REDEEMED });
     expect(firstPass([{ ledger: l, status: "closed", ipo: ipo("listed") }]).map((e) => [e.type, e.data.status, e.time])).toEqual([["agent", "closed", isoTime(REDEEMED * 1000)]]);
   });
 

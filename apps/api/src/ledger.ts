@@ -44,6 +44,8 @@ export interface AgentLedger {
   node: Hex | null;
   /** The treasury: from the listing, or from the governed lane's record before one. */
   treasury: Address | null;
+  /** The auction's blocks, once the auction has been read: where a status change from "ended" or "failed" happened. */
+  auctionBlocks: { start: bigint; end: bigint } | null;
   /** The treasury's owner as the governed lane recorded it. */
   owner: Address | null;
   resolver: Address | null;
@@ -57,7 +59,7 @@ export interface AgentLedger {
   liquidations: LiquidationRecord[];
   delist: { block: bigint; hash: Hex; time: number; reason: number; navPerShare: bigint; by: Address } | null;
   redemption: { block: bigint; hash: Hex; time: number; pot: bigint; outstanding: bigint; payoutPerShare: bigint } | null;
-  redeems: Array<{ holder: Address; shares: bigint; payout: bigint; time: number }>;
+  redeems: Array<{ holder: Address; shares: bigint; payout: bigint; block: bigint; time: number }>;
   nameRemoved: { block: bigint; hash: Hex; time: number } | null;
   refusals: Map<string, TreasuryRefusal>;
   status: AgentStatus | null;
@@ -83,6 +85,7 @@ export const newLedger = (name: string, label: string): AgentLedger => ({
   delist: null,
   redemption: null,
   redeems: [],
+  auctionBlocks: null,
   nameRemoved: null,
   refusals: new Map(),
   status: null,

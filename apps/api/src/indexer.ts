@@ -85,6 +85,8 @@ interface TokenInfo {
 type Pending = NewStreamEvent;
 /** Where an event sits on chain: the log's block and index. */
 type At = { block: bigint; index: number };
+/** A snapshot of chain state at the head belongs after the head block's logs. */
+const SNAPSHOT_INDEX = Number.MAX_SAFE_INTEGER;
 const pos = (log: ChainLog): At => ({ block: log.blockNumber, index: log.logIndex });
 
 const lower = (a: string) => a.toLowerCase();
@@ -587,7 +589,7 @@ export class Indexer {
     if (!l) return;
     const by = log.transactionFrom ?? (await this.o.chain.transaction(log.transactionHash)).from;
     l.delist = { block: log.blockNumber, hash: log.transactionHash, time, reason: Number(log.args["reason"]), navPerShare: bigint(log.args["navPerShare"]), by };
-    this.transition(l, "delisting", time);
+    this.transition(l, "delisting", time, pos(log));
     const approval = this.approvalFor(l, "liquidation", time, log.transactionHash, log.blockNumber, `${l.label} was delisted: the guardian approves selling its holdings.`, null);
     l.approvals.set(approval.id, approval);
     this.emit("approval", l.name, time, approval, pos(log));
@@ -598,7 +600,7 @@ export class Indexer {
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
     if (!l) return;
     l.redemption = { block: log.blockNumber, hash: log.transactionHash, time, pot: bigint(log.args["pot"]), outstanding: bigint(log.args["outstandingShares"]), payoutPerShare: bigint(log.args["payoutPerShare"]) };
-    this.transition(l, "redeemable", time);
+    this.transition(l, "redeemable", time, pos(log));
     const liquidation = [...l.approvals.values()].find((a) => a.kind === "liquidation");
     if (liquidation && liquidation.status === "pending") {
       const settled = l.liquidations[l.liquidations.length - 1]?.time ?? time;
@@ -611,7 +613,7 @@ export class Indexer {
   private onRedeemed(log: ChainLog, time: number): void {
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
     if (!l) return;
-    l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]), time });
+    l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]), block: log.blockNumber, time });
     const d = this.delistingObject(l, true);
     if (d) this.emit("delisting", l.name, time, d, pos(log));
   }
@@ -921,45 +923,42 @@ export class Indexer {
     store.setHealth({ ok: failed.length === 0, block: Number(head), sources: { sepolia: failed.length === 0 ? "ok" : "degraded", priceFeed: priceFeedState([...live.values()], this.headTime) } });
     store.setAsOf({ block: Number(head), time: isoTime(this.headTime * 1000), stale: failed.length > 0 });
 
-    const derived = this.derivedEvents(built, prices);
-    const queue = this.pendingEvents().concat(derived);
+    const queue = this.inChainOrder([...this.pending, ...this.derivedEvents(built, prices, head)]);
     this.pending = [];
-    for (const e of queue) bus.publish(e);
+    for (const e of queue) bus.publish(e.event);
     if (failed.length > 0) throw new Error(`${failed.length} agent(s) could not be read`);
   }
 
   /**
-   * Events a pass derives from what it built rather than from a log. A status change carries the chain time it
-   * took effect (statusSince), never the pass's own: a restart's first pass derives every agent's and IPO's status
-   * again. NAV and price observations carry the head's time.
+   * A pass's events in chain order: each carries the block it happened in and its place there, so a fill, a refusal,
+   * a status change and a price posted in the same pass are numbered together and a feed read in order never steps
+   * back in time. A snapshot with no place of its own keeps its emission order, after the positioned ones.
    */
-  /**
-   * The pass's events in chain order: a fill and a refusal are numbered together by block and log index, so a feed
-   * read in order never steps back in time. Events with no log keep their emission order, after the positioned ones.
-   */
-  private pendingEvents(): Pending[] {
-    const positioned = this.pending.filter((q) => q.at !== null).map((q, i) => ({ q, i }));
+  private inChainOrder(queued: Array<{ event: Pending; at: At | null }>): Array<{ event: Pending; at: At | null }> {
+    const positioned = queued.filter((q) => q.at !== null).map((q, i) => ({ q, i }));
     positioned.sort((a, b) => Number(a.q.at!.block - b.q.at!.block) || a.q.at!.index - b.q.at!.index || a.i - b.i);
-    const rest = this.pending.filter((q) => q.at === null);
-    return [...positioned.map((x) => x.q.event), ...rest.map((q) => q.event)];
+    const rest = queued.filter((q) => q.at === null);
+    return [...positioned.map((x) => x.q), ...rest];
   }
 
-  private derivedEvents(built: Built[], prices: Price[]): Pending[] {
-    const out: Pending[] = [];
+  private derivedEvents(built: Built[], prices: Price[], head: bigint): Array<{ event: Pending; at: At | null }> {
+    const out: Array<{ event: Pending; at: At | null }> = [];
+    /** A snapshot of chain state as it stands at the head: it belongs after anything the head's block holds. */
+    const snapshot = { block: head, index: SNAPSHOT_INDEX };
+    const since = (value: number | null) => isoTime(Math.min(value ?? this.headTime, this.headTime) * 1000);
     const now = isoTime(this.headTime * 1000);
-    const at = (since: number | null) => isoTime(Math.min(since ?? this.headTime, this.headTime) * 1000);
     for (const b of built) {
       const l = b.ledger;
       if (l.status !== b.agent.status) {
-        out.push({ type: "agent", time: at(statusSince(l, b.ipo, b.agent.status)), agent: l.name, data: { agent: l.name, status: b.agent.status, previous: l.status } });
+        out.push({ event: { type: "agent", time: since(statusSince(l, b.ipo, b.agent.status)), agent: l.name, data: { agent: l.name, status: b.agent.status, previous: l.status } }, at: atBlock(statusBlock(l, b.ipo, b.agent.status), snapshot) });
         l.status = b.agent.status;
       }
       if (b.ipo && l.ipoStatus !== b.ipo.status) {
-        out.push({ type: "ipo", time: at(statusSince(l, b.ipo, b.ipo.status)), agent: l.name, data: b.ipo });
+        out.push({ event: { type: "ipo", time: since(statusSince(l, b.ipo, b.ipo.status)), agent: l.name, data: b.ipo }, at: atBlock(statusBlock(l, b.ipo, b.ipo.status), snapshot) });
         l.ipoStatus = b.ipo.status;
       }
       if (b.agent.nav && b.navKey !== l.navKey && this.headTime - l.navEventAt >= NAV_EVENT_INTERVAL_SECONDS) {
-        out.push({ type: "nav", time: now, agent: l.name, data: { agent: l.name, nav: b.agent.nav, sharePriceUsd: b.agent.sharePriceUsd, premiumPct: b.agent.premiumPct, returnPct: b.agent.returnPct, alphaPct: b.agent.alphaPct } });
+        out.push({ event: { type: "nav", time: now, agent: l.name, data: { agent: l.name, nav: b.agent.nav, sharePriceUsd: b.agent.sharePriceUsd, premiumPct: b.agent.premiumPct, returnPct: b.agent.returnPct, alphaPct: b.agent.alphaPct } }, at: snapshot });
         l.navKey = b.navKey;
         l.navEventAt = this.headTime;
       }
@@ -968,7 +967,7 @@ export class Indexer {
       const key = p.priceUsd + (p.onChain?.updatedAt ?? "");
       if (this.lastPriceKey.get(p.symbol) === key) continue;
       this.lastPriceKey.set(p.symbol, key);
-      out.push({ type: "price", time: now, agent: null, data: p });
+      out.push({ event: { type: "price", time: now, agent: null, data: p }, at: snapshot });
     }
     return out;
   }
@@ -1358,6 +1357,7 @@ export class Indexer {
       this.tryRead<readonly [bigint, number, number, number]>({ address: STATE_VIEW, abi: stateViewAbi, functionName: "getSlot0", args: [listing.poolId] }),
     ]);
     if (start === null || end === null || floor === null || tick === null || forSale === null || cleared === null || raised === null || clearing === null) throw new Error(`${l.name}: the auction cannot be read`);
+    l.auctionBlocks = { start, end };
 
     const startsAt = await this.blockTimeFor(start, head);
     const endsAt = await this.blockTimeFor(end, head);
@@ -1636,6 +1636,35 @@ export function strategyOf(label: string, family: string, texts: Record<string, 
   if (known) return { id: family, summary: known.summary, rules: [...known.rules] };
   const context = (texts["agent-context"] ?? "").split("\n").find((line) => line.trim() !== "" && !line.startsWith("#")) ?? "";
   return { id: family, summary: texts["description"] ?? context, rules: [] };
+}
+
+/** A status change's place in its block, or the head's snapshot when the ledger does not hold the block. */
+function atBlock(block: bigint | null, snapshot: At): At {
+  return block === null ? snapshot : { block, index: 0 };
+}
+
+/**
+ * The block an agent's or its IPO's status took effect in: the same event statusSince names, by block. Null when the
+ * ledger does not hold it.
+ */
+export function statusBlock(l: AgentLedger, ipo: Ipo | null, status: AgentStatus): bigint | null {
+  switch (status) {
+    case "closed":
+      return l.redeems[l.redeems.length - 1]?.block ?? l.redemption?.block ?? null;
+    case "redeemable":
+      return l.redemption?.block ?? null;
+    case "delisting":
+      return l.delist?.block ?? null;
+    case "listed":
+      return l.migration?.block ?? null;
+    case "ended":
+    case "failed":
+      return l.auctionBlocks?.end ?? null;
+    case "auction":
+      return l.auctionBlocks?.start ?? null;
+    case "scheduled":
+      return l.listing?.block ?? null;
+  }
 }
 
 /**
