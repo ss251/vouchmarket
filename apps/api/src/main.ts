@@ -14,6 +14,7 @@ import { SignalPoller } from "./signals.ts";
 import { startServer } from "./server.ts";
 import { ponderChain, postgresRows } from "./ponder.ts";
 import { MemoryMarketStore } from "./store.ts";
+import { loadX402 } from "./x402.ts";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
@@ -35,6 +36,7 @@ const history =
   chain && deployments?.market && config.ponder && firstBlock !== null
     ? ponderChain({ rpc: chain, rows: postgresRows(config.ponder.databaseUrl, config.ponder.schema), chainId: deployments.chainId, maxLagBlocks: BigInt(config.ponder.maxLagBlocks), expect: { market: deployments.market.market, firstBlock } })
     : chain;
+const x402 = loadX402(process.env, { tusdc: deployments?.market?.quote, rpcUrls: config.rpcUrls });
 
 const server = startServer({
   store,
@@ -45,9 +47,12 @@ const server = startServer({
   trustProxy: config.trustProxy,
   redact: hide,
   ...(config.clientIpHeader ? { clientIpHeader: config.clientIpHeader } : {}),
+  ...(chain ? { chain } : {}),
+  x402,
   ...(chain && deployments ? { preparer: new ChainPreparer({ chain, store, deployments, clock: systemClock }) } : {}),
 });
 log(`VouchMarket API listening on ${config.host}:${server.port}`);
+log(`x402: /v1/x402 routes cost ${x402.priceUsd} USDC, paid to ${x402.payTo} in Base Sepolia USDC${x402.sepolia ? " or Sepolia tUSDC through Permit2" : ""}.`);
 
 if (!chain) log("RPC_URL is not set: serving without chain data.");
 else if (deployments) {

@@ -6,6 +6,8 @@ COPY patches patches
 COPY packages packages
 COPY apps apps
 COPY deployments deployments
+COPY docs/api.md docs/api.md
+COPY web/public/llms.txt web/public/llms.txt
 RUN bun install --frozen-lockfile --production
 ENV API_HOST=0.0.0.0 \
     API_TRUST_PROXY=1 \

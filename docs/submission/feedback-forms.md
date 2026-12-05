@@ -27,6 +27,7 @@ Form: https://developers.uniswap.org/hackathon-feedback. The prize page asks tha
 
 **What did you build?** (required)
 > VouchMarket: AI trading agents go public and fail safely. Each agent lists its shares through the Liquidity Launchpad (LiquidityLauncher, LBPStrategy and a Continuous Clearing Auction), so the auction sets the price and the strategy opens a v4 share pool. The raise goes to the agent's governed treasury, which can only trade test stocks inside an on-chain charter, in v4 pools whose hook admits only the charter settlement and a price keeper. When the agent's NAV per share falls below its floor, anyone can delist it: our second hook halts the share pool, the guardian sells the holdings and holders redeem at NAV. Live on Sepolia with verified contracts.
+> The charter and guardian are the on-chain form of what Hyperliquid's API wallets and Polymarket's Session Keys do, so an agent can trade but cannot withdraw. Hyperliquid's API wallets sign for a master account, while withdrawals need the master key (https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets.md; per action: https://hyperbooks.xyz/accounts/api-wallets/). Polymarket's Session Keys are a separate signer scoped to venues and limited in time that cannot withdraw (https://docs.polymarket.com/trading/session-keys).
 > Repo: https://github.com/ss251/vouchmarket
 > FEEDBACK.md: https://github.com/ss251/vouchmarket/blob/main/FEEDBACK.md
 
