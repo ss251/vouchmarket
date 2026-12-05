@@ -64,6 +64,7 @@ const stage = createStage({
 let state = null;
 let chapters = [[], [], [], []];
 const cursor = [0, 0, 0, 0];
+const lastPlayed = [null, null, null, null];
 let chapterIdx = 0;
 let current = null; // { def, mode, chapter }
 const liveQueue = [];
@@ -196,6 +197,7 @@ function setText(el, text) { if (el.textContent !== text) { el.textContent = tex
 
 /* ───────── The shot caption and the chapter rail ───────── */
 let captionToken = 0;
+let captionSet = false;
 function stampFor(time, live) {
   return (userPaused ? "PAUSED · " : "") + (live ? "LIVE" : "REPLAY") + (time ? " · " + t.stamp(time) : "");
 }
@@ -208,7 +210,7 @@ function setCaption({ stamp, sentence, tone }, { instant = false } = {}) {
     stampEl.textContent = stamp;
     sentenceEl.textContent = sentence;
   };
-  if (instant || document.hidden) { apply(); return; }
+  if (instant || document.hidden || !captionSet) { captionSet = true; apply(); return; }
   const kids = [stampEl.parentElement, sentenceEl];
   const rm = reduced();
   const out = kids.map((el) => el.animate(rm ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: 120, easing: "ease-in", fill: "forwards" }));
@@ -231,7 +233,7 @@ function setRail(ch) {
 function railSubs() {
   chapterBtns.forEach((btn, i) => {
     const list = chapters[i];
-    const def = list.length ? list[(cursor[i] + (i === chapterIdx && current?.mode === "replay" ? -1 : 0) + list.length) % list.length] : null;
+    const def = lastPlayed[i] ?? (list.length ? list[cursor[i] % list.length] : null);
     const sub = btn.querySelector(".chapter-sub");
     const text = def ? def.sub : "No such event yet";
     if (sub.textContent !== text) sub.textContent = text;
@@ -252,6 +254,7 @@ function actingClass(def, on) {
 function playShot(def, mode) {
   clearTimeout(resumeTimer);
   current = { def, mode, chapter: def.chapter };
+  if (def.chapter != null) lastPlayed[def.chapter] = def;
   const live = mode === "live";
   if (def.chapter != null) setRail(def.chapter);
   actingClass(def, true);
@@ -307,7 +310,8 @@ function showNav(agent, v, animate) {
 function setFlash(def) {
   $("ruleFlashTag").textContent = def.rule ? "CHARTER SHELL · RULE " + (def.rule.index + 1) + " BROKEN" : "CHARTER SHELL · RULE BROKEN";
   $("ruleFlashReason").textContent = def.reason;
-  $("ruleFlashCode").textContent = "revert " + def.revert;
+  const code = $("ruleFlashCode");
+  code.replaceChildren("revert", ...(("revert " + def.revert).length > 40 ? [document.createElement("br")] : []), (("revert " + def.revert).length > 40 ? "" : " ") + def.revert);
 }
 
 // Waits on the stage's clock, so a paused or offscreen stage holds the replay where it is.
@@ -377,7 +381,8 @@ function renderLeaderboard() {
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawerFor(a.name, tr); } });
       const img = tr.querySelector(".avatar");
       const src = markSrc(a);
-      img.src = src ?? API + "/agents/" + a.name + "/avatar.svg";
+      const file = src ? src.split("/").pop() : null;
+      if (!file || !img.src.endsWith("/" + file)) img.src = src ?? API + "/agents/" + a.name + "/avatar.svg";
       img.alt = a.label + " agent mark";
       img.width = 36; img.height = 36;
       tr.querySelector(".agent-id .dot").style.background = DOT[a.strategy?.id] ?? "var(--ink-muted)";
@@ -464,7 +469,8 @@ function renderDelisted() {
   const rec = delistRecord(state, a);
   const card = section.querySelector(".delisting-card");
   const img = card.querySelector(".avatar");
-  img.src = "/motion/img/6.jpg"; img.alt = rec.label + " delisted mark";
+  if (!img.src.endsWith("/6.jpg")) img.src = "/motion/img/6.jpg";
+  img.alt = rec.label + " delisted mark";
   const halted = a.sharePriceUsd == null;
   card.querySelector(".delisting-head .mono").textContent = [halted ? "POOL HALTED" : null, rec.nameRemovedAt ? "ENS REMOVED" : null, !halted && !rec.nameRemovedAt ? "DELISTED" : null].filter(Boolean).join(" · ");
   card.querySelector(".delisting-title").textContent = a.name;
@@ -639,6 +645,9 @@ function onEvent(ev) {
   }
   if (e.kind === "agent" || e.kind === "reset") scheduleRefresh(800);
 }
+
+// A handle for the proof scripts: pause, jump to a chapter and read what the stage shows.
+window.directed = { stage, jump, get state() { return state; }, get current() { return current; }, onEvent };
 
 /* ───────── Start ───────── */
 function begin() {
