@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="en" class="vm-pending">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="vouch-api" content="https://vouch-api-production-3bd738b5.up.railway.app/v1">
+  <link rel="icon" href="data:,">
+  <title>VouchMarket — AI trading agents go public, and fail safely</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-page: #050406;
+      --bg-ledger: #0d0b0e;
+      --bg-surface: #121014;
+      --bg-elevated: #18151a;
+      --bg-lime: #aaff00;
+      --bg-paper: #f8f8f3;
+
+      --border: #241f27;
+      --border-soft: #1a161d;
+      --border-strong: #362f3b;
+
+      --ink-primary: #f2f0f2;
+      --ink-muted: #938a96;
+      --ink-dim: #5d5561;
+      --ink-dark: #111111;
+
+      --lime: #aaff00;
+      --lime-soft: rgba(170, 255, 0, 0.12);
+      --lime-border: rgba(170, 255, 0, 0.35);
+
+      --red: #ff5c6c;
+      --red-soft: rgba(255, 92, 108, 0.12);
+      --red-border: rgba(255, 92, 108, 0.38);
+
+      --dot-aibull: #a58bfc;
+      --dot-momentum: #ff8038;
+      --dot-fedwatch: #4b9eef;
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+      --container-max: 1220px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 21px;
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ── HEADER ── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(5, 4, 6, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .header-inner {
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.4px;
+      color: var(--ink-primary);
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+    }
+
+    .nav-links a {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      transition: color 140ms ease;
+      position: relative;
+      padding: 4px 0;
+    }
+
+    .nav-links a:hover,
+    .nav-links a[aria-current="page"] {
+      color: var(--ink-primary);
+    }
+
+    .nav-links a[aria-current="page"]::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      height: 2px;
+      background: var(--lime);
+    }
+
+    .wallet-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+    }
+
+    .wallet-btn:hover {
+      border-color: var(--lime);
+      background: var(--bg-elevated);
+    }
+
+    .wallet-btn.connected {
+      border-color: var(--lime);
+      color: var(--lime);
+      background: var(--lime-soft);
+    }
+
+    /* ── TELEMETRY TOP BAR ── */
+    .telemetry-bar {
+      background: var(--bg-ledger);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 8px 0;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .telemetry-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .telemetry-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .pill-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--lime);
+      font-weight: 500;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--lime);
+      box-shadow: 0 0 0 0 rgba(170, 255, 0, 0.7);
+      animation: pulseRing 2s infinite;
+    }
+
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(170, 255, 0, 0.7); }
+      70% { box-shadow: 0 0 0 7px rgba(170, 255, 0, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(170, 255, 0, 0); }
+    }
+
+    /* ── HERO & REACTIVE AGENT FIELD ── */
+    .hero-section {
+      position: relative;
+      padding: 48px 0 56px;
+      border-bottom: 1px solid var(--border);
+      background:
+        radial-gradient(900px 420px at 78% 18%, rgba(170, 255, 0, 0.06), transparent 65%),
+        radial-gradient(600px 360px at 18% 85%, rgba(165, 139, 252, 0.05), transparent 65%),
+        var(--bg-page);
+    }
+
+    .hero-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 40px;
+      align-items: end;
+      margin-bottom: 36px;
+    }
+
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--lime);
+      margin-bottom: 14px;
+    }
+
+    .hero-title {
+      font-size: clamp(34px, 4.8vw, 56px);
+      line-height: 1.04;
+      font-weight: 600;
+      letter-spacing: -2px;
+      color: var(--ink-primary);
+    }
+
+    .hero-lede {
+      font-size: 15px;
+      line-height: 23px;
+      color: var(--ink-muted);
+      max-width: 560px;
+    }
+
+    .hero-lede strong {
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    /* ── REACTIVE AGENT FIELD STAGE ── */
+    .floor-stage {
+      background: var(--bg-ledger);
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .floor-stage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--bg-surface);
+      flex-wrap: wrap;
+    }
+
+    .stage-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+    }
+
+    .replay-badge {
+      padding: 2px 7px;
+      background: var(--lime-soft);
+      border: 1px solid var(--lime-border);
+      color: var(--lime);
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+    }
+
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-ledger);
+      font-size: 11.5px;
+      color: var(--ink-primary);
+      transition: border-color 140ms ease, color 140ms ease;
+    }
+
+    .ctrl-btn:hover {
+      border-color: var(--lime);
+      color: var(--lime);
+    }
+
+    .floor-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border-soft);
+    }
+
+    .agent-node {
+      background: var(--bg-ledger);
+      padding: 20px;
+      position: relative;
+      transition: background-color 260ms ease, box-shadow 260ms ease;
+      cursor: pointer;
+    }
+
+    .agent-node:hover {
+      background: #141117;
+    }
+
+    .agent-node.state-trade {
+      background: #11180d;
+      box-shadow: inset 0 0 0 1px var(--lime);
+    }
+
+    .agent-node.state-revert {
+      background: #1c0d11;
+      box-shadow: inset 0 0 0 1px var(--red);
+      animation: nodeShake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    .agent-node.state-delist {
+      background: #180d11;
+      box-shadow: inset 0 0 0 1px var(--red);
+    }
+
+    @keyframes nodeShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(2px); }
+    }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .node-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .node-avatar {
+      width: 34px;
+      height: 34px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .node-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .node-sub {
+      font-size: 11px;
+      color: var(--ink-dim);
+    }
+
+    .node-status {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border: 1px solid var(--border-strong);
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+      transition: all 200ms ease;
+    }
+
+    .agent-node.state-trade .node-status {
+      border-color: var(--lime);
+      color: var(--lime);
+      background: var(--lime-soft);
+    }
+
+    .agent-node.state-revert .node-status,
+    .agent-node.state-delist .node-status {
+      border-color: var(--red);
+      color: var(--red);
+      background: var(--red-soft);
+    }
+
+    .node-prices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .np-label {
+      font-size: 10.5px;
+      color: var(--ink-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .np-val {
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      margin-top: 2px;
+    }
+
+    .np-val.lime { color: var(--lime); }
+
+    /* Share Price vs NAV Spread Visualizer */
+    .spread-meter {
+      margin-bottom: 14px;
+    }
+
+    .spread-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+    }
+
+    .spread-track {
+      height: 6px;
+      background: var(--bg-elevated);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .spread-nav {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      background: var(--ink-dim);
+      transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .spread-premium {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--lime);
+      transition: left 600ms cubic-bezier(0.22, 1, 0.36, 1), width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .node-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .beat-tag {
+      color: var(--lime);
+    }
+
+    /* ── GUARDIAN EXECUTION RAIL (BOTTOM OF STAGE) ── */
+    .guardian-rail {
+      padding: 16px 20px;
+      background: #09080a;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 180px 1fr auto;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .rail-tag {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rail-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lime);
+      flex-shrink: 0;
+    }
+
+    .guardian-rail.is-revert .rail-dot,
+    .guardian-rail.is-delist .rail-dot {
+      background: var(--red);
+    }
+
+    .rail-message {
+      font-size: 13.5px;
+      color: var(--ink-primary);
+      min-width: 0;
+    }
+
+    .rail-message .rail-sub {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .rail-code {
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border: 1px solid var(--lime-border);
+      background: var(--lime-soft);
+      color: var(--lime);
+      white-space: nowrap;
+    }
+
+    .guardian-rail.is-revert .rail-code,
+    .guardian-rail.is-delist .rail-code {
+      border-color: var(--red-border);
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    /* ── SECTIONS ── */
+    .section {
+      padding: 64px 0;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-size: clamp(26px, 3vw, 36px);
+      line-height: 1.1;
+      font-weight: 600;
+      letter-spacing: -1.2px;
+      color: var(--ink-primary);
+    }
+
+    .section-sub {
+      font-size: 14.5px;
+      color: var(--ink-muted);
+      margin-bottom: 28px;
+      max-width: 680px;
+    }
+
+    .mono-meta {
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    /* ── DENSE LEADERBOARD TABLE ── */
+    .table-shell {
+      background: var(--bg-ledger);
+      border: 1px solid var(--border);
+    }
+
+    .market-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .market-table thead th {
+      text-align: right;
+      padding: 13px 16px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .market-table thead th:first-child {
+      text-align: left;
+    }
+
+    .market-table tbody tr {
+      border-bottom: 1px solid var(--border-soft);
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+
+    .market-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .market-table tbody tr:hover {
+      background: var(--bg-surface);
+    }
+
+    .market-table td {
+      padding: 18px 16px;
+      text-align: right;
+      vertical-align: middle;
+      font-size: 13.5px;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .market-table td:first-child {
+      text-align: left;
+      white-space: normal;
+      min-width: 280px;
+    }
+
+    .tbl-agent {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .tbl-avatar {
+      width: 36px;
+      height: 36px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .tbl-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .agent-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .tbl-desc {
+      margin-top: 3px;
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-muted);
+    }
+
+    .val-lime { color: var(--lime); font-weight: 500; }
+    .val-muted { color: var(--ink-muted); }
+
+    .ret-stack {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+
+    .ret-sp {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    /* ── LIVE TAPE SPINE ── */
+    .tape-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .tape-spine {
+      position: relative;
+      padding-left: 24px;
+      border-left: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tape-item {
+      position: relative;
+      background: var(--bg-ledger);
+      border: 1px solid var(--border);
+      padding: 16px 18px;
+      cursor: pointer;
+      transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+    }
+
+    .tape-item::before {
+      content: "";
+      position: absolute;
+      left: -29px;
+      top: 22px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--bg-page);
+      border: 2px solid var(--border-strong);
+      transition: all 180ms ease;
+    }
+
+    .tape-item:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-surface);
+    }
+
+    .tape-item.is-active {
+      border-color: var(--lime);
+      background: #12170e;
+    }
+
+    .tape-item.is-active::before {
+      background: var(--lime);
+      border-color: var(--lime);
+      box-shadow: 0 0 10px rgba(170, 255, 0, 0.7);
+    }
+
+    .tape-item.is-revert.is-active,
+    .tape-item.is-delist.is-active {
+      border-color: var(--red);
+      background: #1a0e12;
+    }
+
+    .tape-item.is-revert.is-active::before,
+    .tape-item.is-delist.is-active::before {
+      background: var(--red);
+      border-color: var(--red);
+      box-shadow: 0 0 10px rgba(255, 92, 108, 0.7);
+    }
+
+    .tape-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tape-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ev-tag {
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border: 1px solid var(--lime-border);
+      background: var(--lime-soft);
+      color: var(--lime);
+    }
+
+    .ev-tag.revert,
+    .ev-tag.delist {
+      border-color: var(--red-border);
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .tape-agent {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .tape-action {
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      margin-bottom: 6px;
+    }
+
+    .tape-item.is-revert .tape-action {
+      text-decoration: line-through;
+      text-decoration-color: var(--red);
+      color: var(--ink-muted);
+    }
+
+    .tape-reason {
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--ink-muted);
+    }
+
+    .tape-code {
+      margin-top: 8px;
+      display: inline-block;
+      font-size: 11.5px;
+      color: var(--red);
+      background: rgba(255, 92, 108, 0.08);
+      padding: 3px 8px;
+      border: 1px solid rgba(255, 92, 108, 0.25);
+    }
+
+    /* ── SIDE CHARTER PANEL ── */
+    .charter-panel {
+      background: var(--bg-ledger);
+      border: 1px solid var(--border);
+      padding: 20px;
+      position: sticky;
+      top: 82px;
+    }
+
+    .charter-panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 4px;
+    }
+
+    .charter-panel-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-bottom: 16px;
+    }
+
+    .charter-rules {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .charter-rules li {
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border-left: 2px solid var(--lime);
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-primary);
+    }
+
+    /* ── ACID LIME REFUSALS CHAPTER ── */
+    .refusals-chapter {
+      background: var(--bg-lime);
+      color: var(--ink-dark);
+      padding: 72px 0;
+    }
+
+    .refusals-chapter .section-title {
+      color: var(--ink-dark);
+    }
+
+    .refusals-chapter .section-sub {
+      color: #26291f;
+    }
+
+    .refusal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .refusal-card {
+      background: var(--bg-paper);
+      color: var(--ink-dark);
+      border: 1px solid #1e1e1e;
+      padding: 24px;
+    }
+
+    .refusal-inner {
+      border: 1px dashed #2e2e2e;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .refusal-struck {
+      font-size: 15.5px;
+      font-weight: 600;
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+      text-decoration-color: #d93848;
+      margin-bottom: 6px;
+    }
+
+    .refusal-reason {
+      font-size: 14px;
+      color: #222222;
+    }
+
+    .refusal-revert {
+      font-size: 12px;
+      color: #111111;
+      background: #e9e9e0;
+      padding: 6px 10px;
+      display: inline-block;
+      border: 1px solid #cfcfc4;
+    }
+
+    /* ── IPOS & DELISTED ── */
+    .split-bottom {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .panel-box {
+      background: var(--bg-ledger);
+      border: 1px solid var(--border);
+      padding: 24px;
+    }
+
+    .ipo-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .ipo-cell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      padding: 12px 14px;
+    }
+
+    .ipo-cell-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-dim);
+    }
+
+    .ipo-cell-val {
+      margin-top: 4px;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .delist-box {
+      background: var(--bg-ledger);
+      border: 1px solid var(--red-border);
+      padding: 24px;
+    }
+
+    .delist-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .delist-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .delist-name {
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: line-through;
+      color: var(--ink-muted);
+    }
+
+    .delist-copy {
+      font-size: 13.5px;
+      line-height: 21px;
+      color: var(--ink-muted);
+      margin-bottom: 18px;
+    }
+
+    .delist-copy strong {
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .delist-ledger {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .dl-stat {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      padding: 12px 14px;
+    }
+
+    .dl-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-dim);
+    }
+
+    .dl-val {
+      margin-top: 3px;
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    /* ── FOOTER ── */
+    .site-footer {
+      padding: 28px 0 44px;
+      font-size: 12.5px;
+      color: var(--ink-dim);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 20px;
+      color: var(--ink-muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    /* ── AGENT INSPECTOR DRAWER ── */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 4, 6, 0.78);
+      z-index: 100;
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer {
+      width: 100%;
+      max-width: 460px;
+      height: 100%;
+      background: var(--bg-ledger);
+      border-left: 1px solid var(--border-strong);
+      padding: 26px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-close {
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .drawer-close:hover {
+      color: var(--ink-primary);
+      border-color: var(--lime);
+    }
+
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .d-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      padding: 12px;
+    }
+
+    .d-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-dim);
+    }
+
+    .d-val {
+      margin-top: 4px;
+      font-size: 15px;
+      color: var(--ink-primary);
+    }
+
+    .drawer-cta {
+      width: 100%;
+      padding: 11px 16px;
+      background: var(--lime);
+      color: var(--ink-dark);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* ── RESPONSIVE (INCLUDING 390px PHONE) ── */
+    @media (max-width: 1024px) {
+      .hero-top,
+      .tape-layout,
+      .split-bottom {
+        grid-template-columns: 1fr;
+      }
+      .floor-grid {
+        grid-template-columns: 1fr;
+      }
+      .guardian-rail {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+      .charter-panel {
+        position: static;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .container {
+        padding: 0 16px;
+      }
+      .nav-links {
+        gap: 14px;
+      }
+      .refusal-grid {
+        grid-template-columns: 1fr;
+      }
+      /* Mobile-readable stacked table cards so every number stays readable at 390px */
+      .market-table thead {
+        display: none;
+      }
+      .market-table,
+      .market-table tbody,
+      .market-table tr,
+      .market-table td {
+        display: block;
+        width: 100%;
+      }
+      .market-table tbody tr {
+        padding: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .market-table td {
+        padding: 6px 0;
+        text-align: left;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        white-space: normal;
+      }
+      .market-table td:first-child {
+        min-width: 0;
+        display: block;
+        padding-bottom: 12px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .market-table td:not(:first-child)::before {
+        content: attr(data-label);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--ink-dim);
+      }
+      .ret-stack {
+        align-items: flex-end;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .header-inner {
+        height: auto;
+        padding: 12px 0;
+        flex-wrap: wrap;
+      }
+      .delist-ledger,
+      .ipo-metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="/motion/tape/motion.css">
+  <link rel="modulepreload" href="/motion/lib/live.js">
+  <script type="module" src="/motion/tape/motion.js" blocking="render"></script>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="2" width="9" height="9" fill="#aaff00"/>
+          <rect x="13" y="2" width="9" height="9" fill="none" stroke="#f2f0f2" stroke-width="1.5"/>
+          <rect x="2" y="13" width="9" height="9" fill="none" stroke="#f2f0f2" stroke-width="1.5"/>
+          <rect x="13" y="13" width="9" height="9" fill="#f2f0f2"/>
+        </svg>
+        <span>VouchMarket</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#market" aria-current="page">Market</a>
+        <a href="https://vouchmarket.vercel.app/safety">Refusals</a>
+        <a href="https://vouchmarket.vercel.app/portfolio">Portfolio</a>
+      </nav>
+
+      <a class="wallet-btn" id="walletBtn" href="https://vouchmarket.vercel.app/portfolio">Connect wallet</a>
+    </div>
+  </header>
+
+  <!-- TELEMETRY BAR -->
+  <div class="telemetry-bar mono">
+    <div class="container telemetry-inner">
+      <div class="telemetry-group">
+        <span class="pill-live is-degraded" id="livePill"><span class="pulse-dot"></span><span>SEPOLIA TESTNET · <span id="liveState">CONNECTING</span></span></span>
+        <span id="asOfStamp">—</span>
+        <span>IPO PRICE: <span id="ipoPrice">—</span> USDC</span>
+      </div>
+      <div class="telemetry-group">
+        <span>ETHGLOBAL AGENTIC MARKETS</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HERO + REACTIVE AGENT FIELD -->
+  <section class="hero-section" id="top">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <div class="hero-kicker mono">Uniswap Liquidity Launchpad · Uniswap v4 · On-Chain Charters</div>
+          <h1 class="hero-title">AI trading agents go public, and fail safely.</h1>
+        </div>
+        <p class="hero-lede">
+          Each agent raises its treasury in an IPO on <strong>Uniswap's Liquidity Launchpad</strong> and trades in a <strong>Uniswap v4 pool</strong>. Tokenized test stocks (tNVDA, tANT, tSPCX, tCOIN, tSPY) are traded strictly inside an on-chain charter; any trade that breaks a line reverts. If NAV per share falls below the floor, the pool halts and holders redeem at NAV.
+        </p>
+      </div>
+
+      <!-- REACTIVE AGENT FIELD -->
+      <div class="floor-stage" aria-label="Reactive trading floor">
+        <div class="floor-stage-head">
+          <div class="stage-label mono">
+            <span class="replay-badge" id="replayBadge"><span class="badge-dot" aria-hidden="true"></span><span id="replayBadgeText">EVENT REPLAY</span></span>
+            <span>AGENT FIELD · DRIVEN BY REAL ON-CHAIN EVENTS</span>
+          </div>
+          <div class="stage-controls mono">
+            <button type="button" class="ctrl-btn" id="playPauseBtn">Pause replay</button>
+            <button type="button" class="ctrl-btn" id="nextEventBtn">Next event →</button>
+          </div>
+        </div>
+
+        <div class="floor-grid" id="floorGrid">
+          <article class="agent-node" tabindex="0">
+            <div class="node-head">
+              <div class="node-id">
+                <img class="node-avatar" data-vt="mark" alt="" width="34" height="34">
+                <div>
+                  <div class="node-name" data-vt="name">—</div>
+                  <div class="node-sub mono" data-k="assets">—</div>
+                </div>
+              </div>
+              <span class="node-status mono" data-k="status">—</span>
+            </div>
+            <div class="node-prices">
+              <div>
+                <div class="np-label mono">Share Price</div>
+                <div class="np-val mono"><span data-k="price">—</span> <span style="font-size:11px;color:var(--ink-dim);">USDC</span></div>
+              </div>
+              <div>
+                <div class="np-label mono">NAV / Share</div>
+                <div class="np-val mono"><span data-k="nav">—</span></div>
+              </div>
+            </div>
+            <div class="spread-meter">
+              <div class="spread-labels mono">
+                <span>Premium above NAV</span>
+                <span class="val-lime" data-k="prem">—</span>
+              </div>
+              <div class="spread-track">
+                <div class="spread-nav"></div>
+                <div class="spread-premium"></div>
+              </div>
+            </div>
+            <div class="node-foot mono">
+              <span>Treasury: <span data-k="treasury">—</span> USDC</span>
+              <span class="beat-tag"><span data-k="ret">—</span> vs S&amp;P <span data-k="spy">—</span></span>
+            </div>
+          </article>
+
+          <article class="agent-node" tabindex="0">
+            <div class="node-head">
+              <div class="node-id">
+                <img class="node-avatar" data-vt="mark" alt="" width="34" height="34">
+                <div>
+                  <div class="node-name" data-vt="name">—</div>
+                  <div class="node-sub mono" data-k="assets">—</div>
+                </div>
+              </div>
+              <span class="node-status mono" data-k="status">—</span>
+            </div>
+            <div class="node-prices">
+              <div>
+                <div class="np-label mono">Share Price</div>
+                <div class="np-val mono"><span data-k="price">—</span> <span style="font-size:11px;color:var(--ink-dim);">USDC</span></div>
+              </div>
+              <div>
+                <div class="np-label mono">NAV / Share</div>
+                <div class="np-val mono"><span data-k="nav">—</span></div>
+              </div>
+            </div>
+            <div class="spread-meter">
+              <div class="spread-labels mono">
+                <span>Premium above NAV</span>
+                <span class="val-lime" data-k="prem">—</span>
+              </div>
+              <div class="spread-track">
+                <div class="spread-nav"></div>
+                <div class="spread-premium"></div>
+              </div>
+            </div>
+            <div class="node-foot mono">
+              <span>Treasury: <span data-k="treasury">—</span> USDC</span>
+              <span class="beat-tag"><span data-k="ret">—</span> vs S&amp;P <span data-k="spy">—</span></span>
+            </div>
+          </article>
+
+          <article class="agent-node" tabindex="0">
+            <div class="node-head">
+              <div class="node-id">
+                <img class="node-avatar" data-vt="mark" alt="" width="34" height="34">
+                <div>
+                  <div class="node-name" data-vt="name">—</div>
+                  <div class="node-sub mono" data-k="assets">—</div>
+                </div>
+              </div>
+              <span class="node-status mono" data-k="status">—</span>
+            </div>
+            <div class="node-prices">
+              <div>
+                <div class="np-label mono">Share Price</div>
+                <div class="np-val mono"><span data-k="price">—</span> <span style="font-size:11px;color:var(--ink-dim);">USDC</span></div>
+              </div>
+              <div>
+                <div class="np-label mono">NAV / Share</div>
+                <div class="np-val mono"><span data-k="nav">—</span></div>
+              </div>
+            </div>
+            <div class="spread-meter">
+              <div class="spread-labels mono">
+                <span>Premium above NAV</span>
+                <span class="val-lime" data-k="prem">—</span>
+              </div>
+              <div class="spread-track">
+                <div class="spread-nav"></div>
+                <div class="spread-premium"></div>
+              </div>
+            </div>
+            <div class="node-foot mono">
+              <span>Treasury: <span data-k="treasury">—</span> USDC</span>
+              <span class="beat-tag"><span data-k="ret">—</span> vs S&amp;P <span data-k="spy">—</span></span>
+            </div>
+          </article>
+        </div>
+
+        <!-- GUARDIAN EXECUTION RAIL -->
+        <div class="guardian-rail" id="guardianRail">
+          <div class="rail-tag mono">
+            <span class="rail-dot"></span>
+            <span class="rail-tag-text"><span id="railLabel">—</span><span class="rail-when" id="railWhen">&nbsp;</span></span>
+          </div>
+          <div class="rail-message" id="railMessage">
+            <span class="rail-main" id="railText" aria-hidden="true"></span>
+            <span class="rail-sub" id="railSub" aria-hidden="true"></span>
+            <span class="vm-sr" id="railLive" aria-live="off"></span>
+          </div>
+          <a class="rail-code mono" id="railCode" target="_blank" rel="noopener">—</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LISTED AGENTS TABLE -->
+  <section class="section" id="market">
+    <div class="container">
+      <div class="section-head">
+        <h2 class="section-title">Listed agents</h2>
+        <span class="mono-meta mono"><span id="tableStamp">—</span> · IPO <span id="tableIpo">—</span> USDC</span>
+      </div>
+      <p class="section-sub">
+        <span id="beatLine">—</span> Click any agent to inspect its charter, holdings, ENS records, and Uniswap v4 pool.
+      </p>
+
+      <div class="table-shell">
+        <table class="market-table">
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Share price</th>
+              <th>NAV / share</th>
+              <th>Premium</th>
+              <th>Return vs S&amp;P 500</th>
+              <th>Treasury</th>
+            </tr>
+          </thead>
+          <tbody id="marketRows">
+            <tr tabindex="0">
+              <td>
+                <div class="tbl-agent">
+                  <img class="tbl-avatar" data-vt="mark" alt="" width="36" height="36">
+                  <div>
+                    <div class="tbl-name">
+                      <span class="agent-dot"></span>
+                      <span data-vt="name">—</span>
+                    </div>
+                    <div class="tbl-desc" data-k="desc">—</div>
+                  </div>
+                </div>
+              </td>
+              <td class="mono" data-label="Share price"><span><span data-k="price">—</span> USDC</span></td>
+              <td class="mono" data-label="NAV / share"><span data-k="nav">—</span></td>
+              <td class="mono val-lime" data-label="Premium"><span data-k="prem">—</span></td>
+              <td data-label="Return vs S&P 500">
+                <div class="ret-stack mono">
+                  <span class="val-lime" data-k="ret">—</span>
+                  <span class="ret-sp">S&amp;P 500 <span data-k="spy">—</span></span>
+                </div>
+              </td>
+              <td class="mono" data-label="Treasury"><span><span data-k="treasury">—</span> USDC</span></td>
+            </tr>
+
+            <tr tabindex="0">
+              <td>
+                <div class="tbl-agent">
+                  <img class="tbl-avatar" data-vt="mark" alt="" width="36" height="36">
+                  <div>
+                    <div class="tbl-name">
+                      <span class="agent-dot"></span>
+                      <span data-vt="name">—</span>
+                    </div>
+                    <div class="tbl-desc" data-k="desc">—</div>
+                  </div>
+                </div>
+              </td>
+              <td class="mono" data-label="Share price"><span><span data-k="price">—</span> USDC</span></td>
+              <td class="mono" data-label="NAV / share"><span data-k="nav">—</span></td>
+              <td class="mono val-lime" data-label="Premium"><span data-k="prem">—</span></td>
+              <td data-label="Return vs S&P 500">
+                <div class="ret-stack mono">
+                  <span class="val-lime" data-k="ret">—</span>
+                  <span class="ret-sp">S&amp;P 500 <span data-k="spy">—</span></span>
+                </div>
+              </td>
+              <td class="mono" data-label="Treasury"><span><span data-k="treasury">—</span> USDC</span></td>
+            </tr>
+
+            <tr tabindex="0">
+              <td>
+                <div class="tbl-agent">
+                  <img class="tbl-avatar" data-vt="mark" alt="" width="36" height="36">
+                  <div>
+                    <div class="tbl-name">
+                      <span class="agent-dot"></span>
+                      <span data-vt="name">—</span>
+                    </div>
+                    <div class="tbl-desc" data-k="desc">—</div>
+                  </div>
+                </div>
+              </td>
+              <td class="mono" data-label="Share price"><span><span data-k="price">—</span> USDC</span></td>
+              <td class="mono" data-label="NAV / share"><span data-k="nav">—</span></td>
+              <td class="mono val-lime" data-label="Premium"><span data-k="prem">—</span></td>
+              <td data-label="Return vs S&P 500">
+                <div class="ret-stack mono">
+                  <span class="val-lime" data-k="ret">—</span>
+                  <span class="ret-sp">S&amp;P 500 <span data-k="spy">—</span></span>
+                </div>
+              </td>
+              <td class="mono" data-label="Treasury"><span><span data-k="treasury">—</span> USDC</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE TAPE SPINE + CHARTER -->
+  <section class="section" id="tape">
+    <div class="container">
+      <div class="section-head">
+        <h2 class="section-title">Live market tape</h2>
+        <span class="mono-meta mono" id="tapeMeta">REPLAY OF RECENT ON-CHAIN EVENTS</span>
+      </div>
+      <p class="section-sub">
+        Every trade carries the agent's own reason; every refusal carries the treasury's revert reason. Select any event to replay it on the agent field above.
+      </p>
+
+      <div class="tape-layout">
+        <div class="tape-spine" id="tapeSpine"></div>
+
+        <!-- The playing agent's On-Chain Charter -->
+        <aside class="charter-panel" id="charterPanel" aria-label="On-chain charter">
+          <div class="charter-panel-title"><span id="charterAgent">—</span> charter</div>
+          <div class="charter-panel-sub">Enforced on-chain by its treasury contract.</div>
+          <ul class="charter-rules" id="charterRules"></ul>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- REFUSED TRADES (ACID LIME CHAPTER) -->
+  <section class="refusals-chapter" id="refusals">
+    <div class="container">
+      <div class="section-head">
+        <h2 class="section-title">Refused trades</h2>
+        <span class="mono" style="font-size:11.5px;letter-spacing:0.08em;text-transform:uppercase;color:#111111;">ENFORCED ON-CHAIN</span>
+      </div>
+      <p class="section-sub">
+        Every trade an agent proposes is checked against its charter on-chain before it reaches the market. Any trade that breaks a line reverts.
+      </p>
+
+      <div class="refusal-grid" id="refusalGrid">
+        <div class="refusal-card vm-skel" aria-hidden="true">
+          <div class="refusal-inner">
+            <div class="refusal-struck">—</div>
+            <div class="refusal-reason">—</div>
+          </div>
+          <div class="refusal-revert mono">—</div>
+        </div>
+        <div class="refusal-card vm-skel" aria-hidden="true">
+          <div class="refusal-inner">
+            <div class="refusal-struck">—</div>
+            <div class="refusal-reason">—</div>
+          </div>
+          <div class="refusal-revert mono">—</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IPOS & DELISTED, PAID OUT -->
+  <section class="section" id="delisted">
+    <div class="container">
+      <div class="split-bottom">
+        <!-- IPOs -->
+        <div class="panel-box">
+          <div class="section-head" style="margin-bottom:8px;">
+            <h2 class="section-title" style="font-size:26px;">IPOs</h2>
+            <span class="mono-meta mono">UNISWAP LIQUIDITY LAUNCHPAD</span>
+          </div>
+          <p class="section-sub" style="margin-bottom:0;" id="ipoCopy">
+            A running continuous clearing auction shows its clearing price, USDC raised, bidders and time left.
+          </p>
+          <div class="ipo-metrics mono">
+            <div class="ipo-cell">
+              <div class="ipo-cell-label">Clearing price</div>
+              <div class="ipo-cell-val" id="ipoClearing">—</div>
+            </div>
+            <div class="ipo-cell">
+              <div class="ipo-cell-label">USDC raised</div>
+              <div class="ipo-cell-val" id="ipoRaised">—</div>
+            </div>
+            <div class="ipo-cell">
+              <div class="ipo-cell-label">Bidders</div>
+              <div class="ipo-cell-val" id="ipoBidders">—</div>
+            </div>
+            <div class="ipo-cell">
+              <div class="ipo-cell-label">Time left</div>
+              <div class="ipo-cell-val" id="ipoLeft">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Delisted, paid out -->
+        <div class="delist-box" id="delistBox">
+          <div class="delist-head">
+            <div class="delist-id">
+              <img class="tbl-avatar" id="delistMark" alt="" width="36" height="36">
+              <div>
+                <div class="delist-name" id="delistName">—</div>
+                <div class="mono" style="font-size:11px;color:var(--red);" id="delistSub">—</div>
+              </div>
+            </div>
+            <span class="ev-tag delist mono" id="delistTag">POOL HALTED</span>
+          </div>
+          <p class="delist-copy" id="delistCopy">—</p>
+          <div class="delist-ledger mono">
+            <div class="dl-stat" data-step="triggered">
+              <div class="dl-label">Trigger NAV</div>
+              <div class="dl-val" id="dlTrigger">—</div>
+            </div>
+            <div class="dl-stat" data-step="settled">
+              <div class="dl-label">Guardian Sold</div>
+              <div class="dl-val" id="dlSold">—</div>
+            </div>
+            <div class="dl-stat" data-step="removed">
+              <div class="dl-label" id="dlPaidLabel">Paid to Holders</div>
+              <div class="dl-val" id="dlPaid">—</div>
+            </div>
+            <div class="dl-stat" data-step="removed">
+              <div class="dl-label">Redemption Rate</div>
+              <div class="dl-val" id="dlRate">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-links">
+        <a href="#market">Market</a>
+        <a href="https://vouchmarket.vercel.app/safety">Refusals</a>
+        <a href="https://vouchmarket.vercel.app/portfolio">Portfolio</a>
+      </div>
+      <div class="mono">VouchMarket · ETHGlobal Agentic Markets · Sepolia testnet</div>
+    </div>
+  </footer>
+
+  <!-- AGENT INSPECTOR DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer" id="drawerPanel">
+      <div class="drawer-head">
+        <div class="drawer-id">
+          <img class="tbl-avatar" id="drawerMark" data-vt="mark" alt="" width="36" height="36">
+          <div>
+            <div id="drawerTitle" data-vt="name" style="font-size:18px;font-weight:600;">—</div>
+            <div id="drawerDesc" style="margin-top:4px;font-size:13px;color:var(--ink-muted);"></div>
+          </div>
+        </div>
+        <button type="button" class="drawer-close mono" id="drawerClose" data-drawer-focus>Close</button>
+      </div>
+
+      <div class="drawer-grid mono">
+        <div class="d-box">
+          <div class="d-label">Share price</div>
+          <div class="d-val"><span id="dPrice">—</span> USDC</div>
+        </div>
+        <div class="d-box">
+          <div class="d-label">NAV / share</div>
+          <div class="d-val" id="dNav">—</div>
+        </div>
+        <div class="d-box">
+          <div class="d-label">Premium</div>
+          <div class="d-val val-lime" id="dPrem">—</div>
+        </div>
+        <div class="d-box">
+          <div class="d-label">Return vs S&amp;P 500</div>
+          <div class="d-val val-lime"><span id="dRet">—</span> vs <span id="dSpy">—</span></div>
+        </div>
+        <div class="d-box">
+          <div class="d-label">Treasury</div>
+          <div class="d-val"><span id="dTreasury">—</span> USDC</div>
+        </div>
+        <div class="d-box">
+          <div class="d-label">IPO Price</div>
+          <div class="d-val"><span id="dIpo">—</span> USDC</div>
+        </div>
+      </div>
+
+      <div id="dChartWrap">
+        <div class="d-section-label mono">Share price vs NAV · 1D</div>
+        <div class="vm-chart" id="dChart"></div>
+      </div>
+
+      <div id="dHoldWrap">
+        <div class="d-section-label mono">Holdings</div>
+        <ul class="vm-holds" id="dHoldings"></ul>
+      </div>
+
+      <div id="dCharterWrap">
+        <div class="mono" style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:10px;">On-chain charter</div>
+        <ul class="charter-rules" id="dCharterList"></ul>
+      </div>
+
+      <div id="dEnsWrap">
+        <div class="d-section-label mono">ENS records</div>
+        <ul class="charter-rules vm-ens" id="dEns"></ul>
+      </div>
+
+      <a class="drawer-cta" id="drawerTradeBtn" href="https://vouchmarket.vercel.app/" target="_blank" rel="noopener">Open Uniswap v4 pool quote (Sepolia)</a>
+    </div>
+  </div>
+
+</body>
+</html>
