@@ -71,6 +71,21 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
   };
 }
 
+// This tab's last load, kept 10 minutes: a reload paints the real page at once, in the shape fresh data
+// will have, so nothing moves when the fresh read lands. Values stay the API's own; the page keeps their asOf.
+const SNAPSHOT_MS = 10 * 60 * 1000;
+export const snapshot = {
+  read(key) {
+    try {
+      const s = JSON.parse(sessionStorage.getItem("vm:" + key) ?? "null");
+      return s && s.api === API && Date.now() - s.at < SNAPSHOT_MS ? s.value : null;
+    } catch { return null; }
+  },
+  write(key, value) {
+    try { sessionStorage.setItem("vm:" + key, JSON.stringify({ at: Date.now(), api: API, value })); } catch { /* storage blocked or full */ }
+  },
+};
+
 // Re-reads the leaderboard so derived fields (spyReturnPct, navUsd) match the API exactly.
 export async function refreshListed(state) {
   const r = await get("/agents?status=listed");
@@ -686,30 +701,73 @@ export function popIn(el, { delay = 0, duration = 220 } = {}) {
     : el.animate([{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "scale(1)" }], { duration, delay, easing: EASE_OUT, fill: "backwards" });
 }
 
-// Types text into el; resolves when done. A newer call on the same element cancels the older one.
+// Types text into el without moving layout: the whole text is laid out at once, then revealed line by line
+// with an animated clip-path while a caret rides the reveal edge on transforms. Resolves when done; a newer
+// call on the same element cancels the older one. The caret is a .vm-caret in el's parent, styled by the page.
 const typing = new WeakMap();
 export function typeText(el, text, { cps = 160, onStart } = {}) {
   typing.get(el)?.();
-  if (reducedMotion() || !text) {
-    el.textContent = text;
+  el.textContent = text;
+  if (reducedMotion() || !text || !el.isConnected) {
     return el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }).finished.catch(() => {});
   }
-  let raf = 0, cancelled = false;
+  const lines = lineBoxes(el);
+  const host = el.parentElement;
+  if (!lines.length || !host) return Promise.resolve();
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  const hb = host.getBoundingClientRect(), eb = el.getBoundingClientRect();
+  const dx = eb.left - hb.left - host.clientLeft, dy = eb.top - hb.top - host.clientTop;
+  const total = lines.reduce((sum, l) => sum + (l.right - l.left), 0) || 1;
+  const offsets = [0];
+  for (const l of lines) offsets.push(Math.min(1, offsets.at(-1) + (l.right - l.left) / total));
+  const stair = (k) => {
+    const pts = [[0, lines[0].top]];
+    lines.forEach((l, j) => { const x = j < k ? l.right : l.left; pts.push([x, l.top], [x, l.bottom]); });
+    pts.push([0, lines.at(-1).bottom]);
+    return "polygon(" + pts.map(([x, y]) => x.toFixed(1) + "px " + y.toFixed(1) + "px").join(", ") + ")";
+  };
+  const clipFrames = lines.map((_, k) => ({ offset: offsets[k], clipPath: stair(k) }));
+  clipFrames.push({ offset: 1, clipPath: stair(lines.length) });
+  const caret = document.createElement("span");
+  caret.className = "vm-caret";
+  caret.setAttribute("aria-hidden", "true");
+  host.appendChild(caret);
+  const ch = caret.offsetHeight || 14;
+  const at = (x, l) => "translate(" + (dx + x).toFixed(1) + "px, " + (dy + l.top + (l.bottom - l.top - ch) / 2).toFixed(1) + "px)";
+  const caretFrames = lines.flatMap((l, k) => [{ offset: offsets[k], transform: at(l.left, l) }, { offset: offsets[k + 1], transform: at(l.right, l) }]);
+  caretFrames[caretFrames.length - 1].offset = 1;
+  const duration = (text.length / cps) * 1000;
+  el.setAttribute("data-vm-typing", "");
+  onStart?.();
+  const reveal = el.animate(clipFrames, { duration, easing: "linear", fill: "backwards" });
+  const ride = caret.animate(caretFrames, { duration, easing: "linear", fill: "both" });
   return new Promise((resolve) => {
-    typing.set(el, () => { cancelled = true; cancelAnimationFrame(raf); el.textContent = text; el.removeAttribute("data-vm-typing"); resolve(); });
-    el.setAttribute("data-vm-typing", "");
-    el.textContent = "";
-    onStart?.();
-    const t0 = performance.now();
-    const frame = (now) => {
-      if (cancelled) return;
-      const n = Math.min(text.length, Math.floor(((now - t0) / 1000) * cps));
-      if (el.textContent.length !== n) el.textContent = text.slice(0, n);
-      if (n < text.length) raf = requestAnimationFrame(frame);
-      else { el.removeAttribute("data-vm-typing"); typing.delete(el); resolve(); }
-    };
-    raf = requestAnimationFrame(frame);
+    const finish = () => { caret.remove(); el.removeAttribute("data-vm-typing"); typing.delete(el); resolve(); };
+    typing.set(el, () => { reveal.cancel(); ride.cancel(); finish(); });
+    reveal.finished.then(finish, () => {});
   });
+}
+
+// Ends a typeText in progress on el at once, showing its whole text.
+export function stopTyping(el) { typing.get(el)?.(); }
+
+// The visible line boxes of el's text, relative to its border box, one per line.
+function lineBoxes(el) {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const b = el.getBoundingClientRect();
+  const maxRight = el.clientLeft + el.clientWidth, maxBottom = el.clientTop + el.clientHeight;
+  const lines = [];
+  for (const r of range.getClientRects()) {
+    if (r.width < 0.5) continue;
+    const top = r.top - b.top, bottom = r.bottom - b.top;
+    if (top >= maxBottom - 1) continue;
+    const left = Math.max(0, r.left - b.left), right = Math.min(maxRight, r.right - b.left);
+    const same = lines.find((l) => Math.abs(l.top - top) < 2);
+    if (same) { same.left = Math.min(same.left, left); same.right = Math.max(same.right, right); }
+    else lines.push({ top, bottom: Math.min(bottom, maxBottom), left, right });
+  }
+  return lines.sort((x, y) => x.top - y.top);
 }
 
 /* ─────────────────────── Charts ─────────────────────── */
