@@ -1172,12 +1172,12 @@
           <!-- Packets: one per real event, under the nodes so the gate hides them while it checks -->
           <g id="circuitPackets"></g>
 
-          <!-- Node 1: Uniswap v4 Pool -->
+          <!-- Node 1: the agent's treasury, where a trade's USDC leaves and returns (ids keep Juice's pool names) -->
           <g id="poolGroup">
             <rect id="nodePool" class="circuit-node-box active-lime" x="10" y="20" width="100" height="60"/>
             <rect id="poolFlash" class="node-flash" x="10.6" y="20.6" width="98.8" height="58.8"/>
-            <text x="60" y="45" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Uniswap v4</text>
-            <text id="poolSub" x="60" y="62" fill="#857984" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">SHARE POOL</text>
+            <text x="60" y="45" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Treasury</text>
+            <text id="poolSub" x="60" y="62" fill="#857984" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">ONE PER AGENT</text>
           </g>
 
           <!-- Node 2: Charter Gate -->

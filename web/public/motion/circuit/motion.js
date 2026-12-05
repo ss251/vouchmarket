@@ -182,8 +182,10 @@ function tintSub(el, color, hold = 800) {
   clearTimeout(el._tint);
   el._tint = setTimeout(() => el.setAttribute("fill", COLOR.muted), hold);
 }
-function resetSubs(halted) {
-  sub(C.sub.pool, halted ? "HALTED" : "SHARE POOL", halted ? COLOR.red : COLOR.muted);
+// A stock trade moves the treasury's USDC, never the share pool's, so the first node names whose treasury acted.
+const nodeLabel = (s) => (s.length > 14 ? s.slice(0, 13) + "…" : s);
+function resetSubs(halted, agent) {
+  sub(C.sub.pool, halted ? "HALTED" : agent ? nodeLabel(agent) : "ONE PER AGENT", halted ? COLOR.red : COLOR.muted);
   sub(C.sub.gate, "ON-CHAIN", COLOR.lime);
   sub(C.sub.holders, "NAV FLOOR CIRCUIT", COLOR.muted);
 }
@@ -306,7 +308,7 @@ async function fxFill(b, signal) {
   const buy = b.side !== "sell";
   wires(buy ? { poolGate: "fwd", gateStocks: "fwd" } : { poolGate: "rev", gateStocks: "rev" });
   nodes({ pool: "lime", gate: "lime", stocks: "lime" });
-  resetSubs(false);
+  resetSubs(false, b.agent);
   sub(C.sub.stocks, b.symbol, COLOR.muted);
   if (!animateCircuit()) {
     flashNode(buy ? "stocks" : "pool", "lime", { duration: 200 });
@@ -335,7 +337,7 @@ async function fxRefuse(b, signal) {
   // A halted treasury's gate is already shut when the trade reaches it.
   const gate = b.halted ? "red" : "lime";
   nodes(buy ? { pool: b.halted ? "red" : "lime", gate } : { stocks: "lime", gate, pool: b.halted ? "red" : null });
-  resetSubs(b.halted);
+  resetSubs(b.halted, b.agent);
   if (b.halted) sub(C.sub.gate, "HALTED", COLOR.red);
   sub(C.sub.stocks, b.symbol || "", buy ? COLOR.dim : COLOR.muted);
   const impact = () => {
@@ -371,7 +373,7 @@ async function fxHeld(b, signal) {
   const buy = b.side !== "sell";
   wires(buy ? { poolGate: "fwd" } : { gateStocks: "rev" });
   nodes(buy ? { pool: "lime", gate: "lime" } : { stocks: "lime", gate: "lime" });
-  resetSubs(false);
+  resetSubs(false, b.agent);
   sub(C.sub.gate, "HELD", COLOR.muted);
   sub(C.sub.stocks, b.symbol || "", COLOR.muted);
   if (!animateCircuit()) return;
@@ -482,7 +484,7 @@ const stepFor = (code) => (LIMIT_CODES.has(code) ? "limit" : ASSET_CODES.has(cod
 function fillBeat(t) {
   const label = labelOf(t.agent);
   return {
-    kind: "fill", key: "settled", time: t.time, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
+    kind: "fill", key: "settled", time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
     tag: "SETTLED", tone: "lime",
     html: "<strong>" + esc(label) + "</strong> " + (t.side === "sell" ? "sold" : "bought") + " " + fixed(t.quantity, 4) + " " + esc(t.symbol) +
       " for " + usdTrim(t.notionalUsd) + " USDC at " + money(t.fillPriceUsd, 2) + ".",
@@ -493,7 +495,7 @@ function refuseBeat(t) {
   const label = labelOf(t.agent);
   const r = t.refusal || {};
   return {
-    kind: "refuse", key: stepFor(r.code), time: t.time, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
+    kind: "refuse", key: stepFor(r.code), time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
     tag: "REVERTED", tone: "red", halted: r.code === "agent_halted",
     html: "<strong>" + esc(label) + "</strong> tried to " + esc(t.side) + " " + money(t.notionalUsd, 2) + " USDC of " + esc(t.symbol) +
       ". <strong>revert " + esc(formatRevert(r.revert, r.code)) + "</strong>",
@@ -503,7 +505,7 @@ function refuseBeat(t) {
 function heldBeat(t) {
   const label = labelOf(t.agent);
   return {
-    kind: "held", key: null, time: t.time, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
+    kind: "held", key: null, time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
     tag: "HELD", tone: "",
     html: "<strong>" + esc(label) + "</strong> asked to " + esc(t.side) + " " + money(t.notionalUsd, 2) + " USDC of " + esc(t.symbol) +
       ", above its automatic limit. It waits for approval.",
@@ -513,7 +515,7 @@ function heldBeat(t) {
 function deniedBeat(t) {
   const label = labelOf(t.agent);
   return {
-    kind: "denied", key: null, time: t.time, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
+    kind: "denied", key: null, time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
     tag: t.status === "expired" ? "EXPIRED" : "DENIED", tone: "red",
     html: "<strong>" + esc(label) + "</strong>'s held trade to " + esc(t.side) + " " + money(t.notionalUsd, 2) + " USDC of " + esc(t.symbol) +
       " was " + (t.status === "expired" ? "not approved in time" : "denied") + ".",
@@ -524,7 +526,7 @@ function treasuryBeat(r) {
   const label = labelOf(r.agent);
   const who = r.signerRole && r.signerRole !== "other" ? "its " + r.signerRole + "'s" : "a";
   return {
-    kind: "treasury", key: null, time: r.time, side: "buy", symbol: r.symbol || "", notional: null, limit: NaN,
+    kind: "treasury", key: null, time: r.time, agent: label, side: "buy", symbol: r.symbol || "", notional: null, limit: NaN,
     tag: "REVERTED", tone: "red",
     html: "<strong>" + esc(label) + "</strong>'s treasury refused " + who + " " + esc(r.call) + " call. <strong>revert " +
       esc(formatRevert(r.refusal && r.refusal.revert, r.refusal && r.refusal.code)) + "</strong>",
