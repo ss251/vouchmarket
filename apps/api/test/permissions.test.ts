@@ -130,8 +130,8 @@ class FakeChain implements PermissionChain {
   async blockNumber() {
     return this.head;
   }
-  async redemptions(q: { rootDelegator: Address; redeemer: Address; fromBlock: bigint; toBlock: bigint }) {
-    return this.logs.filter((l) => l.rootDelegator === q.rootDelegator && l.redeemer === q.redeemer && l.blockNumber >= q.fromBlock && l.blockNumber <= q.toBlock);
+  async redemptions(q: { rootDelegator: Address; fromBlock: bigint; toBlock: bigint }) {
+    return this.logs.filter((l) => l.rootDelegator === q.rootDelegator && l.blockNumber >= q.fromBlock && l.blockNumber <= q.toBlock);
   }
 }
 

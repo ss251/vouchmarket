@@ -45,12 +45,16 @@ function GrantRow({ g, ticker, onRevoke, onUpgrade, busy }: { g: PermissionGrant
         <ul className="mt-2 space-y-1 text-[13px]">
           {g.trades.map((t) => (
             <li key={t.txHash} className="flex justify-between gap-2">
-              <span>Bought <span className="num">{fmtNum(Number(t.shares), 2)}</span> {ticker} for <span className="num">{fmtUsd(Number(t.spentUsd))}</span></span>
+              {t.movedUsd ? (
+                <span className="text-guard">Moved <span className="num">{fmtUsd(Number(t.movedUsd))}</span> to <span className="font-mono">{shortHex(t.movedTo?.[0] ?? g.session)}</span> outside a buy</span>
+              ) : (
+                <span>Bought <span className="num">{fmtNum(Number(t.shares), 2)}</span> {ticker} for <span className="num">{fmtUsd(Number(t.spentUsd))}</span></span>
+              )}
               <a className="num shrink-0 text-muted underline" href={`https://sepolia.etherscan.io/tx/${t.txHash}`} target="_blank" rel="noreferrer">{t.txHash.slice(0, 10)}…</a>
             </li>
           ))}
           {g.refusals.slice(0, 3).map((r) => (
-            <li key={r.at + r.amountUsd} className="text-guard">Refused <span className="num">{fmtUsd(Number(r.amountUsd))}</span>: {r.reason}</li>
+            <li key={r.at + r.amountUsd} className="text-guard">A request for <span className="num">{fmtUsd(Number(r.amountUsd))}</span> was refused: {r.reason}</li>
           ))}
         </ul>
       ) : null}
@@ -111,7 +115,9 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
 
   const picked = config?.agents.find((a) => a.address === choice);
   const target = picked ? picked.address : session.trim();
-  const validTarget = /^0x[0-9a-fA-F]{40}$/.test(target);
+  // An open delegation (MetaMask's ANY_BENEFICIARY) or the zero address would let anyone redeem the grant.
+  const open = /^0x0{36}(0a11|0000)$/i.test(target);
+  const validTarget = /^0x[0-9a-fA-F]{40}$/.test(target) && !open;
   const validAmount = Number(amount) > 0;
 
   async function grant() {
@@ -147,7 +153,7 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
     try {
       setState({ kind: "busy", step: "Connecting your wallet" });
       const who = await browserWallet.connect();
-      const hashes = await revokePermission(browserWallet, base, who, g.id, (step) => setState({ kind: "busy", step }));
+      const hashes = await revokePermission(browserWallet, base, g, (step) => setState({ kind: "busy", step }));
       setState({ kind: "done", text: "Revoked on-chain. The agent can spend nothing more with it.", hashes });
       await refresh();
     } catch (e) {
@@ -170,6 +176,7 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
             <option value={OTHER}>Another agent&apos;s key…</option>
           </select>
         ) : null}
+        {!picked && open ? <p className="mt-1 text-[13px] text-guard">That is an open delegation anyone can redeem. Name the agent&apos;s own session key.</p> : null}
         {!picked ? (
           <input id={config?.agents.length ? "perm-session" : "perm-agent"} aria-label="Agent's session key" placeholder="0x… the agent's session key" value={session} onChange={(e) => setSession(e.target.value.trim())} className="mt-1 h-11 w-full rounded-xl border border-line bg-bg px-3 font-mono text-[13px] outline-none focus:border-ink" />
         ) : null}
@@ -189,9 +196,10 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
 
         <div className="mt-4 space-y-1.5 rounded-xl bg-surface-2 px-3 py-3 text-[13px]">
           <div className="flex justify-between gap-3"><span className="text-muted">Enforced on-chain</span><span className="text-right">cap, end time, revocation</span></div>
-          <div className="flex justify-between gap-3"><span className="text-muted">The agent can</span><span className="text-right">buy {ticker} for you; shares go to your wallet</span></div>
+          <div className="flex justify-between gap-3"><span className="text-muted">VouchMarket will</span><span className="text-right">prepare buys of {ticker} that settle in your wallet</span></div>
           <div className="flex justify-between gap-3"><span className="text-muted">Standard</span><span className="text-right">ERC-7715, MetaMask 13.23+</span></div>
         </div>
+        <p className="mt-2 text-[12px] text-muted" data-testid="permission-scope">On-chain the key can move up to the whole cap anywhere, not only into {ticker} buys. Grant only an agent you trust, and revoke when you are done.</p>
 
         <button type="button" onClick={grant} disabled={!validTarget || !validAmount || busy} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-40">
           {busy ? state.step : "Grant permission in wallet"}
@@ -201,7 +209,7 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
         {grants.length ? (
           <div className="mt-5 border-t border-line pt-3">
             <h3 className="text-[14px] font-semibold">Your permissions</h3>
-            <ul className="divide-y divide-line">{grants.map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} onUpgrade={upgrade} busy={busy} />)}</ul>
+            <ul className="divide-y divide-line">{[...new Map(grants.map((g) => [g.id, g])).values()].map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} onUpgrade={upgrade} busy={busy} />)}</ul>
           </div>
         ) : null}
         <p className="mt-3 text-[12px] text-muted">MetaMask&apos;s DelegationManager enforces the cap and the end time and stops the agent the moment you revoke. VouchMarket only prepares buys of {ticker} that settle in your wallet, in one transaction.</p>

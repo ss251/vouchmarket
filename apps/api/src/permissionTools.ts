@@ -10,6 +10,8 @@ import type { Dispatch } from "./mcp.ts";
 export const PERMISSION_TOOLS = ["permissions", "prepare_permission_buy"] as const;
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/** Preparing a buy reads the chain and may record a refusal, like every other prepare tool here. */
+const PREPARE = { ...READ_ONLY, idempotentHint: false, openWorldHint: true } as const;
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "an Ethereum address");
 
 export function registerPermissionTools(server: McpServer, label: string, name: string, dispatch: Dispatch, answer: (r: { status: number; body: unknown }, pick?: (d: unknown) => unknown) => CallToolResult): void {
@@ -39,7 +41,7 @@ export function registerPermissionTools(server: McpServer, label: string, name: 
         amountUsd: z.string().regex(/^\d+(\.\d+)?$/).describe("tUSDC to spend, such as 25."),
         slippageBps: z.number().int().min(1).max(1000).optional().describe("Slippage in basis points; default 100."),
       }),
-      annotations: READ_ONLY,
+      annotations: PREPARE,
     },
     async ({ permissionId, amountUsd, slippageBps }) => answer(await dispatch("POST", `/v1/permissions/${permissionId}/buys/prepare`, { agent: label, amountUsd, ...(slippageBps === undefined ? {} : { slippageBps }) })),
   );

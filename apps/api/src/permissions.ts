@@ -24,6 +24,7 @@ import {
   GrantTermsError,
   hashDelegation,
   isDelegatedTo,
+  nonceEnforcerAbi,
   periodEnforcerAbi,
   periodTerms,
   redeemCalldata,
@@ -75,6 +76,17 @@ const QUOTE_DECIMALS = 6;
 /** Grants longer than this are refused: the point is a time-boxed permission. */
 export const MAX_DURATION_SECONDS = 30 * 86_400;
 const MAX_GRANTS_PER_PRINCIPAL = 25;
+/** The same limit for one session account: a stranger cannot fill the store from one address. */
+const MAX_GRANTS_PER_SESSION = 25;
+/** The whole store's limit; well past any plausible number of real principals. */
+const MAX_RECORDS = 1_000;
+/** A block number this far past the last read comes from another chain or a broken node, not from a new block. */
+const MAX_HEAD_JUMP = 1_000n;
+/** Blocks at the very tip are not searched: a lagging node could return an empty answer and hide a redemption. */
+const SYNC_CONFIRMATIONS = 5n;
+/** MetaMask's ANY_BENEFICIARY: an open delegation, which anyone can redeem. */
+const ANY_BENEFICIARY: Address = "0x0000000000000000000000000000000000000a11";
+const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 const TRADE_DEADLINE_SECONDS = 600;
 /** How far back a new grant's redemptions are searched, and how many blocks one sync may cover. */
 const LOOKBACK_BLOCKS = 300n;
@@ -102,8 +114,8 @@ export interface PermissionChain {
   receipt(hash: Hex): Promise<{ status: "success" | "reverted"; blockNumber: bigint; logs: ReadonlyArray<{ address: Address; topics: readonly Hex[]; data: Hex }> } | null>;
   blockTime(number: bigint): Promise<number>;
   blockNumber(): Promise<bigint>;
-  /** The DelegationManager's RedeemedDelegation logs for this principal and session account; \`toBlock - fromBlock\` stays under 1,000. */
-  redemptions(q: { rootDelegator: Address; redeemer: Address; fromBlock: bigint; toBlock: bigint }): Promise<Array<{ txHash: Hex; blockNumber: bigint; delegationHash: Hex }>>;
+  /** The DelegationManager's RedeemedDelegation logs for this principal, whoever redeemed; \`toBlock - fromBlock\` stays under 1,000. */
+  redemptions(q: { rootDelegator: Address; fromBlock: bigint; toBlock: bigint }): Promise<Array<{ txHash: Hex; blockNumber: bigint; delegationHash: Hex }>>;
 }
 
 export function viemPermissionChain(client: PublicClient): PermissionChain {
@@ -131,9 +143,9 @@ export function viemPermissionChain(client: PublicClient): PermissionChain {
       return Number((await client.getBlock({ blockNumber: number })).timestamp);
     },
     blockNumber: () => client.getBlockNumber({ cacheTime: 0 }),
-    async redemptions({ rootDelegator, redeemer, fromBlock, toBlock }) {
+    async redemptions({ rootDelegator, fromBlock, toBlock }) {
       const event = delegationManagerAbi.find((x) => x.type === "event" && x.name === "RedeemedDelegation")!;
-      const logs = await client.getLogs({ address: DELEGATION_MANAGER, event: event as never, args: { rootDelegator, redeemer } as never, fromBlock, toBlock, strict: true } as never);
+      const logs = await client.getLogs({ address: DELEGATION_MANAGER, event: event as never, args: { rootDelegator } as never, fromBlock, toBlock, strict: true } as never);
       return (logs as unknown as Array<{ transactionHash: Hex; blockNumber: bigint; args: { delegation: Delegation } }>).map((l) => ({ txHash: l.transactionHash, blockNumber: l.blockNumber, delegationHash: hashDelegation(l.args.delegation) }));
     },
   };
@@ -150,6 +162,9 @@ export interface PermissionRecord {
   context: Hex;
   delegationManager: Address;
   agent: string | null;
+  /** The delegator and delegate the context decodes to, kept here so lists and counts need no decode. */
+  principal?: Address;
+  session?: Address;
   grantedAt: string;
   trades: PermissionTrade[];
   refusals?: PermissionRefusal[];
@@ -190,11 +205,19 @@ export class FilePermissionRecords extends MemoryPermissionRecords {
       // No file yet: start empty.
     }
   }
+  private written = "";
+
   override put(record: PermissionRecord) {
+    const before = JSON.stringify(this.byId.get(record.id.toLowerCase()));
     super.put(record);
+    const after = JSON.stringify(record);
+    if (after === before) return;
+    const all = JSON.stringify(this.list(), null, 1);
+    if (all === this.written) return;
     const tmp = this.path + ".tmp";
-    writeFileSync(tmp, JSON.stringify(this.list(), null, 1));
+    writeFileSync(tmp, all);
     renameSync(tmp, this.path);
+    this.written = all;
   }
 }
 
@@ -214,6 +237,8 @@ interface LiveState {
   revoked: boolean;
   available: bigint;
   principalReady: boolean;
+  /** The principal bumped the NonceEnforcer nonce, which revokes every grant signed under the old one. */
+  nonceStale: boolean;
   readAt: number;
 }
 
@@ -291,26 +316,58 @@ export class PermissionService {
       throw badRequest("delegationManager", `Only MetaMask's DelegationManager ${DELEGATION_MANAGER} on Sepolia is accepted.`);
     }
     const { delegation, terms } = this.parse(body);
+    if (same(delegation.delegate, ANY_BENEFICIARY) || same(delegation.delegate, ZERO_ADDRESS)) {
+      throw badRequest("context", "The permission must name one session account. An open delegation, which anyone can redeem, is refused.");
+    }
     const id = hashDelegation(delegation);
     const existing = this.records.get(id);
-    if (existing) return this.view(existing);
+    if (existing) return this.reregister(existing);
 
     if (!same(terms.token, this.token)) throw badRequest("context", "The permission must be for tUSDC, the market's quote token.");
     if (terms.expiry === null) throw badRequest("context", "The permission needs an expiry, so it is time-boxed.");
     const now = this.nowSeconds();
+    if (terms.startTime < now - 86_400 || terms.startTime > now + MAX_DURATION_SECONDS) throw badRequest("context", "The permission's start time must be within a day of now and no more than 30 days out.");
     if (terms.expiry <= now) throw new ApiException("expired", "This permission has already expired.");
-    if (terms.expiry - Math.max(now, terms.startTime) > MAX_DURATION_SECONDS) throw badRequest("context", "A permission may last at most 30 days.");
+    if (terms.expiry > now + MAX_DURATION_SECONDS) throw badRequest("context", "A permission may last at most 30 days.");
+    if (terms.periodSeconds !== null && terms.periodSeconds <= 0) throw badRequest("context", "The permission's period must be longer than zero.");
+    if (terms.periodSeconds !== null && terms.expiry - terms.startTime > terms.periodSeconds) throw badRequest("context", "The permission may cover one period only: its cap would renew before it expires.");
+    const known = Object.values(ENFORCERS).map((a) => a.toLowerCase());
+    if (delegation.caveats.some((c) => known.includes(c.enforcer.toLowerCase()) && c.args !== "0x")) {
+      throw badRequest("context", "MetaMask's own caveats must not carry arguments: its enforcers ignore them.");
+    }
     if (terms.redeemers && !terms.redeemers.some((r) => same(r, delegation.delegate))) throw badRequest("context", "The session account is not among the permission's redeemers.");
-    if (this.records.list().filter((r) => same(this.parse(r).delegation.delegator, delegation.delegator)).length >= MAX_GRANTS_PER_PRINCIPAL) {
+    if (this.records.list().length >= MAX_RECORDS) throw new ApiException("unavailable", "This API holds no room for more permissions.");
+    const stored = this.records.list();
+    if (stored.filter((r) => this.named(r, "principal") && same(this.named(r, "principal")!, delegation.delegator)).length >= MAX_GRANTS_PER_PRINCIPAL) {
       throw badRequest("context", `A principal may register at most ${MAX_GRANTS_PER_PRINCIPAL} permissions.`);
+    }
+    if (stored.filter((r) => this.named(r, "session") && same(this.named(r, "session")!, delegation.delegate)).length >= MAX_GRANTS_PER_SESSION) {
+      throw badRequest("context", `A session account may hold at most ${MAX_GRANTS_PER_SESSION} permissions.`);
     }
     if (agentName !== null) await this.agentNamed(agentName);
     await this.verifySignature(delegation);
 
     const head = await this.o.chain.blockNumber();
-    const record: PermissionRecord = { id, context: body.context, delegationManager: DELEGATION_MANAGER, agent: agentName, grantedAt: new Date(this.o.clock.now()).toISOString(), trades: [], scannedTo: Number(head > LOOKBACK_BLOCKS ? head - LOOKBACK_BLOCKS : 0n) };
+    const record: PermissionRecord = { id, context: body.context, delegationManager: DELEGATION_MANAGER, agent: agentName, principal: delegation.delegator, session: delegation.delegate, grantedAt: new Date(this.o.clock.now()).toISOString(), trades: [], scannedTo: Number(head > LOOKBACK_BLOCKS ? head - LOOKBACK_BLOCKS : 0n) };
+    const grant = await this.view(record);
     this.records.put(record);
-    return this.view(record);
+    return grant;
+  }
+
+  /** One of a record's stored fields, decoding the context for a record written before they were stored. */
+  private named(record: PermissionRecord, field: "principal" | "session"): Address | null {
+    if (field === "principal" ? record.principal : record.session) return (field === "principal" ? record.principal : record.session)!;
+    try {
+      const { delegation } = this.parse(record);
+      return field === "principal" ? delegation.delegator : delegation.delegate;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Registering the same grant again returns it unchanged: the context is public, so anyone could otherwise retarget the agent limit. */
+  private async reregister(existing: PermissionRecord): Promise<PermissionGrant> {
+    return this.view(existing);
   }
 
   /** The DelegationManager's own check: ERC-1271 for a smart account, ECDSA for a plain key. */
@@ -331,14 +388,20 @@ export class PermissionService {
     const ttl = this.o.statusTtlMs ?? 10_000;
     if (!fresh && cached && this.o.clock.now() - cached.readAt < ttl) return cached;
     const latest = await this.o.chain.blockNumber().catch(() => 0n);
-    if (latest > this.head) this.head = latest;
+    if (this.head === 0n || (latest > this.head && latest - this.head <= MAX_HEAD_JUMP)) this.head = latest > this.head ? latest : this.head;
+    else if (latest - this.head > MAX_HEAD_JUMP) console.error(`permissions: ignoring a block number ${latest} past the last read; another chain or a broken node answered`);
     const at = this.head > 0n ? { blockNumber: this.head } : {};
-    const [revoked, available] = await Promise.all([
+    const { delegation } = this.parse(record);
+    const [revoked, available, nonceNow] = await Promise.all([
       this.o.chain.read({ address: DELEGATION_MANAGER, abi: delegationManagerAbi as unknown as Abi, functionName: "disabledDelegations", args: [record.id], ...at }) as Promise<boolean>,
-      this.o.chain.read({ address: ENFORCERS.ERC20PeriodTransferEnforcer, abi: periodEnforcerAbi as unknown as Abi, functionName: "getAvailableAmount", args: [record.id, DELEGATION_MANAGER, periodTerms(this.parse(record).delegation.caveats)], ...at }) as Promise<readonly [bigint, boolean, bigint]>,
+      this.o.chain.read({ address: ENFORCERS.ERC20PeriodTransferEnforcer, abi: periodEnforcerAbi as unknown as Abi, functionName: "getAvailableAmount", args: [record.id, DELEGATION_MANAGER, periodTerms(delegation.caveats)], ...at }) as Promise<readonly [bigint, boolean, bigint]>,
+      terms.nonce === null
+        ? Promise.resolve<bigint | null>(null)
+        : (this.o.chain.read({ address: ENFORCERS.NonceEnforcer, abi: nonceEnforcerAbi as unknown as Abi, functionName: "currentNonce", args: [DELEGATION_MANAGER, delegation.delegator], ...at }) as Promise<bigint>).catch(() => null),
     ]);
-    const principalReady = canBeSpentFrom(await this.o.chain.code(this.parse(record).delegation.delegator));
-    const s = { revoked, available: available[0] > terms.amount ? terms.amount : available[0], principalReady, readAt: this.o.clock.now() };
+    const principalReady = canBeSpentFrom(await this.o.chain.code(delegation.delegator));
+    const nonceStale = nonceNow !== null && nonceNow !== terms.nonce;
+    const s = { revoked: revoked || nonceStale, available: available[0] > terms.amount ? terms.amount : available[0], principalReady, nonceStale, readAt: this.o.clock.now() };
     this.live.set(record.id, s);
     await this.syncTrades(record.id).catch(() => undefined);
     return s;
@@ -350,20 +413,25 @@ export class PermissionService {
     if (!record) return;
     const { delegation } = this.parse(record);
     const head = await this.o.chain.blockNumber();
-    let from = BigInt(record.scannedTo ?? 0) + 1n;
-    let current = record;
-    for (let i = 0; i < MAX_SYNC_RANGES && from <= head; i++) {
-      const to = from + LOG_RANGE > head ? head : from + LOG_RANGE;
-      const found = await this.o.chain.redemptions({ rootDelegator: delegation.delegator, redeemer: delegation.delegate, fromBlock: from, toBlock: to });
+    const safe = head > SYNC_CONFIRMATIONS ? head - SYNC_CONFIRMATIONS : 0n;
+    const from0 = BigInt(record.scannedTo ?? 0) + 1n;
+    let from = from0;
+    let scannedTo = record.scannedTo ?? 0;
+    const trades = [...record.trades];
+    for (let i = 0; i < MAX_SYNC_RANGES && from <= safe; i++) {
+      const to = from + LOG_RANGE > safe ? safe : from + LOG_RANGE;
+      const found = await this.o.chain.redemptions({ rootDelegator: delegation.delegator, fromBlock: from, toBlock: to });
       for (const r of found) {
-        if (!same(r.delegationHash, id) || current.trades.some((t) => same(t.txHash, r.txHash))) continue;
-        const trade = await this.tradeFrom(current, r.txHash).catch(() => null);
-        if (trade) current = { ...current, trades: [...current.trades, trade].sort((a, b) => a.blockNumber - b.blockNumber) };
+        if (!same(r.delegationHash, id) || trades.some((t) => same(t.txHash, r.txHash))) continue;
+        const trade = await this.tradeFrom(record, r.txHash).catch(() => null);
+        if (trade) trades.push(trade);
       }
-      current = { ...current, scannedTo: Number(to) };
+      scannedTo = Number(to);
       from = to + 1n;
     }
-    this.records.put(current);
+    if (from === from0) return;
+    const fresh = this.records.get(id) ?? record;
+    this.records.put({ ...fresh, trades: trades.sort((a, b) => a.blockNumber - b.blockNumber), scannedTo });
   }
 
   private statusOf(terms: GrantTerms, s: LiveState): PermissionStatus {
@@ -411,10 +479,16 @@ export class PermissionService {
 
   async list(filter: { principal?: string; session?: string; agent?: string }): Promise<PermissionGrant[]> {
     const picked = this.records.list().filter((r) => {
-      const d = this.parse(r).delegation;
-      return (!filter.principal || same(d.delegator, filter.principal)) && (!filter.session || same(d.delegate, filter.session)) && (!filter.agent || r.agent === null || r.agent === filter.agent);
+      const principal = this.named(r, "principal");
+      const session = this.named(r, "session");
+      return (!filter.principal || (principal !== null && same(principal, filter.principal))) && (!filter.session || (session !== null && same(session, filter.session))) && (!filter.agent || r.agent === null || r.agent === filter.agent);
     });
-    const grants = await Promise.all(picked.map((r) => this.view(r)));
+    const settled = await Promise.allSettled(picked.map((r) => this.view(r)));
+    const grants: PermissionGrant[] = [];
+    for (const [i, s] of settled.entries()) {
+      if (s.status === "fulfilled") grants.push(s.value);
+      else console.error(`permissions: skipping ${picked[i]!.id}, whose state could not be read:`, s.reason instanceof Error ? s.reason.message : s.reason);
+    }
     return grants.sort((a, b) => b.grantedAt.localeCompare(a.grantedAt) || a.id.localeCompare(b.id));
   }
 
@@ -460,6 +534,7 @@ export class PermissionService {
     } catch (e) {
       if (e instanceof ApiException && REFUSALS_KEPT.has(e.code)) {
         const latest = this.records.get(record.id) ?? record;
+        // Re-read above: a trade synced while the buy was prepared must not be overwritten by this refusal.
         const refusal: PermissionRefusal = { at: new Date(this.o.clock.now()).toISOString(), agent: agentName, amountUsd: request.amountUsd, code: e.code, reason: e.message };
         this.records.put({ ...latest, refusals: [refusal, ...(latest.refusals ?? [])].slice(0, 10) });
       }
@@ -548,7 +623,8 @@ export class PermissionService {
     if (!isHex(txHash) || txHash.length !== 66) throw badRequest("txHash", "txHash must be a transaction hash.");
     if (!record.trades.some((t) => same(t.txHash, txHash))) {
       const trade = await this.tradeFrom(record, txHash);
-      this.records.put({ ...record, trades: [...record.trades, trade].sort((a, b) => a.blockNumber - b.blockNumber) });
+      const fresh = this.records.get(record.id) ?? record;
+      if (!fresh.trades.some((t) => same(t.txHash, txHash))) this.records.put({ ...fresh, trades: [...fresh.trades, trade].sort((a, b) => a.blockNumber - b.blockNumber) });
     }
     return this.view(this.records.get(record.id)!, true);
   }
@@ -562,6 +638,8 @@ export class PermissionService {
     let redeemed = false;
     let spent = 0n;
     let shares = 0n;
+    let moved = 0n;
+    const movedTo = new Set<Address>();
     let shareToken: Address | null = null;
     const agents = (await Promise.all((await this.o.store.agents()).map((a) => this.o.store.agent(a.name)))).filter((a): a is Agent => a !== null);
     for (const log of receipt.logs) {
@@ -577,7 +655,13 @@ export class PermissionService {
       try {
         const ev = decodeEventLog({ abi: erc20Abi, data: log.data, topics: log.topics as [Hex, ...Hex[]] });
         if (ev.eventName !== "Transfer") continue;
-        if (same(log.address, terms.token) && same(ev.args.from, delegation.delegator) && same(ev.args.to, UNIVERSAL_ROUTER)) spent += ev.args.value;
+        if (same(log.address, terms.token) && same(ev.args.from, delegation.delegator)) {
+          if (same(ev.args.to, UNIVERSAL_ROUTER)) spent += ev.args.value;
+          else {
+            moved += ev.args.value;
+            movedTo.add(ev.args.to);
+          }
+        }
         const listed = agents.find((a) => same(a.share.token, log.address));
         if (listed && same(ev.args.to, delegation.delegator)) {
           shares += ev.args.value;
@@ -595,6 +679,7 @@ export class PermissionService {
       agent: agent?.name ?? "unknown",
       spentUsd: usd(spent),
       shares: quantity(shares, 18),
+      ...(moved > 0n ? { movedUsd: usd(moved), movedTo: [...movedTo] } : {}),
       at: iso(await this.o.chain.blockTime(receipt.blockNumber)),
     };
   }

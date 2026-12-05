@@ -8,8 +8,10 @@
 
 import { PermissionRequestError, requestGrant, type Eip1193 } from "../../packages/permissions/src/request.ts";
 import type { PermissionGrant, PermissionsConfig } from "../../packages/permissions/src/types.ts";
+import { decodeContext, disableDelegationCalldata } from "../../packages/permissions/src/delegation.ts";
+import { DELEGATION_MANAGER } from "../../packages/permissions/src/sepolia.ts";
 import type { PreparedTransactions } from "./api-types";
-import { connect, post, provider, sendAll } from "./wallet-api";
+import * as walletApi from "./wallet-api";
 
 export type { PermissionGrant, PermissionsConfig };
 export { PermissionRequestError };
@@ -23,7 +25,13 @@ export interface PermissionWallet {
   send(from: string, txs: PreparedTransactions["transactions"], onStep: (step: string) => void): Promise<string[]>;
 }
 
-export const browserWallet: PermissionWallet = { provider: () => provider() as Eip1193 | null, connect, send: sendAll };
+/** The wallet the wallet move (#1) rewires: it drops `provider`, so read it through the module and fall back to none. */
+function rawProvider(): Eip1193 | null {
+  const p = (walletApi as unknown as { provider?: () => unknown }).provider;
+  return typeof p === "function" ? ((p() as Eip1193 | null) ?? null) : null;
+}
+
+export const browserWallet: PermissionWallet = { provider: rawProvider, connect: walletApi.connect, send: walletApi.sendAll };
 
 const SEPOLIA = 11155111;
 const STORE = "vouchmarket.permissions.v1";
@@ -84,7 +92,7 @@ export async function restoreGrants(base: string, principal: string, agent: stri
   const missing = kept().filter((k) => k.principal.toLowerCase() === principal.toLowerCase() && k.agent === agent && !have.has(k.context.toLowerCase()));
   let restored = false;
   for (const k of missing) {
-    restored = (await post(base, "/v1/permissions", { context: k.context, delegationManager: k.delegationManager, agent: k.agent }).then(() => true).catch(() => false)) || restored;
+    restored = (await walletApi.post(base, "/v1/permissions", { context: k.context, delegationManager: k.delegationManager, agent: k.agent }).then(() => true).catch(() => false)) || restored;
   }
   return restored;
 }
@@ -121,19 +129,25 @@ export async function grantPermission(wallet: PermissionWallet, base: string, g:
     amount: toUnits(g.amountUsd, g.config.token.decimals),
     startTime,
     expiry,
-    justification: `Let ${g.sessionName} buy ${g.ticker} shares for you on VouchMarket with up to ${g.amountUsd} tUSDC until ${new Date(expiry * 1000).toUTCString()}. You can revoke it at any time.`,
+    justification: `Let ${g.sessionName} move up to ${g.amountUsd} tUSDC from your wallet until ${new Date(expiry * 1000).toUTCString()}. VouchMarket only prepares ${g.ticker} buys that settle in your wallet, but the chain does not hold the key to that. Grant only an agent you trust. You can revoke it at any time.`,
   });
-  keep({ principal: g.principal, context: granted.context, delegationManager: granted.delegationManager, agent: g.agent });
   onStep("Registering it with VouchMarket");
-  return post<PermissionGrant>(base, "/v1/permissions", { context: granted.context, delegationManager: granted.delegationManager, agent: g.agent });
+  const grant = await walletApi.post<PermissionGrant>(base, "/v1/permissions", { context: granted.context, delegationManager: granted.delegationManager, agent: g.agent });
+  keep({ principal: g.principal, context: granted.context, delegationManager: granted.delegationManager, agent: g.agent });
+  return grant;
 }
 
-/** Sends the principal's own disableDelegation; after it lands the agent can redeem nothing more. */
-export async function revokePermission(wallet: PermissionWallet, base: string, principal: string, id: string, onStep: (step: string) => void): Promise<string[]> {
+/**
+ * Sends the principal's own disableDelegation; after it lands the agent can redeem nothing more. The
+ * revocation is built from the grant this browser holds when the API cannot prepare one, so a grant the
+ * API has lost is still revocable from the card. MetaMask's own permission page revokes it too.
+ */
+export async function revokePermission(wallet: PermissionWallet, base: string, g: Pick<PermissionGrant, "id" | "principal" | "context">, onStep: (step: string) => void): Promise<string[]> {
   onStep("Preparing the revocation");
-  const prepared = await post<PreparedTransactions>(base, `/v1/permissions/${id}/revoke/prepare`, {});
-  const hashes = await wallet.send(principal, prepared.transactions, onStep);
-  await getJson<PermissionGrant>(base, `/v1/permissions/${id}`).catch(() => undefined);
+  const prepared = await walletApi.post<PreparedTransactions>(base, `/v1/permissions/${g.id}/revoke/prepare`, {}).catch(() => null);
+  const transactions = prepared?.transactions ?? [{ step: "revoke", description: "Revoke the agent's permission to spend your tUSDC.", to: DELEGATION_MANAGER, data: disableDelegationCalldata(decodeContext(g.context as `0x${string}`)[0]!), value: "0" }];
+  const hashes = await wallet.send(g.principal, transactions, onStep);
+  await getJson<PermissionGrant>(base, `/v1/permissions/${g.id}`).catch(() => undefined);
   return hashes;
 }
 

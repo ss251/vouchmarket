@@ -13,10 +13,15 @@ export const PERMISSION_STATUSES: readonly PermissionStatus[] = ["active", "sche
 export interface PermissionTrade {
   txHash: Hex;
   blockNumber: number;
-  /** The agent whose shares were bought, such as ai-bull.vouchmarket.eth. */
+  /** The agent whose shares were bought, such as ai-bull.vouchmarket.eth, or "unknown" for a redemption that bought nothing. */
   agent: string;
+  /** tUSDC the redemption paid into the buy's router. */
   spentUsd: string;
   shares: string;
+  /** tUSDC the principal's account moved somewhere else in the same transaction: the session key can spend
+   * the whole cap anywhere, so a trade with this set is not a buy. */
+  movedUsd?: string;
+  movedTo?: Address[];
   at: string;
 }
 

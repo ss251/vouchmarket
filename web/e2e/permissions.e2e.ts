@@ -48,7 +48,7 @@ test("a principal grants an agent a capped, time-boxed permission, sees its buy,
   // Started a minute back, so the grant is usable before the next block's time passes the clock.
   expect(r.permission.data["startTime"] as number).toBeLessThan(before);
 
-  const row = page.getByTestId("permission-row");
+  const row = page.getByTestId("permission-row").first();
   await expect(row).toContainText("$0.00 of $50.00 spent");
   await expect(row).toContainText("Active");
 
@@ -61,7 +61,7 @@ test("a principal grants an agent a capped, time-boxed permission, sees its buy,
   const revoke = await page.evaluate(() => (window as unknown as { __calls: { method: string; params: Array<{ to: string }> }[] }).__calls.filter((c) => c.method === "eth_sendTransaction").at(-1)!.params[0]);
   expect(revoke.to).toBe(DELEGATION_MANAGER);
   await expect(row).toContainText("Revoked");
-  await expect(row).toContainText("Refused $10.00: The principal revoked this permission.");
+  await expect(row).toContainText("A request for $10.00 was refused: The principal revoked this permission.");
   await expect(row.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 });
 
@@ -124,4 +124,28 @@ test("a grant from an account MetaMask did not upgrade asks for the upgrade, as 
   const batch = await page.evaluate(() => (window as unknown as { __calls: { method: string; params: Array<Record<string, unknown>> }[] }).__calls.find((c) => c.method === "wallet_sendCalls")!.params[0]);
   expect(batch).toMatchObject({ version: "2.0.0", chainId: "0xaa36a7", atomicRequired: true });
   expect((batch!["calls"] as Array<{ to: string; data: string }>)[0]).toMatchObject({ to: TUSDC, data: expect.stringMatching(/^0x70a08231/) });
+});
+
+test("the card says what the chain lets the key do, and refuses an open delegation", async ({ page, request }) => {
+  await request.post(`${MOCK}/__reset`);
+  await page.addInitScript(stubWallet);
+  await page.addInitScript(erc7715);
+  await page.goto("/agents/ai-bull");
+  const card = page.getByTestId("agent-permissions");
+  await expect(card.getByTestId("permission-scope")).toContainText("can move up to the whole cap anywhere, not only into AI-BULL buys");
+  await expect(card).not.toContainText("buy AI-BULL for you; shares go to your wallet");
+  await card.getByRole("combobox", { name: "Agent" }).selectOption("other");
+  await page.getByLabel("Agent's session key").fill("0x0000000000000000000000000000000000000a11");
+  await expect(card).toContainText("That is an open delegation anyone can redeem.");
+  await expect(card.getByRole("button", { name: "Grant permission in wallet" })).toBeDisabled();
+});
+
+test("a redemption that moved the money somewhere else reads as money moved, not a $0 buy", async ({ page, request }) => {
+  await request.post(`${MOCK}/__reset`);
+  await request.post(`${MOCK}/__permission-moved`);
+  await page.addInitScript(stubWallet);
+  await page.goto("/agents/ai-bull");
+  const row = page.getByTestId("permission-row").first();
+  await expect(row).toContainText("Moved $50.00 to 0x3Fbe…19b4 outside a buy");
+  await expect(row).not.toContainText("Bought 0.00 AI-BULL for $0.00");
 });

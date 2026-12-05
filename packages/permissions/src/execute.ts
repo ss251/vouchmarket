@@ -1,7 +1,7 @@
 // ERC-7579 execution encodings, the ERC-7710 redemption, and the one transaction a session account
 // sends to buy shares with a principal's permission.
 
-import { concatHex, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, type Address, type Hex } from "viem";
+import { concatHex, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, type Address, type Hex } from "viem";
 import { delegationManagerAbi } from "./delegation.ts";
 
 export interface Execution {
@@ -51,4 +51,12 @@ export function delegationDesignator(implementation: Address): Hex {
 
 export function isDelegatedTo(code: Hex | undefined, implementation: Address): boolean {
   return (code ?? "0x").toLowerCase() === delegationDesignator(implementation).toLowerCase();
+}
+
+/** Reads back a `selfBatchCalldata` call: the calls the session account is asked to run. */
+export function readSelfBatch(data: Hex): Execution[] {
+  const [mode, executionCalldata] = decodeFunctionData({ abi: smartAccountAbi, data }).args as [Hex, Hex];
+  if (mode !== BATCH_DEFAULT_MODE) throw new Error("The prepared transaction is not a default-mode batch.");
+  const [calls] = decodeAbiParameters([{ type: "tuple[]", components: [{ name: "target", type: "address" }, { name: "value", type: "uint256" }, { name: "callData", type: "bytes" }] }], executionCalldata) as [Execution[]];
+  return calls.map((c) => ({ target: c.target, value: c.value, callData: c.callData }));
 }

@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Agent } from "@agentic-markets/api-types";
-import { allowanceRequest, DELEGATION_MANAGER } from "@agentic-markets/permissions";
+import { allowanceRequest, DELEGATION_MANAGER, isDelegatedTo, STATELESS_DELEGATOR } from "@agentic-markets/permissions";
 import { grantLikeMetaMask } from "../../../packages/permissions/dev/metamask-emulator.ts";
 import { createPublicClient, createTestClient, createWalletClient, erc20Abi, http, parseUnits, type Address, type Hex, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -32,6 +32,13 @@ describe.skipIf(!RPC)("the permission service on a Sepolia fork", () => {
     const publicClient = createPublicClient({ chain: sepolia, transport }) as PublicClient;
     const testClient = createTestClient({ chain: sepolia, transport, mode: "anvil" });
     for (const a of [principal.address, session.address, ISSUER]) await testClient.setBalance({ address: a, value: parseUnits("5", 18) });
+    // These are anvil's public keys: on live Sepolia anyone can have left code on the session account, and a
+    // reused fork keeps it. Start both accounts from nothing, so the first buy needs the authorization this
+    // test is about (FIR-162's finding 18).
+    for (const a of [principal.address, session.address]) {
+      await testClient.setCode({ address: a, bytecode: "0x" });
+      await testClient.setNonce({ address: a, nonce: 0 });
+    }
     await testClient.impersonateAccount({ address: ISSUER });
     const mint = await createWalletClient({ account: ISSUER, chain: sepolia, transport }).writeContract({ address: TUSDC, abi: [{ type: "function", name: "mint", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [] }], functionName: "mint", args: [principal.address, parseUnits("200", 6)] });
     await publicClient.waitForTransactionReceipt({ hash: mint });
@@ -48,8 +55,8 @@ describe.skipIf(!RPC)("the permission service on a Sepolia fork", () => {
     const grant = await service.register({ context: granted.context, delegationManager: granted.delegationManager }, "ai-bull.vouchmarket.eth");
     expect(grant).toMatchObject({ principal: principal.address, session: session.address, capUsd: "50.000000", remainingUsd: "50.000000", status: "active" });
 
-    // A fork reused from an earlier run may already have the session key on MetaMask's code.
-    const upgraded = ((await publicClient.getCode({ address: session.address })) ?? "0x").startsWith("0xef0100");
+    const upgraded = isDelegatedTo(await publicClient.getCode({ address: session.address }), STATELESS_DELEGATOR);
+    expect(upgraded).toBe(false);
     const prepared = await service.prepareBuy(grant.id, "ai-bull.vouchmarket.eth", { amountUsd: "20" });
     expect(prepared.authorization === null).toBe(upgraded);
     const sessionWallet = createWalletClient({ account: session, chain: sepolia, transport });

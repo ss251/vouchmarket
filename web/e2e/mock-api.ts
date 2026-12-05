@@ -30,8 +30,13 @@ function permissionsGet(url: URL): unknown {
   return grants.filter((g) => !principal || g.principal.toLowerCase() === principal);
 }
 function registerGrant(b: Record<string, string>): MockGrant {
-  const existing = grants.find((g) => g.context === b.context);
-  if (existing) return existing;
+  // One live grant per session: a page that registers the session's permission twice, as a re-render or a
+  // restored copy does, must not show the person two identical rows. The later context wins.
+  const existing = grants.find((g) => g.session === SESSION && !g.revoked);
+  if (existing) {
+    existing.context = b.context;
+    return existing;
+  }
   const now = Date.now();
   const g: MockGrant = { id: "0x" + String(grants.length + 1).padStart(64, "a"), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "50.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "active", principalReady: !permState.notUpgraded, delegationManager: DELEGATION_MANAGER, context: b.context, grantedAt: new Date(now).toISOString(), trades: [], refusals: [], checkedAt: new Date(now).toISOString() };
   grants.unshift(g);
@@ -146,6 +151,12 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
     return g;
   },
   "/v1/permissions": (b) => registerGrant(b),
+  // A grant redeemed by the session key into its own account: the API reads it as money moved outside a buy.
+  "/__permission-moved": () => {
+    const now = Date.now();
+    grants.unshift({ id: "0x" + "9".repeat(64), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "0.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "spent", principalReady: true, delegationManager: DELEGATION_MANAGER, context: "0x1234", grantedAt: new Date(now).toISOString(), trades: [{ txHash: "0x" + "8".repeat(64), blockNumber: 12270201, agent: "unknown", spentUsd: "0.000000", shares: "0", movedUsd: "50.000000", movedTo: [SESSION], at: new Date(now).toISOString() }], refusals: [], checkedAt: new Date(now).toISOString() });
+    return {};
+  },
   "/__permission-not-upgraded": () => Object.assign(permState, { notUpgraded: true }) && {},
   "/__permission-upgraded": () => {
     for (const g of grants) g.principalReady = true;
