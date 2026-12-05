@@ -17,6 +17,7 @@ const state = {
 };
 
 const REPLAY_STEP = 1700;
+const REPLAY_LEAD = 1200;
 const LEDGER_ROWS = 4;
 const SETTLED = new Set(["filled", "approved"]);
 const LISTED_STATUS = "listed";
@@ -523,9 +524,9 @@ const ledger = {
     ).observe(this.ul);
   },
   maybeStart() {
-    if (this.visible && !this.started && this.record.length && !L.reduced()) {
+    if (this.visible && !this.started && this.record.length > LEDGER_ROWS && !L.reduced()) {
       this.started = true;
-      this.play();
+      this.play({ lead: REPLAY_LEAD });
     }
   },
   setMode(mode) {
@@ -597,7 +598,7 @@ const ledger = {
     this.items.unshift(item);
     while (this.items.length > LEDGER_ROWS) this.exit(this.items.pop());
     this.layout(true);
-    this.enter(el);
+    this.enter(el, t);
   },
   update(t) {
     const item = this.items.find((i) => i.t.id === t.id);
@@ -611,26 +612,48 @@ const ledger = {
     }
     return true;
   },
-  enter(el) {
+  // A trade settling: it takes the top slot and its rule is drawn across the ledger in its agent's colour.
+  enter(el, t) {
     if (L.reduced()) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
       return;
     }
-    const s = L.spring({ visualDuration: 0.45, bounce: 0 });
-    el.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: s.duration, easing: s.easing });
-    $(".log-rule", el).animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 560, easing: L.EASE_OUT });
-    $(".log-body", el).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 90, easing: "ease-out", fill: "backwards" });
+    el.animate([{ opacity: 0, transform: "translateY(-12px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: L.EASE_OUT });
+    const rule = $(".log-rule", el);
+    const ink = L.resolveColor(state.agents.get(t?.agent) || { label: labelOf(t?.agent) });
+    const rest = getComputedStyle(rule).backgroundColor;
+    rule.animate(
+      [
+        { transform: "scaleX(0)", backgroundColor: ink },
+        { transform: "scaleX(1)", backgroundColor: ink, offset: 0.55 },
+        { transform: "scaleX(1)", backgroundColor: rest },
+      ],
+      { duration: 1100, easing: L.EASE_OUT },
+    );
   },
-  exit(item, delay = 0) {
+  exit(item, delay = 0, dir = 1) {
     const el = item.el;
     const anim = L.reduced()
       ? el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, delay, easing: "ease-in", fill: "forwards" })
-      : el.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(10px)" }], { duration: 180, delay, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+      : el.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(" + 10 * dir + "px)" }], { duration: 180, delay, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
     anim.onfinish = () => el.remove();
   },
-  clear() {
-    this.items.forEach((item, i) => this.exit(item, i * 35));
-    this.items = [];
+  // Rewinds the tape to an older page of real trades in one move: the rows leave upward as the
+  // older ones arrive from below, so every slot always holds a real trade.
+  rewind(trades) {
+    const old = this.items;
+    this.items = trades.map((t) => {
+      const el = logRow(t);
+      el.classList.add("no-move");
+      this.ul.appendChild(el);
+      return { t, el, h: 0 };
+    });
+    this.layout(false);
+    old.forEach((item) => this.exit(item, 0, -1));
+    const rm = L.reduced();
+    this.items.forEach(({ el }) =>
+      el.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: rm ? 180 : 240, easing: L.EASE_OUT }),
+    );
   },
   progress(p) {
     $("#replayProgress").style.transform = "scaleX(" + p + ")";
@@ -645,27 +668,39 @@ const ledger = {
     }
     return token === this.token;
   },
-  async play() {
+  // Plays the real settled trades oldest first. The ledger keeps its four rows the whole time: it
+  // rewinds to the four oldest, then each later trade settles into the top slot and pushes the rest down,
+  // until the newest four are back where they were at rest.
+  async play({ lead = 0 } = {}) {
     const seq = [...this.record].reverse();
     if (!seq.length) return;
     const token = ++this.token;
     window.clearTimeout(this.liveTimer);
+    if (lead && !(await this.wait(lead, token))) return;
     this.playing = true;
     this.setMode("replay");
-    this.progress(0);
     beat($(".replay-dot", this.bar));
-    this.clear();
-    if (!(await this.wait(260, token))) return;
-    for (let i = 0; i < seq.length; i += 1) {
+    const first = Math.min(LEDGER_ROWS, seq.length);
+    if (seq.length > LEDGER_ROWS) {
+      this.reserve();
+      this.rewind(seq.slice(0, first).reverse());
+    }
+    this.mark(first, seq);
+    if (!(await this.wait(first === seq.length ? 900 : REPLAY_STEP, token))) return;
+    for (let i = first; i < seq.length; i += 1) {
       this.push(seq[i]);
-      this.progress((i + 1) / seq.length);
-      L.setText($("#replayPlayhead"), String(i + 1).padStart(String(seq.length).length, "0") + " / " + seq.length + " · " + L.istStamp(seq[i].time));
+      this.mark(i + 1, seq);
       beat($(".replay-dot", this.bar));
       if (!(await this.wait(i === seq.length - 1 ? 900 : REPLAY_STEP, token))) return;
     }
     this.playing = false;
     this.setMode("idle");
     this.progress(0);
+  },
+  // The counter: how far into the real sequence the ledger is, and when that trade settled.
+  mark(n, seq) {
+    this.progress(n / seq.length);
+    L.setText($("#replayPlayhead"), String(n).padStart(String(seq.length).length, "0") + " / " + seq.length + " · " + L.istStamp(seq[n - 1].time));
   },
   stopReplay() {
     if (!this.playing) return;
