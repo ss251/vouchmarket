@@ -534,6 +534,7 @@ async function fxHeld(b, signal) {
 async function fxHalt(b, signal) {
   wires({});
   nodes({ pool: "red" });
+  sub(C.sub.gate, "ON-CHAIN", COLOR.lime);
   sub(C.sub.pool, "HALTED", COLOR.red);
   sub(C.sub.holders, "NAV FLOOR CIRCUIT", COLOR.muted);
   if (b.symbol) sub(C.sub.stocks, b.symbol, COLOR.muted);
