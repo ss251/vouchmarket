@@ -466,11 +466,6 @@ function holdClock() {
   clock.h = 0;
   clock.left -= performance.now() - clock.at;
 }
-function stopClock() {
-  clearTimeout(clock.h);
-  clock.h = 0;
-  clock.fn = null;
-}
 function setHold(key, v) {
   holds[key] = v;
   if (held()) holdClock();
@@ -485,8 +480,11 @@ function setStatus(text) {
   hudStatus.textContent = text;
   if (!reduced()) hudStatus.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
-// The status pill keeps the width of its longest replay line, so it does not jump between steps.
-function fitStatusWidth(texts) {
+// The status pill keeps the width of its longest replay line and the height of its tallest, so neither the
+// pill nor the field it shares the stage with jumps between steps (a narrow screen wraps the longer lines).
+let statusTexts = [];
+function fitStatusWidth(texts = statusTexts) {
+  statusTexts = texts;
   const probe = hudStatus.cloneNode(false);
   probe.removeAttribute("id");
   probe.setAttribute("aria-hidden", "true");
@@ -497,9 +495,22 @@ function fitStatusWidth(texts) {
     probe.textContent = t;
     w = Math.max(w, probe.getBoundingClientRect().width);
   }
-  probe.remove();
   if (w) hudStatus.style.setProperty("--status-w", Math.ceil(w) + "px");
+  probe.style.whiteSpace = "normal";
+  probe.style.width = hudStatus.getBoundingClientRect().width + "px";
+  let h = 0;
+  for (const t of texts) {
+    probe.textContent = t;
+    h = Math.max(h, probe.getBoundingClientRect().height);
+  }
+  probe.remove();
+  if (h) hudStatus.style.setProperty("--status-h", Math.ceil(h) + "px");
 }
+let statusFitTimer = 0;
+addEventListener("resize", () => {
+  clearTimeout(statusFitTimer);
+  statusFitTimer = setTimeout(() => statusTexts.length && fitStatusWidth(), 150);
+});
 
 let modeTime = null;
 let modeDateOnly = false;
@@ -672,7 +683,6 @@ function playStep(i, { manual = false } = {}) {
   });
   s.run();
   renderMode();
-  if (reduced() && !manual) return stopClock();
   schedule(s.dur, () => playStep(stepIndex + 1));
 }
 
@@ -711,8 +721,7 @@ function goLive(time, text) {
   setStatus(text);
   hudLive.textContent = text;
   renderMode();
-  if (!reduced()) schedule(LIVE_HOLD, () => playStep(stepIndex + 1));
-  else stopClock();
+  schedule(LIVE_HOLD, () => playStep(stepIndex + 1));
 }
 
 let refreshTimer = 0;

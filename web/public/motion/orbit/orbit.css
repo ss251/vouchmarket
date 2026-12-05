@@ -171,6 +171,7 @@
   display: block;
   width: var(--status-w, auto);
   max-width: 100%;
+  min-height: var(--status-h, 0px);
 }
 
 .replay-btn { transition: border-color 140ms ease, color 140ms ease, scale 150ms ease-out; }
@@ -332,7 +333,7 @@ a.quote-btn { display: block; }
   #hudStatus {
     flex: 1 1 100%;
     width: auto;
-    min-height: 42px;
+    min-height: max(42px, var(--status-h, 0px));
   }
 }
 
@@ -402,4 +403,35 @@ a.quote-btn { display: block; }
   .replay-btn:active { scale: none; }
 
   .hud-mode.is-live .dot::after { animation: none; display: none; }
+}
+
+/* The field takes keyboard focus for the arrow keys; its ring sits inside the stage's edge. */
+#spatialCanvas:focus { outline: none; }
+#spatialCanvas:focus-visible { outline: 1px solid var(--lime); outline-offset: -2px; }
+
+/* Every control answers a tap across at least 44 x 44 px: an invisible hit area centred on it, so nothing on
+   screen changes size or moves. */
+.brand,
+.nav-links a,
+.wallet-btn,
+.hud-pill,
+.replay-btn,
+.refusal-revert,
+.footer-links a { position: relative; }
+
+.brand::after,
+.nav-links a::after,
+.wallet-btn::after,
+.hud-pill::after,
+.replay-btn::after,
+.refusal-revert::after,
+.footer-links a::after,
+.body-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }

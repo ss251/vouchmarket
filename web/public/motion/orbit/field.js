@@ -104,7 +104,8 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     gl = null;
   }
   const ctx = gl ? null : canvas.getContext("2d");
-  const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  // A phone's GPU draws at most 1.5 device pixels per CSS pixel; wider screens keep up to 2.
+  const dpr = () => Math.min(window.devicePixelRatio || 1, window.innerWidth <= 600 ? 1.5 : 2);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 10, 9000);
@@ -713,6 +714,25 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
   canvas.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && !drag && setHover(null));
   canvas.addEventListener("dragstart", (e) => e.preventDefault());
 
+  // The keyboard turns the view as a drag does: left and right orbit, up and down tilt, and the drift and the
+  // replay resume RESUME_MS after the last key.
+  const KEYS = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+  canvas.addEventListener("keydown", (e) => {
+    const k = KEYS[e.key];
+    if (!k || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    interact(true);
+    view.yawVel = 0;
+    view.yaw += k[0] * 0.12;
+    if (k[1]) {
+      userPitched = true;
+      view.pitchBack = null;
+      view.pitch = clamp(view.pitch + k[1] * 0.08, PITCH_MIN, PITCH_MAX);
+    }
+    interact(false);
+    wake();
+  });
+
   // Effects: each writes plain numbers into a body; the renderer reads them.
   function addFx(fx) {
     fx.t = 0;
@@ -860,8 +880,8 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     const out = Math.atan2(b.az.target, b.ax.target);
     const hs = [];
     for (let k = 0; k < n; k++) {
-      const a = out + (k - (n - 1) / 2) * (n > 1 ? 1.25 / (n - 1) : 0);
-      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 84, 4, b.az.target + Math.sin(a) * 84), a: 0, s: 0, line: 0, at: Infinity });
+      const a = out + (k - (n - 1) / 2) * (n > 1 ? 1.6 / (n - 1) : 0);
+      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 96, 4, b.az.target + Math.sin(a) * 84), a: 0, s: 0, line: 0, at: Infinity });
     }
     // Each pay beat sends particles to its holders, in proportion to its share of the pot.
     const pays = beats.map((x, i) => ({ ...x, i })).filter((x) => x.kind === "pay" && x.to > x.from);
@@ -1368,11 +1388,11 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       hm.m.visible = hm.h.visible = !!h && h.a > 0.01;
       if (!hm.m.visible) return;
       hm.m.position.copy(h.pos);
-      hm.m.scale.setScalar(5.5 * h.s);
+      hm.m.scale.setScalar(7 * h.s);
       hm.m.material.uniforms.uOpacity.value = h.a;
       hm.h.position.copy(h.pos);
       hm.h.quaternion.copy(camera.quaternion);
-      hm.h.scale.setScalar(18 * h.s);
+      hm.h.scale.setScalar(24 * h.s);
       hm.h.material.uniforms.uIntensity.value = 0.4 * h.a;
     });
     if (flow) {
