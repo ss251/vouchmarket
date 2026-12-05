@@ -110,7 +110,7 @@ describe("agent and ipo events", () => {
   test("each status change is published once, however many passes see it", () => {
     const ledger = newLedger("ai-bull.vouchmarket.eth", "ai-bull");
     const indexer = new Indexer({ chain: {} as Chain, deployments: parseDeployments({}), store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() });
-    const pass = (status: string) => (indexer as unknown as { derivedEvents(built: unknown[], prices: unknown[]): Array<{ type: string; data: { status: string } }> }).derivedEvents([{ ledger, agent: { status, nav: null }, ipo: { status } }], []).map((e) => e.type + ":" + e.data.status);
+    const pass = (status: string) => (indexer as unknown as { derivedEvents(built: unknown[], prices: unknown[], head: bigint): Array<{ event: { type: string; data: { status: string } } }> }).derivedEvents([{ ledger, agent: { status, nav: null }, ipo: { status } }], [], 100n).map((e) => e.event.type + ":" + e.event.data.status);
     expect(pass("auction")).toEqual(["agent:auction", "ipo:auction"]);
     expect(pass("auction")).toEqual([]);
     expect(pass("auction")).toEqual([]);
