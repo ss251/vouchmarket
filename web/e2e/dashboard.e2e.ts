@@ -215,5 +215,5 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await expect(page.getByText("Treasury", { exact: true }).locator("..").getByRole("link")).toHaveText(/^0x/);
   await page.goto(`/portfolio?address=${SPONSOR}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("principal.vouchmarket.eth");
-  await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" }).first()).toHaveAttribute("title", SPONSOR);
+  await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
 });
