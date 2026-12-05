@@ -66,6 +66,7 @@ export const ERROR_CODES = [
   "insufficient_balance",
   "redemption_not_open",
   "rate_limited",
+  "payment_required",
   "upstream_error",
   "unavailable",
 ] as const;
@@ -88,6 +89,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   insufficient_balance: 422,
   redemption_not_open: 422,
   rate_limited: 429,
+  payment_required: 402,
   upstream_error: 502,
   unavailable: 503,
 };

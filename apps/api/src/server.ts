@@ -12,6 +12,7 @@ import { RateLimiter } from "./ratelimit.ts";
 import { matchRoute, pathMethods } from "./routes.ts";
 import type { Deps } from "./routes.ts";
 import { openStream } from "./stream.ts";
+import { freePath, Paywall, type X402Options } from "./x402.ts";
 import type { MarketStore } from "./store.ts";
 
 export interface ServerOptions {
@@ -40,6 +41,8 @@ export interface ServerOptions {
   chain?: Pick<Chain, "receipt">;
   /** Timings of the MCP endpoints' watch_transaction. */
   mcp?: McpOptions;
+  /** x402 payments for the /v1/x402 routes; without it they answer 503. */
+  x402?: X402Options;
 }
 
 export const DEFAULT_PARENT = "vouchmarket.eth";
@@ -79,7 +82,7 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const originAllowed = (origin: string) => anyOrigin || allowed.has(origin) || (localhost && LOCAL_ORIGIN.test(origin)) || patterns.some((p) => p.test(origin));
 
   const cors = (method: string, origin: string | null): Record<string, string> => {
-    const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After" };
+    const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After, PAYMENT-REQUIRED, PAYMENT-RESPONSE" };
     if (method === "GET" || method === "HEAD") headers["Access-Control-Allow-Origin"] = "*";
     else if (origin !== null && originAllowed(origin)) {
       headers["Access-Control-Allow-Origin"] = origin;
@@ -120,6 +123,20 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   };
 
   const endpoints = new McpEndpoints(dispatch, options.mcp);
+  const paywall = options.x402 ? new Paywall(options.x402) : null;
+
+  /** /v1/x402/...: a paid copy of a free route, answered once the payment verifies and settled after. */
+  async function paid(req: Request, url: URL, headers: Record<string, string>): Promise<Response> {
+    try {
+      if (!paywall) throw new ApiException("unavailable", "Payments are not configured on this server.");
+      return await paywall.handle(req, url, headers, (inner, innerUrl) => answer(inner, innerUrl, headers));
+    } catch (error) {
+      if (error instanceof ApiException) return fail(error, headers);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("paid request failed:", options.redact ? options.redact(message) : message);
+      return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
+    }
+  }
 
   /** /mcp/<label>: the agent's MCP server, open to any origin since it only reads and prepares. */
   async function mcp(req: Request, url: URL): Promise<Response> {
@@ -149,8 +166,8 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
       const wanted = req.headers.get("access-control-request-method")?.toUpperCase() ?? "GET";
       const headers = {
         ...cors(wanted, origin),
-        "Access-Control-Allow-Methods": [...pathMethods(url.pathname), "OPTIONS"].join(", "),
-        "Access-Control-Allow-Headers": "Content-Type, Last-Event-ID",
+        "Access-Control-Allow-Methods": [...(url.pathname.startsWith("/v1/x402/") ? (["GET", "POST"] as const).filter((m) => freePath(m, url.pathname) !== null) : pathMethods(url.pathname)), "OPTIONS"].join(", "),
+        "Access-Control-Allow-Headers": "Content-Type, Last-Event-ID, PAYMENT-SIGNATURE, X-PAYMENT",
         "Access-Control-Max-Age": "600",
       };
       return new Response(null, { status: 204, headers });
@@ -165,6 +182,7 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     }
 
     if (url.pathname.startsWith("/mcp/")) return mcp(req, url);
+    if (url.pathname.startsWith("/v1/x402/")) return paid(req, url, headers);
     return answer(req, url, headers);
   }
 
