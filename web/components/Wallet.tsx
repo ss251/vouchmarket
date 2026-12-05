@@ -24,8 +24,8 @@ export function WalletButton() {
   }, [account]);
   if (account) {
     return (
-      <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="inline-flex h-9 items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
-        {name ?? shortHex(account)}
+      <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="inline-flex h-9 min-w-0 max-w-[45vw] items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium sm:max-w-none">
+        <span className="truncate">{name ?? shortHex(account)}</span>
       </button>
     );
   }

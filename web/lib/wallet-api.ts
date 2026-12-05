@@ -1,6 +1,6 @@
 "use client";
 
-import { type Connector, connect as connectWith, getConnection, getConnectorClient, getConnectors, sendCalls, switchChain, waitForCallsStatus, waitForTransactionReceipt, watchConnection } from "@wagmi/core";
+import { type Connector, connect as connectWith, getConnection, getConnectorClient, getConnectors, sendCalls, switchChain, waitForCallsStatus, waitForTransactionReceipt, watchConnection, watchConnectors } from "@wagmi/core";
 import { type Address, type Hex, numberToHex } from "viem";
 import type { PreparedTransactions } from "./api-types";
 import { REOWN_PROJECT_ID, SMART_ACCOUNT_VERSION_KEY, sepolia, walletConfig } from "./wagmi";
@@ -18,6 +18,22 @@ export function browserWallets(connectors: readonly Connector[] = getConnectors(
   if (announced.length > 0) return announced;
   const legacy = typeof window !== "undefined" && !!(window as unknown as { ethereum?: unknown }).ethereum;
   return legacy ? injected : [];
+}
+
+// EIP-6963 announcements land a moment after hydration; a click that beats them waits up to half a second.
+async function discovered(): Promise<Connector[]> {
+  const now = browserWallets();
+  if (now.length > 0 || typeof window === "undefined") return now;
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  return new Promise((ok) => {
+    const done = () => {
+      stop();
+      clearTimeout(timer);
+      ok(browserWallets());
+    };
+    const stop = watchConnectors(config(), { onChange: () => browserWallets().length > 0 && done() });
+    const timer = setTimeout(done, 500);
+  });
 }
 
 // The connect sheet registers here; connect() opens it when the choice is the person's to make.
@@ -69,7 +85,7 @@ async function settled(): Promise<ReturnType<typeof getConnection>> {
 export async function connect(): Promise<string> {
   let { address } = await settled();
   if (!address) {
-    const wallets = browserWallets();
+    const wallets = await discovered();
     if (!REOWN_PROJECT_ID && wallets.length === 0) throw new Error("No browser wallet found. Install one and switch it to Sepolia.");
     if (!REOWN_PROJECT_ID && wallets.length === 1) address = (await connectWith(config(), { connector: wallets[0]!, chainId: sepolia.id })).accounts[0];
     else address = await openWalletSheet();
@@ -168,8 +184,8 @@ const short = (h: string) => `${h.slice(0, 10)}…`;
 
 async function sendBatch(account: Address, txs: Tx[], paymaster: string | null, onStep: (s: string) => void): Promise<string[]> {
   const calls = txs.map((t) => ({ to: t.to as Address, data: t.data as Hex, value: BigInt(t.value) }));
-  const gas = paymaster ? " Gas is on VouchMarket." : "";
-  onStep(txs.length > 1 ? `Confirm ${txs.length} steps in one wallet prompt.${gas}` : `${txs[0]!.description}${gas}`);
+  const gas = paymaster ? ", gas covered" : "";
+  onStep(txs.length > 1 ? `Confirm ${txs.length} steps in one prompt${gas}` : `${txs[0]!.description}${gas ? " Gas covered." : ""}`);
   const { id } = await sendCalls(config(), {
     account,
     chainId: sepolia.id,
