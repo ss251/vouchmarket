@@ -132,5 +132,7 @@ export async function grantPermission(wallet: PermissionWallet, base: string, g:
 export async function revokePermission(wallet: PermissionWallet, base: string, principal: string, id: string, onStep: (step: string) => void): Promise<string[]> {
   onStep("Preparing the revocation");
   const prepared = await post<PreparedTransactions>(base, `/v1/permissions/${id}/revoke/prepare`, {});
-  return wallet.send(principal, prepared.transactions, onStep);
+  const hashes = await wallet.send(principal, prepared.transactions, onStep);
+  await getJson<PermissionGrant>(base, `/v1/permissions/${id}`).catch(() => undefined);
+  return hashes;
 }

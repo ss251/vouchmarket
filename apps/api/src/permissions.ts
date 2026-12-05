@@ -94,7 +94,8 @@ const enforcerErrors = [
 
 /** The reads and calls the permission service needs; tests supply their own. */
 export interface PermissionChain {
-  read(call: { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }): Promise<unknown>;
+  /** A contract read, at `blockNumber` when given (a node that has not reached it fails, and the next RPC is tried). */
+  read(call: { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; blockNumber?: bigint }): Promise<unknown>;
   code(address: Address): Promise<Hex | undefined>;
   /** Runs a call without sending it; null when it succeeds, else the revert data (or "0x"). */
   simulate(call: { from: Address; to: Address; data: Hex }): Promise<Hex | null>;
@@ -129,7 +130,7 @@ export function viemPermissionChain(client: PublicClient): PermissionChain {
     async blockTime(number) {
       return Number((await client.getBlock({ blockNumber: number })).timestamp);
     },
-    blockNumber: () => client.getBlockNumber(),
+    blockNumber: () => client.getBlockNumber({ cacheTime: 0 }),
     async redemptions({ rootDelegator, redeemer, fromBlock, toBlock }) {
       const event = delegationManagerAbi.find((x) => x.type === "event" && x.name === "RedeemedDelegation")!;
       const logs = await client.getLogs({ address: DELEGATION_MANAGER, event: event as never, args: { rootDelegator, redeemer } as never, fromBlock, toBlock, strict: true } as never);
@@ -221,6 +222,9 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export class PermissionService {
   private readonly records: PermissionRecords;
   private readonly live = new Map<string, LiveState>();
+  /** The highest block any read has seen. Grant state is read at it, so a node behind the others
+   * (public RPCs balance across several) cannot show a revoked grant as active again. */
+  private head = 0n;
 
   constructor(private readonly o: PermissionServiceOptions) {
     this.records = o.records ?? new MemoryPermissionRecords();
@@ -318,9 +322,12 @@ export class PermissionService {
     const cached = this.live.get(record.id);
     const ttl = this.o.statusTtlMs ?? 10_000;
     if (!fresh && cached && this.o.clock.now() - cached.readAt < ttl) return cached;
+    const latest = await this.o.chain.blockNumber().catch(() => 0n);
+    if (latest > this.head) this.head = latest;
+    const at = this.head > 0n ? { blockNumber: this.head } : {};
     const [revoked, available] = await Promise.all([
-      this.o.chain.read({ address: DELEGATION_MANAGER, abi: delegationManagerAbi as unknown as Abi, functionName: "disabledDelegations", args: [record.id] }) as Promise<boolean>,
-      this.o.chain.read({ address: ENFORCERS.ERC20PeriodTransferEnforcer, abi: periodEnforcerAbi as unknown as Abi, functionName: "getAvailableAmount", args: [record.id, DELEGATION_MANAGER, periodTerms(this.parse(record).delegation.caveats)] }) as Promise<readonly [bigint, boolean, bigint]>,
+      this.o.chain.read({ address: DELEGATION_MANAGER, abi: delegationManagerAbi as unknown as Abi, functionName: "disabledDelegations", args: [record.id], ...at }) as Promise<boolean>,
+      this.o.chain.read({ address: ENFORCERS.ERC20PeriodTransferEnforcer, abi: periodEnforcerAbi as unknown as Abi, functionName: "getAvailableAmount", args: [record.id, DELEGATION_MANAGER, periodTerms(this.parse(record).delegation.caveats)], ...at }) as Promise<readonly [bigint, boolean, bigint]>,
     ]);
     const s = { revoked, available: available[0] > terms.amount ? terms.amount : available[0], readAt: this.o.clock.now() };
     this.live.set(record.id, s);

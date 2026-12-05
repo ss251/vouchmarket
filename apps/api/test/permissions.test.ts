@@ -72,10 +72,17 @@ class FakeChain implements PermissionChain {
   logs: Array<{ txHash: Hex; blockNumber: bigint; delegationHash: Hex; rootDelegator: Address; redeemer: Address }> = [];
   simulated: Array<{ from: Address; to: Address; data: Hex }> = [];
   head = 1_000n;
-  async read({ address, functionName, args = [] }: { address: Address; functionName: string; args?: readonly unknown[] }): Promise<unknown> {
+  /** Grants revoked from a block on, for reads pinned to a block. */
+  revokedAt = new Map<string, bigint>();
+  readBlocks: Array<bigint | undefined> = [];
+  async read({ address, functionName, args = [], blockNumber }: { address: Address; functionName: string; args?: readonly unknown[]; blockNumber?: bigint }): Promise<unknown> {
+    this.readBlocks.push(blockNumber);
     switch (functionName) {
-      case "disabledDelegations":
-        return this.revoked.has(String(args[0]).toLowerCase());
+      case "disabledDelegations": {
+        const key = String(args[0]).toLowerCase();
+        const from = this.revokedAt.get(key);
+        return this.revoked.has(key) || (from !== undefined && (blockNumber ?? this.head) >= from);
+      }
       case "getAvailableAmount": {
         const terms = args[2] as Hex;
         const cap = BigInt("0x" + terms.slice(42, 106));
@@ -287,6 +294,19 @@ describe("revoking", () => {
     const refusals = (await (await s.get(`/v1/permissions/${id}`)).json()).data.refusals;
     expect(refusals[0]).toMatchObject({ agent: "ai-bull.vouchmarket.eth", amountUsd: "1", code: "not_authorized", reason: "The principal revoked this permission." });
     expect((await s.get("/v1/permissions/0x" + "ab".repeat(32))).status).toBe(404);
+  });
+
+  test("an RPC node behind the others cannot show a revoked grant as active again", async () => {
+    const g = await grant();
+    await register(g);
+    const id = hashDelegation(g.delegation);
+    chain.head = 1_010n;
+    chain.revokedAt.set(id.toLowerCase(), 1_010n);
+    expect((await (await s.get(`/v1/permissions/${id}`)).json()).data.status).toBe("revoked");
+    chain.head = 1_004n;
+    expect((await (await s.get(`/v1/permissions/${id}`)).json()).data.status).toBe("revoked");
+    expect(chain.readBlocks.at(-1)).toBe(1_010n);
+    chain.head = 1_000n;
   });
 });
 

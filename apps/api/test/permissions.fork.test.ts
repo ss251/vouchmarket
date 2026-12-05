@@ -48,12 +48,14 @@ describe.skipIf(!RPC)("the permission service on a Sepolia fork", () => {
     const grant = await service.register({ context: granted.context, delegationManager: granted.delegationManager }, "ai-bull.vouchmarket.eth");
     expect(grant).toMatchObject({ principal: principal.address, session: session.address, capUsd: "50.000000", remainingUsd: "50.000000", status: "active" });
 
+    // A fork reused from an earlier run may already have the session key on MetaMask's code.
+    const upgraded = ((await publicClient.getCode({ address: session.address })) ?? "0x").startsWith("0xef0100");
     const prepared = await service.prepareBuy(grant.id, "ai-bull.vouchmarket.eth", { amountUsd: "20" });
-    expect(prepared.authorization).not.toBeNull();
+    expect(prepared.authorization === null).toBe(upgraded);
     const sessionWallet = createWalletClient({ account: session, chain: sepolia, transport });
-    const authorization = await sessionWallet.signAuthorization({ contractAddress: prepared.authorization!.contractAddress, executor: "self" });
+    const authorizationList = prepared.authorization ? [await sessionWallet.signAuthorization({ contractAddress: prepared.authorization.contractAddress, executor: "self" })] : undefined;
     const sharesBefore = await publicClient.readContract({ address: AI_BULL, abi: erc20Abi, functionName: "balanceOf", args: [principal.address] });
-    const hash = await sessionWallet.sendTransaction({ to: prepared.transaction.to, data: prepared.transaction.data, authorizationList: [authorization] });
+    const hash = await sessionWallet.sendTransaction({ to: prepared.transaction.to, data: prepared.transaction.data, ...(authorizationList ? { authorizationList } : {}) });
     expect((await publicClient.waitForTransactionReceipt({ hash })).status).toBe("success");
     const sharesAfter = await publicClient.readContract({ address: AI_BULL, abi: erc20Abi, functionName: "balanceOf", args: [principal.address] });
     expect(sharesAfter - sharesBefore).toBeGreaterThanOrEqual(parseUnits(prepared.quote.minimumShares, 18));
