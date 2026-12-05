@@ -54,16 +54,22 @@ const usdcRaw = (raw) => {
   if (!/^\d+$/.test(s)) return s;
   const whole = s.length > 6 ? s.slice(0, -6) : "0";
   const frac = s.padStart(7, "0").slice(-6).replace(/0+$/, "");
-  return frac ? whole + "." + frac : whole;
+  return (Number(whole) || 0).toLocaleString("en-US") + (frac ? "." + frac : "");
 };
 
 // "OverTradeLimit(1500000000, 1000000000)" -> "OverTradeLimit(1500, 1000)", "AssetNotInCharter(0x..)" -> "AssetNotInCharter".
+// A revert whose arguments are base units is said in words, never as a rescaled copy dressed as code:
+// OverTradeLimit(1500000000, 1000000000) is the trade's notional against the charter's limit, so
+// "OverTradeLimit · 1,500 > 1,000 USDC". The raw string stays in the title attribute.
 export function revertShort(revert) {
   if (!revert) return "";
   const m = /^(\w+)\((.*)\)$/.exec(revert.trim());
   if (!m) return revert;
-  const [, name, args] = m;
-  if (/Limit$/.test(name)) return name + "(" + args.split(",").map((a) => usdcRaw(a)).join(", ") + ")";
+  const [, name, body] = m;
+  const args = body ? body.split(",").map((a) => a.trim()) : [];
+  if (/Limit$/.test(name) && args.length === 2 && args.every((a) => /^\d+$/.test(a))) {
+    return name + " \u00b7 " + usdcRaw(args[0]) + " > " + usdcRaw(args[1]) + " USDC";
+  }
   return name;
 }
 
