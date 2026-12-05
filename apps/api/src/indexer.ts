@@ -37,7 +37,7 @@ import type {
   TxRef,
 } from "@agentic-markets/api-types";
 import { auctionEvents, auctionReads, feedEvents, marketEvents, poolManagerEvents, registryEvents, settlementEvents, stateViewAbi, STATE_VIEW, treasuryEvents } from "./abi.ts";
-import type { Chain, ChainLog } from "./chain.ts";
+import type { Chain, ChainLog, NavSample } from "./chain.ts";
 import { MAX_LOG_RANGE } from "./chain.ts";
 import { isoTime } from "./clock.ts";
 import type { Clock } from "./clock.ts";
@@ -117,6 +117,9 @@ export class Indexer {
   private readonly tokens = new Map<string, TokenInfo>();
   private readonly times = new Map<bigint, number>();
   private readonly samples = new Map<string, HistoryPoint[]>();
+  /** NAV samples by share, from a chain that keeps them (`navSamples`): the history since listing, across restarts. */
+  private readonly navRows = new Map<string, NavSample[]>();
+  private readonly navSeen = new Set<string>();
   private readonly seenTxs = new Set<string>();
   /** Logs already applied: a pass that fails after reading a chunk scans that chunk again, and it must not count or publish a log twice. */
   private readonly applied = new Set<string>();
@@ -227,6 +230,17 @@ export class Indexer {
       if (log.eventName !== "AgentListed" || this.applied.has(logKey(log))) continue;
       await this.onListed(log);
       this.applied.add(logKey(log));
+    }
+
+    if (this.o.chain.navSamples) {
+      for (const s of await this.o.chain.navSamples(from, to)) {
+        const key = `${lower(s.share)}:${s.blockNumber}`;
+        if (this.navSeen.has(key)) continue;
+        this.navSeen.add(key);
+        const list = this.navRows.get(lower(s.share)) ?? [];
+        list.push(s);
+        this.navRows.set(lower(s.share), list);
+      }
     }
 
     const auctions = [...this.byAuction.keys()].map(address);
@@ -1068,7 +1082,9 @@ export class Indexer {
       delisting,
     };
 
-    if (nav && share?.navPerShare != null && spyLive && spyThen && share.ipoPrice != null) {
+    if (this.o.chain.navSamples) {
+      if (m && spyThen && share?.ipoPrice != null) this.samples.set(l.name, this.historyFrom(l, share.ipoPrice, spyThen, m.quote));
+    } else if (nav && share?.navPerShare != null && spyLive && spyThen && share.ipoPrice != null) {
       this.pushSample(l.name, { time: isoTime(this.headTime * 1000), navPerShareUsd: nav.navPerShareUsd, sharePriceUsd: agent.sharePriceUsd, spyIndex: usd((share.ipoPrice * spyLive.price) / spyThen) });
     }
     return {
@@ -1208,6 +1224,31 @@ export class Indexer {
       store.setHistory(l.name, { range, points: samples.filter((s) => Date.parse(s.time) / 1000 >= floor) } satisfies AgentHistory);
     }
     void head;
+  }
+
+  /**
+   * The history since listing from the chain's NAV samples: each point holds what a live sample at that block
+   * would (the NAV per share by the same rule as the agent's, the pool price until delisting, tSPY scaled to the
+   * IPO price), and a point equal to the one before is dropped, as pushSample drops it.
+   */
+  private historyFrom(l: AgentLedger, ipoPrice: bigint, spyThen: bigint, quote: Address): HistoryPoint[] {
+    const listing = l.listing;
+    if (!listing || !l.migration) return [];
+    const shareIsToken0 = lower(listing.share) < lower(quote);
+    const out: HistoryPoint[] = [];
+    for (const s of this.navRows.get(lower(listing.share)) ?? []) {
+      if (s.blockNumber < l.migration.block || s.spyPrice === null) continue;
+      const redemption = l.redemption && l.redemption.block <= s.blockNumber ? l.redemption : null;
+      const delist = l.delist && l.delist.block <= s.blockNumber ? l.delist : null;
+      const navPerShare = redemption ? redemption.payoutPerShare : s.navPerShare ?? delist?.navPerShare ?? null;
+      if (navPerShare === null) continue;
+      const sharePrice = !delist && s.sqrtPriceX96 !== null && s.sqrtPriceX96 > 0n ? spotPrice(s.sqrtPriceX96, shareIsToken0) : null;
+      const point: HistoryPoint = { time: isoTime(s.blockTimestamp * 1000), navPerShareUsd: usd(navPerShare), sharePriceUsd: sharePrice !== null ? usd(sharePrice) : null, spyIndex: usd((ipoPrice * s.spyPrice) / spyThen) };
+      const last = out[out.length - 1];
+      if (last && last.navPerShareUsd === point.navPerShareUsd && last.sharePriceUsd === point.sharePriceUsd && last.spyIndex === point.spyIndex) continue;
+      out.push(point);
+    }
+    return out;
   }
 
   private pushSample(name: string, point: HistoryPoint): void {

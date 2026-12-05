@@ -1,6 +1,6 @@
 import { SQL } from "bun";
 import { decodeEventLog, toEventSelector, type AbiEvent, type Address, type Hex } from "viem";
-import type { Chain, ChainLog, ChainReceipt, ChainTransaction } from "./chain.ts";
+import type { Chain, ChainLog, ChainReceipt, ChainTransaction, NavSample } from "./chain.ts";
 
 /** A row of Ponder's chain_log table (apps/indexer/ponder.schema.ts): one log, kept raw. */
 export interface LogRow {
@@ -38,6 +38,8 @@ export interface PonderRows {
   receipt(hash: Hex): Promise<ChainReceipt | null>;
   /** The start block and market address the indexer was configured with, or null before it has started. */
   meta(chainId: number): Promise<{ startBlock: bigint; market: Address } | null>;
+  /** Every live listing's NAV samples in the block range, oldest first. */
+  navSamples(query: { fromBlock: bigint; toBlock: bigint }): Promise<NavSample[]>;
 }
 
 /** A Ponder checkpoint is fixed-width digits: block timestamp (10), chain id (16), block number (16), then the event's position. */
@@ -114,6 +116,22 @@ export function postgresRows(url: string, schema: string): PonderRows & { close(
       const r = rows[0];
       return r ? { startBlock: BigInt(r["start_block"] as string), market: r["market"] as Address } : null;
     },
+    async navSamples({ fromBlock, toBlock }) {
+      const rows = (await sql.unsafe(
+        `select share, block_number, block_timestamp, nav_per_share, sqrt_price_x_96, spy_price from ${table("nav_sample")}
+         where block_number between $1 and $2 order by block_number, share`,
+        [fromBlock.toString(), toBlock.toString()],
+      )) as Array<Record<string, unknown>>;
+      const big = (v: unknown) => (v === null || v === undefined ? null : BigInt(v as string));
+      return rows.map((r) => ({
+        share: r["share"] as Address,
+        blockNumber: BigInt(r["block_number"] as string),
+        blockTimestamp: Number(r["block_timestamp"]),
+        navPerShare: big(r["nav_per_share"]),
+        sqrtPriceX96: big(r["sqrt_price_x_96"]),
+        spyPrice: big(r["spy_price"]),
+      }));
+    },
     close: () => sql.close(),
   };
 }
@@ -131,9 +149,9 @@ export interface PonderChainOptions {
 
 /**
  * The indexer's chain with its history read from Ponder's tables instead of eth_getLogs and per-block
- * scans: logs, the transactions sent to treasuries, their receipts and replays, and block times. Its head
- * is the newest block Ponder has indexed, so a pass never reads past what the tables hold. Contract
- * reads and ENS records still go to the RPC.
+ * scans: logs, the transactions sent to treasuries, their receipts and replays, block times, and each
+ * listing's NAV samples since listing. Its head is the newest block Ponder has indexed, so a pass never
+ * reads past what the tables hold. Contract reads and ENS records still go to the RPC.
  */
 export function ponderChain(o: PonderChainOptions): Chain {
   const { rpc, rows } = o;
@@ -189,6 +207,9 @@ export function ponderChain(o: PonderChainOptions): Chain {
     async replay(call) {
       const key = replayKey(call);
       return replays.has(key) ? replays.get(key)! : rpc.replay(call);
+    },
+    async navSamples(fromBlock, toBlock) {
+      return rows.navSamples({ fromBlock, toBlock });
     },
   };
 }

@@ -3,7 +3,9 @@
  * Parity proof for the Ponder cut-over. Builds the store twice at one pinned Sepolia block, once from
  * eth_getLogs and block reads (INDEXER_SOURCE=rpc) and once from the Ponder indexer's tables
  * (INDEXER_SOURCE=ponder), serves each through the real HTTP server, requests every GET endpoint for
- * every agent, IPO, approval, price and portfolio either store knows, and diffs the responses.
+ * every agent, IPO, approval, price and portfolio either store knows, and diffs the responses. An agent's
+ * history is the one exception: eth_getLogs samples only the pinned block, the indexer every block since
+ * listing, so there each point the rpc side holds must equal the indexer's point in effect at that time.
  *
  *   PARITY_RPC_URL=<archive-capable Sepolia RPC> PONDER_DATABASE_URL=postgres://... PONDER_SCHEMA=vouch \
  *     bun apps/api/scripts/ponder-parity.ts [--block <n>] [--out <dir>]
@@ -146,7 +148,26 @@ paths.add("/v1/agents/no-such-agent");
 paths.add("/v1/ipos/no-such-agent");
 paths.add("/v1/approvals/apr_999999");
 
-type Result = { path: string; status: [number, number]; bytes: [number, number]; same: boolean; diffs: string[] };
+type Result = { path: string; status: [number, number]; bytes: [number, number]; same: boolean; diffs: string[]; note?: string };
+type Point = { time: string; navPerShareUsd: string; sharePriceUsd: string | null; spyIndex: string };
+
+/** Each rpc-side point against the indexer's latest point at or before its time: the values in effect then. */
+async function historyDiffs(path: string): Promise<{ diffs: string[]; note: string } | null> {
+  const m = /^\/v1\/agents\/([^/?]+)\/history\?range=(\w+)$/.exec(path);
+  if (!m) return null;
+  const known = [...(await a.store.agents()), ...(await b.store.agents())].find((s) => s.label === m[1] || s.name === m[1]);
+  if (!known) return null;
+  const name = known.name;
+  const range = m[2] as "1h" | "1d" | "7d" | "all";
+  const [x, y] = [(await a.store.history(name, range)).points as Point[], (await b.store.history(name, range)).points as Point[]];
+  const diffs: string[] = [];
+  for (const p of x) {
+    const at = [...y].reverse().find((q) => q.time <= p.time);
+    if (!at) diffs.push(`no indexer point at or before ${p.time}`);
+    else for (const k of ["navPerShareUsd", "sharePriceUsd", "spyIndex"] as const) if (p[k] !== at[k]) diffs.push(`${p.time} ${k}: ${p[k]} != ${at[k]} (indexer point ${at.time})`);
+  }
+  return { diffs, note: `rpc ${x.length} point(s), indexer ${y.length} since listing${y[0] ? ` (from ${y[0].time})` : ""}` };
+}
 function diff(x: unknown, y: unknown, at = "$", outList: string[] = []): string[] {
   if (outList.length >= 20) return outList;
   if (typeof x !== typeof y || Array.isArray(x) !== Array.isArray(y) || (x === null) !== (y === null)) {
@@ -195,6 +216,11 @@ for (const path of [...paths].sort()) {
   const file = path.replace(/[^A-Za-z0-9._-]+/g, "_").slice(1) + ".json";
   writeFileSync(join(out, "rpc", file), x.text);
   writeFileSync(join(out, "ponder", file), y.text);
+  const history = await historyDiffs(path);
+  if (history) {
+    results.push({ path, status: [x.status, y.status], bytes: [x.text.length, y.text.length], same: x.status === y.status && history.diffs.length === 0, diffs: history.diffs, note: history.note });
+    continue;
+  }
   let diffs: string[] = [];
   if (x.text !== y.text) {
     try {
@@ -217,14 +243,14 @@ const lines = [
   "",
   `Pinned block ${block} (${new Date(blockTime * 1000).toISOString()}); Ponder had indexed to ${checkpoint.block}. Start block ${startBlock ?? deployments.firstBlock}.`,
   "",
-  `- Endpoints compared: ${results.length}; identical: ${results.length - differing.length}; different: ${differing.length}.`,
+  `- Endpoints compared: ${results.length}; identical: ${results.length - differing.length}; different: ${differing.length}. History endpoints count as identical when every rpc-side point equals the indexer's point in effect at its time.`,
   `- Events published: rpc ${a.bus.last()}, ponder ${b.bus.last()}.`,
   `- Build time to the pinned block: rpc ${a.ms} ms, ponder ${b.ms} ms.`,
   `- RPC requests: rpc ${total(counts.rpc)} (${summary(counts.rpc)}); ponder ${total(counts.ponder)} (${summary(counts.ponder)}).`,
   "",
   "| Endpoint | Status (rpc / ponder) | Bytes (rpc / ponder) | Identical |",
   "| --- | --- | --- | --- |",
-  ...results.map((r) => `| \`${r.path}\` | ${r.status[0]} / ${r.status[1]} | ${r.bytes[0]} / ${r.bytes[1]} | ${r.same ? "yes" : "**no**"} |`),
+  ...results.map((r) => `| \`${r.path}\` | ${r.status[0]} / ${r.status[1]} | ${r.bytes[0]} / ${r.bytes[1]} | ${r.same ? (r.note ? `yes: ${r.note}` : "yes") : "**no**"} |`),
   ...(differing.length ? ["", "## Differences", "", ...differing.flatMap((r) => [`### \`${r.path}\``, "", ...r.diffs.map((d) => `- \`${d}\``), ""])] : []),
 ];
 writeFileSync(join(out, "parity.md"), lines.join("\n") + "\n");

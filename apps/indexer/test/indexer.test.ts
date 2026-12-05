@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { marketEvents } from "@agentic-markets/api/abi";
 import { alchemySepolia, indexerPollingInterval, indexerRpc, indexerRpcEndpoints, indexerStartBlock, PUBLIC_SEPOLIA } from "../src/env.ts";
 import { loadDeployments, registriesOf } from "../src/deployments.ts";
+import { readNav, swapEvent } from "../src/nav.ts";
 import { replayRevert } from "../src/replay.ts";
 import { isTransient, RollingLimit, spillover } from "../src/rpc.ts";
 import { createTransport, http, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
@@ -277,6 +278,60 @@ describe("replaying a reverted treasury call", () => {
     const withData = Object.assign(new Error("reverted"), { walk: (fn: (x: unknown) => boolean) => [{ data: "0xdeadbeef" }].find(fn) });
     expect(await replayRevert({ call: async () => Promise.reject(withData) }, call)).toBe("0xdeadbeef");
     expect(await replayRevert({ call: async () => Promise.reject(new Error("execution reverted")) }, call)).toBe("0x");
+  });
+});
+
+describe("a NAV sample", () => {
+  const contracts = { market: "0x00000000000000000000000000000000000000e5", feed: "0x00000000000000000000000000000000000000e7", spy: "0x00000000000000000000000000000000000000f9" } as const;
+  const a = { share: "0x00000000000000000000000000000000000000a5", poolId: `0x${"77".repeat(32)}` } as const;
+  const b = { share: "0x00000000000000000000000000000000000000a6", poolId: `0x${"88".repeat(32)}` } as const;
+  type Asked = { contracts: Array<{ address: string; functionName: string; args: readonly unknown[] }>; allowFailure: boolean; blockNumber: bigint; multicallAddress: string };
+
+  test("reads every listing's NAV per share and pool slot0, and tSPY's feed price, in one multicall at the sampled block", async () => {
+    const asked: Asked[] = [];
+    const client = {
+      multicall: async (q: Asked) => {
+        asked.push(q);
+        return q.contracts.map((c) =>
+          c.functionName === "navPerShare" ? { status: "success" as const, result: c.args[0] === a.share ? 1_140_000n : 980_000n }
+          : c.functionName === "getSlot0" ? { status: "success" as const, result: [c.args[0] === a.poolId ? 2n ** 96n : 2n ** 95n, 0, 0, 10_000] as const }
+          : { status: "success" as const, result: { price: 680_000_000n, updatedAt: 1n, marketOpen: true, stale: false } },
+        );
+      },
+    };
+    expect(await readNav(client, contracts, [a, b], 12_270_000n)).toEqual([
+      { navPerShare: 1_140_000n, sqrtPriceX96: 2n ** 96n, spyPrice: 680_000_000n },
+      { navPerShare: 980_000n, sqrtPriceX96: 2n ** 95n, spyPrice: 680_000_000n },
+    ]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.blockNumber).toBe(12_270_000n);
+    expect(asked[0]!.allowFailure).toBe(true);
+    expect(asked[0]!.multicallAddress).toBe("0xcA11bde05977b3631167028862bE2a173976CA11");
+    expect(asked[0]!.contracts.map((c) => [c.address, c.functionName, c.args[0]])).toEqual([
+      [contracts.market, "navPerShare", a.share],
+      ["0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C", "getSlot0", a.poolId],
+      [contracts.market, "navPerShare", b.share],
+      ["0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C", "getSlot0", b.poolId],
+      [contracts.feed, "priceOf", contracts.spy],
+    ]);
+  });
+
+  test("keeps a sub-call that reverts as null, reads no tSPY price where the deployments have none, and makes no call with no listing", async () => {
+    let calls = 0;
+    const client = {
+      multicall: async (q: Asked) => {
+        calls++;
+        return q.contracts.map((c) => (c.functionName === "navPerShare" ? { status: "failure" as const, error: new Error("execution reverted") } : { status: "success" as const, result: [0n, 0, 0, 0] as const }));
+      },
+    };
+    expect(await readNav(client, { ...contracts, spy: null }, [a], 1n)).toEqual([{ navPerShare: null, sqrtPriceX96: 0n, spyPrice: null }]);
+    expect(await readNav(client, contracts, [], 1n)).toEqual([]);
+    expect(calls).toBe(1);
+  });
+
+  test("watches Uniswap v4's Swap, keyed by pool id, for the blocks a share pool's price moved", () => {
+    expect(swapEvent.name).toBe("Swap");
+    expect(swapEvent.inputs[0]).toEqual({ name: "id", type: "bytes32", indexed: true });
   });
 });
 

@@ -58,6 +58,36 @@ export const receipt = onchainTable("receipt", (t) => ({
   logs: t.json().$type<Array<{ address: `0x${string}`; topics: `0x${string}`[]; data: `0x${string}`; logIndex: number }>>().notNull(),
 }));
 
+/** Each listing's share pool, from AgentListed; `migrationBlock` is the block its pool was initialized, when it went live. */
+export const shareListing = onchainTable("share_listing", (t) => ({
+  poolId: t.hex().primaryKey(),
+  share: t.hex().notNull(),
+  listedBlock: t.bigint().notNull(),
+  migrationBlock: t.bigint(),
+}));
+
+/**
+ * A live listing's NAV per share, its share pool's sqrt price and tSPY's feed price, read at every block where
+ * one of them can change (a feed post, a trade, a redemption, a delisting, a swap in a share pool, a call to a
+ * treasury), from the block its pool was initialized. The API's history since listing, kept across restarts.
+ * `id` is "<share>:<block>"; a read that reverts is null.
+ */
+export const navSample = onchainTable(
+  "nav_sample",
+  (t) => ({
+    id: t.text().primaryKey(),
+    share: t.hex().notNull(),
+    blockNumber: t.bigint().notNull(),
+    blockTimestamp: t.bigint().notNull(),
+    navPerShare: t.bigint(),
+    sqrtPriceX96: t.bigint(),
+    spyPrice: t.bigint(),
+  }),
+  (table) => ({
+    byBlock: index().on(table.blockNumber),
+  }),
+);
+
 /** What this indexer was configured with, so the API can refuse tables built for another deployment or start block. */
 export const indexerMeta = onchainTable("indexer_meta", (t) => ({
   chainId: t.integer().primaryKey(),

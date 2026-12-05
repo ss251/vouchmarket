@@ -2,6 +2,7 @@ import { createConfig, factory } from "ponder";
 import { auctionEvents, feedEvents, marketEvents, poolManagerEvents, registryEvents, settlementEvents } from "@agentic-markets/api/abi";
 import { loadDeployments, registriesOf } from "./src/deployments.ts";
 import { indexerPollingInterval, indexerRpc, indexerStartBlock } from "./src/env.ts";
+import { swapEvent } from "./src/nav.ts";
 
 const deployments = loadDeployments(process.env);
 const market = deployments.market;
@@ -14,7 +15,8 @@ const registries = registriesOf(deployments);
  * Every source the API's getLogs indexer read, from the same start block: the market, settlement and
  * price feed contracts, each listing's auction and treasury (found from AgentListed), the PoolManager's
  * pool initializations, the ENS registries, and every transaction sent to a treasury, reverted ones
- * included (patches/ponder@0.18.9.patch: Ponder skips reverted transactions, which are the refusals).
+ * included (patches/ponder@0.18.9.patch: Ponder skips reverted transactions, which are the refusals). The
+ * PoolManager's swaps mark the blocks where a share pool's price moved, for the NAV history (src/nav.ts).
  */
 export default createConfig({
   chains: {
@@ -30,7 +32,7 @@ export default createConfig({
     CharterSettlement: { chain: "sepolia", abi: settlementEvents, address: market.settlement, startBlock },
     VouchPriceFeed: { chain: "sepolia", abi: feedEvents, address: market.feed, startBlock },
     Auction: { chain: "sepolia", abi: auctionEvents, address: factory({ address: market.market, event: agentListed, parameter: "auction" }), startBlock },
-    ...(market.poolManager ? { PoolManager: { chain: "sepolia", abi: poolManagerEvents, address: market.poolManager, startBlock } } : {}),
+    ...(market.poolManager ? { PoolManager: { chain: "sepolia", abi: [...poolManagerEvents, swapEvent], address: market.poolManager, startBlock } } : {}),
     ...(registries.length > 0 ? { Registry: { chain: "sepolia", abi: registryEvents, address: registries, startBlock } } : {}),
   },
   accounts: {

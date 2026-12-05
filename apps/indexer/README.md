@@ -15,7 +15,7 @@ lowest block of `deployments/sepolia.json`):
 | `CharterSettlement` | `market.CharterSettlement` | TradeSettled, TradeHeld, HeldTradeApproved, TradeCancelled, Liquidated |
 | `VouchPriceFeed` | `market.VouchPriceFeed` | PricePosted, PriceMarkedStale |
 | `Auction` | each listing's auction, found from AgentListed | BidSubmitted, BidExited, TokensClaimed |
-| `PoolManager` | `market.PoolManager` | Initialize, kept only for pools paired with tUSDC (a share pool's migration) |
+| `PoolManager` | `market.PoolManager` | Initialize, kept only for pools paired with tUSDC (a share pool's migration); Swap, as a trigger for the NAV history only |
 | `Registry` | the ENSv2 registries holding the agents' names | LabelUnregistered |
 | `Treasury`, `ListedTreasury` (accounts) | the governed lane's treasuries, and each listing's treasury | every transaction sent to them, reverted ones included |
 
@@ -28,6 +28,23 @@ The event ABIs are the API's own (`apps/api/src/abi.ts`), so the two cannot drif
 - **`treasury_call`**: every transaction sent to a treasury, with its status and, for a reverted one, the
   revert data of the call replayed on the block before (what explains a refusal).
 - **`receipt`**: the receipts of treasury calls and share-pool migrations.
+- **`share_listing`**: each listing's share and pool id from AgentListed, with the block its pool was initialized.
+- **`nav_sample`**: the NAV history since listing (below).
+
+## NAV history
+
+The API's `/v1/agents/:name/history` used to come from samples it took of its own head each pass and kept in
+memory, so every restart emptied "since listing". The indexer rebuilds it from the chain instead: at every
+block where a live listing's NAV, share price or SPY index can change (a feed post, a settlement event, a
+market event, a successful call to a treasury, the pool's initialization, or a Uniswap v4 swap in a live
+share pool), it reads, in one Multicall3 call at that block, each live listing's `navPerShare` from the market,
+its share pool's slot0 through the StateView, and tSPY's feed price (`src/nav.ts`), and stores them in
+`nav_sample`. The backfill starts at each listing's own migration block, and the rows outlive any restart of
+either service. With `INDEXER_SOURCE=ponder` the API makes each point from those rows with the same formulas
+and the same rule for dropping an unchanged point as its live sampler, and keeps every point since listing.
+`apps/api/scripts/history-check.ts --against <API origin>` checks that history against a running API's
+in-memory one. A token sent to a treasury by a plain transfer, which no indexed event marks, shows at the
+next sampled block (a feed post comes about once a minute).
 
 Ponder's `/graphql` and `/sql/*` serve them read-only; `/health`, `/ready` and `/status` are Ponder's own.
 

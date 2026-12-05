@@ -3,11 +3,12 @@ import { basicAccountAbi } from "@bloxchain/sdk/abi";
 import { SQL } from "bun";
 import { decodeEventLog, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionData, getAddress, namehash, parseAbi, toEventSelector, toFunctionSelector, type Abi, type AbiEvent, type Address, type Hex } from "viem";
 import { auctionEvents, feedEvents, marketEvents, poolManagerEvents, settlementEvents } from "../src/abi.ts";
-import type { Chain, ChainLog, ChainReceipt } from "../src/chain.ts";
+import type { Chain, ChainLog, ChainReceipt, NavSample } from "../src/chain.ts";
 import { loadConfig } from "../src/config.ts";
 import { parseDeployments } from "../src/deployments.ts";
 import { RingEventBus } from "../src/events.ts";
-import { Indexer } from "../src/indexer.ts";
+import { Indexer, spotPrice } from "../src/indexer.ts";
+import { usd } from "../src/format.ts";
 import { decodeCheckpoint, ponderChain, postgresRows, type CallRow, type LogRow, type PonderRows } from "../src/ponder.ts";
 import { MemoryMarketStore } from "../src/store.ts";
 import { ManualClock } from "./harness.ts";
@@ -91,6 +92,18 @@ const CALLS: CallRow[] = [
   { hash: hash(9104), blockNumber: 104n, blockTimestamp: T0 + 104, from: lower(STRANGER), to: lower(TREASURY), input: INPUT, status: "reverted", replay: REVERT },
   { hash: hash(9105), blockNumber: 105n, blockTimestamp: T0 + 105, from: lower(STRANGER), to: lower(TREASURY), input: INPUT, status: "success", replay: null },
 ];
+const nav = (block: bigint, navPerShare: bigint | null, spyPrice: bigint | null, sqrtPriceX96: bigint | null = 2n ** 96n): NavSample => ({ share: lower(SHARE), blockNumber: block, blockTimestamp: T0 + Number(block), navPerShare, sqrtPriceX96, spyPrice });
+/** The indexer's NAV samples for the listing, from before its pool opened to after its redemption. */
+const NAV: NavSample[] = [
+  nav(109n, 1_000_000n, 500_000_000n),
+  nav(110n, 1_000_000n, 500_000_000n),
+  nav(111n, 1_000_000n, 500_000_000n),
+  nav(112n, 1_010_000n, 505_000_000n, (2n ** 96n * 11n) / 10n),
+  nav(113n, 1_010_000n, null),
+  nav(114n, null, 505_000_000n),
+  nav(115n, null, 510_000_000n),
+  nav(116n, null, 515_000_000n),
+];
 const RECEIPTS: Record<string, ChainReceipt> = Object.fromEntries(CALLS.map((c) => [c.hash, { status: c.status, blockNumber: c.blockNumber, logs: [] }]));
 
 const decode = (r: LogRow, events: readonly AbiEvent[]): ChainLog | null => {
@@ -156,6 +169,7 @@ function memoryRows(checkpoint: bigint | null = HEAD): PonderRows & { queries: n
     },
     receipt: async (h: Hex) => RECEIPTS[h] ?? null,
     meta: async () => ({ startBlock: 100n, market: lower(MARKET) }),
+    navSamples: async (q: { fromBlock: bigint; toBlock: bigint }) => NAV.filter((n) => inRange(n.blockNumber, q.fromBlock, q.toBlock)),
   };
   return rows;
 }
@@ -236,6 +250,40 @@ describe("the indexer reading Ponder's tables", () => {
   });
 });
 
+describe("NAV history from the indexer's samples", () => {
+  type Ledger = { listing: { share: Address } | null; migration: { block: bigint } | null; delist: { block: bigint; navPerShare: bigint } | null; redemption: { block: bigint; payoutPerShare: bigint } | null };
+  type Internals = { scan(from: bigint, to: bigint): Promise<void>; historyFrom(l: Ledger, ipoPrice: bigint, spyThen: bigint, quote: Address): Array<{ time: string; navPerShareUsd: string; sharePriceUsd: string | null; spyIndex: string }> };
+  const ledger: Ledger = { listing: { share: SHARE }, migration: { block: 110n }, delist: { block: 114n, navPerShare: 900_000n }, redemption: { block: 116n, payoutPerShare: 880_000n } };
+  const at = (block: number) => new Date((T0 + block) * 1000).toISOString().replace(".000Z", "Z");
+
+  test("holds, from the block the pool opened, what a live sample at each block would, dropping a point equal to the one before", async () => {
+    const indexer = new Indexer({ chain: ponderChain({ rpc: readsOnly(), rows: memoryRows(), chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT }), deployments, store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() }) as unknown as Internals;
+    await indexer.scan(100n, 112n);
+    await indexer.scan(100n, 120n);
+    const ipo = 1_000_000n;
+    const spyThen = 500_000_000n;
+    const shareIsToken0 = lower(SHARE) < lower(USDC);
+    expect(indexer.historyFrom(ledger, ipo, spyThen, USDC)).toEqual([
+      { time: at(110), navPerShareUsd: usd(1_000_000n), sharePriceUsd: usd(spotPrice(2n ** 96n, shareIsToken0)), spyIndex: usd(1_000_000n) },
+      { time: at(112), navPerShareUsd: usd(1_010_000n), sharePriceUsd: usd(spotPrice((2n ** 96n * 11n) / 10n, shareIsToken0)), spyIndex: usd(1_010_000n) },
+      { time: at(114), navPerShareUsd: usd(900_000n), sharePriceUsd: null, spyIndex: usd(1_010_000n) },
+      { time: at(115), navPerShareUsd: usd(900_000n), sharePriceUsd: null, spyIndex: usd(1_020_000n) },
+      { time: at(116), navPerShareUsd: usd(880_000n), sharePriceUsd: null, spyIndex: usd(1_030_000n) },
+    ]);
+  });
+
+  test("is empty until the listing's pool opens, and the same from a fresh indexer over the same samples, as after a restart", async () => {
+    const fresh = () => new Indexer({ chain: ponderChain({ rpc: readsOnly(), rows: memoryRows(), chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT }), deployments, store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() }) as unknown as Internals;
+    const a = fresh();
+    const b = fresh();
+    await a.scan(100n, 120n);
+    await b.scan(100n, 120n);
+    expect(a.historyFrom({ ...ledger, migration: null }, 1_000_000n, 500_000_000n, USDC)).toEqual([]);
+    expect(b.historyFrom(ledger, 1_000_000n, 500_000_000n, USDC)).toEqual(a.historyFrom(ledger, 1_000_000n, 500_000_000n, USDC));
+    expect(a.historyFrom(ledger, 1_000_000n, 500_000_000n, USDC)).toHaveLength(5);
+  });
+});
+
 describe("the same answer from either source, whatever order the RPC reads finish in", () => {
   const ANT = getAddress("0x00000000000000000000000000000000000000f8");
   const slow = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -310,6 +358,8 @@ describe.skipIf(!TEST_DB)("postgresRows against Postgres (PONDER_TEST_DATABASE_U
     await sql!.unsafe(`create table "${schema}".treasury_call (hash text primary key, block_number numeric(78,0) not null, block_timestamp numeric(78,0) not null, transaction_index integer not null, "from" text not null, "to" text not null, input text not null, status text not null, replay text)`);
     await sql!.unsafe(`create table "${schema}".receipt (hash text primary key, block_number numeric(78,0) not null, status text not null, logs json not null)`);
     await sql!.unsafe(`create table "${schema}".indexer_meta (chain_id integer primary key, start_block numeric(78,0) not null, market text not null)`);
+    await sql!.unsafe(`create table "${schema}".nav_sample (id text primary key, share text not null, block_number numeric(78,0) not null, block_timestamp numeric(78,0) not null, nav_per_share numeric(78,0), sqrt_price_x_96 numeric(78,0), spy_price numeric(78,0))`);
+    for (const n of [...NAV].reverse()) await sql!.unsafe(`insert into "${schema}".nav_sample values ($1, $2, $3, $4, $5, $6, $7)`, [`${n.share}:${n.blockNumber}`, n.share, n.blockNumber.toString(), String(n.blockTimestamp), n.navPerShare?.toString() ?? null, n.sqrtPriceX96?.toString() ?? null, n.spyPrice?.toString() ?? null]);
     await sql!.unsafe(`insert into "${schema}".indexer_meta values (11155111, 100, $1)`, [lower(MARKET)]);
     await sql!.unsafe(`create table "${schema}"._ponder_checkpoint (chain_name text primary key, chain_id bigint not null, safe_checkpoint varchar(75) not null, latest_checkpoint varchar(75) not null, finalized_checkpoint varchar(75) not null)`);
     for (const l of LOGS) {
@@ -333,6 +383,8 @@ describe.skipIf(!TEST_DB)("postgresRows against Postgres (PONDER_TEST_DATABASE_U
       expect(await rows.calls({ to: [TREASURY], fromBlock: 0n, toBlock: 110n })).toEqual(CALLS);
       expect(await rows.receipt(CALLS[0]!.hash)).toEqual({ status: "reverted", blockNumber: 104n, logs: [{ address: lower(TREASURY), topics: [hash(1)], data: "0x", logIndex: 3 }] });
       expect(await rows.receipt(hash(1))).toBeNull();
+      expect(await rows.navSamples({ fromBlock: 0n, toBlock: 200n })).toEqual(NAV);
+      expect(await rows.navSamples({ fromBlock: 113n, toBlock: 114n })).toEqual(NAV.slice(4, 6));
 
       const before = await run(rpcChain());
       const after = await run(ponderChain({ rpc: readsOnly(), rows, chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT }));
