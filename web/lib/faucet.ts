@@ -13,10 +13,11 @@ export const PER_NETWORK = 3;
 export const PER_HOUR = 20;
 /**
  * Requests one client network may make in ten minutes before it is turned away unread. This bounds the chain reads
- * behind the faucet, and it is deliberately far looser than the drip window: a network that reaches it asked for
- * more than fifteen wallets in ten minutes, which no browser behind a NAT or a carrier does.
+ * behind the faucet — at most ninety for a network in ten minutes — and it is deliberately far looser than the drip
+ * window: a network only reaches it after asking about thirty wallets in ten minutes, which no browser behind a NAT
+ * or a carrier does, and FIR-139's twenty-five funded-wallet requests have to leave the next real drip working.
  */
-export const PER_ATTEMPT = 15;
+export const PER_ATTEMPT = 30;
 const ATTEMPT_WINDOW = 10 * 60_000;
 const DEFAULT_HOURLY_CAP = 20;
 /** Below this the faucet stops sending, so a drain cannot also take the last of its gas. */

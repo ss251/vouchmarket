@@ -241,14 +241,14 @@ describe("finding 13: the per-network window counts drips, not attempts", () => 
   const addr = (i: number) => getAddress(`0x${i.toString(16).padStart(40, "0")}`);
   const NAT = "203.0.113.44";
 
-  it("FIR-139's repro: requests for funded wallets from one IP do not lock out the real visitor behind it", async () => {
+  it("FIR-139's repro: 25 requests for funded wallets from one IP do not lock out the real visitor behind it", async () => {
     const funded = new Set<number>();
-    for (let i = 1; i <= 12; i++) funded.add(i);
+    for (let i = 1; i <= 25; i++) funded.add(i);
     const c = chain({ balanceOf: vi.fn(async (a: string) => (funded.has(Number(BigInt(a))) ? 1_000_000_000n : 0n)) });
     const f = new Faucet(c);
     const codes = [];
-    for (let i = 1; i <= 12; i++) codes.push((await f.drip(addr(i), NAT)).status);
-    expect(codes).toEqual(Array(12).fill(409));
+    for (let i = 1; i <= 25; i++) codes.push((await f.drip(addr(i), NAT)).status);
+    expect(codes).toEqual(Array(25).fill(409));
     expect((await f.drip(addr(99), NAT)).status).toBe(200);
     expect(c.transfer).toHaveBeenCalledTimes(1);
   });
@@ -263,6 +263,18 @@ describe("finding 13: the per-network window counts drips, not attempts", () => 
     expect((await f.drip(addr(2000), NAT)).body.error).toMatch(/Too many faucet requests from here/);
     expect(c.balanceOf).toHaveBeenCalledTimes(PER_ATTEMPT);
     expect((await f.drip(addr(3000), "198.51.100.201")).status).toBe(200);
+  });
+
+  it("a real drip still sends on the last request inside the attempt budget", async () => {
+    const funded = new Set<number>();
+    for (let i = 1; i < PER_ATTEMPT; i++) funded.add(i);
+    const c = chain({ balanceOf: vi.fn(async (a: string) => (funded.has(Number(BigInt(a))) ? 1_000_000_000n : 0n)) });
+    const f = new Faucet(c);
+    for (let i = 1; i < PER_ATTEMPT; i++) expect((await f.drip(addr(i), NAT)).status).toBe(409);
+    const real = await f.drip(addr(4000), NAT);
+    expect(real.status).toBe(200);
+    expect(c.transfer).toHaveBeenCalledTimes(1);
+    expect(c.transfer).toHaveBeenCalledWith(addr(4000), 1_000_000_000n);
   });
 
   it("still stops a fourth real drip from one network in the hour", async () => {
