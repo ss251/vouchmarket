@@ -9,7 +9,7 @@ test.beforeEach(async ({ request }) => {
 test("the read proxy serves the motion pages' reads with the edge cache header, refuses the rest and passes errors through", async ({ request }) => {
   const ok = await request.get("/api/v1/agents?status=listed");
   expect(ok.status()).toBe(200);
-  expect(ok.headers()["cache-control"]).toBe("public, s-maxage=5, stale-while-revalidate=30");
+  expect(ok.headers()["cache-control"]).toBe("public, max-age=0, s-maxage=4, stale-while-revalidate=5");
   expect(ok.headers()["content-type"]).toContain("application/json");
   const names = (b: { data: { name: string }[] }) => b.data.map((a) => a.name);
   const got = names(await ok.json());

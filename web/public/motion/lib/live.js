@@ -81,9 +81,9 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
   };
 }
 
-// This tab's last load, kept 10 minutes: a reload paints the real page at once, in the shape fresh data
+// This tab's last load, kept 10 seconds so no figure it paints is older than the live rule allows: a reload paints the real page at once, in the shape fresh data
 // will have, so nothing moves when the fresh read lands. Values stay the API's own; the page keeps their asOf.
-const SNAPSHOT_MS = 10 * 60 * 1000;
+const SNAPSHOT_MS = 10 * 1000;
 export const snapshot = {
   read(key) {
     try {

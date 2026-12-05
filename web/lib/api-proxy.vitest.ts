@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CACHED, DIRECT_API, UNCACHED, proxyRead, resetProxyCache, upstreamUrl } from "./api-proxy";
+import { CACHED, DIRECT_API, SHARE_MS, UNCACHED, proxyRead, resetProxyCache, upstreamUrl } from "./api-proxy";
 
 const BASE = "https://api.test/v1";
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -42,7 +42,7 @@ describe("proxyRead", () => {
     expect(fetcher).toHaveBeenCalledWith(`${BASE}/agents?status=listed`, expect.objectContaining({ cache: "no-store" }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(CACHED);
-    expect(CACHED).toBe("public, s-maxage=5, stale-while-revalidate=30");
+    expect(CACHED).toBe("public, max-age=0, s-maxage=4, stale-while-revalidate=5");
     expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
     expect(await res.json()).toEqual({ data: [{ name: "ai-bull.vouchmarket.eth" }] });
   });
@@ -85,17 +85,17 @@ describe("proxyRead", () => {
     expect(res.headers.get("cache-control")).toBe(UNCACHED);
   });
 
-  it("shares one upstream fetch among identical reads for five seconds, and only for that URL", async () => {
+  it("shares one upstream fetch among identical reads for one second, and only for that URL", async () => {
     const fetcher = vi.fn(async () => json({ data: [] }));
     const loads = await Promise.all(Array.from({ length: 30 }, () => read("agents", "?status=listed", fetcher, 1_000)));
     expect(loads.every((r) => r.status === 200)).toBe(true);
     expect(new Set(await Promise.all(loads.map((r) => r.text())))).toEqual(new Set(['{"data":[]}']));
     expect(fetcher).toHaveBeenCalledTimes(1);
-    await read("agents", "?status=listed", fetcher, 5_999);
+    await read("agents", "?status=listed", fetcher, 1_999);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    await read("agents", "?status=closed", fetcher, 5_999);
+    await read("agents", "?status=closed", fetcher, 1_999);
     expect(fetcher).toHaveBeenCalledTimes(2);
-    await read("agents", "?status=listed", fetcher, 6_000);
+    await read("agents", "?status=listed", fetcher, 2_000);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
@@ -127,5 +127,30 @@ describe("the motion pages behind the proxy", () => {
     for (const p of new Set(top)) expect(upstreamUrl([p], "", BASE), p).not.toBeNull();
     for (const p of new Set(perAgent)) expect(upstreamUrl(["agents", "ai-bull.vouchmarket.eth", p], "", BASE), p).not.toBeNull();
     expect(upstreamUrl(["agents", "ai-bull.vouchmarket.eth", "avatar.svg"], "", BASE)).not.toBeNull();
+  });
+});
+
+describe("every figure stays live: nothing a page shows is older than 10 s", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const seconds = (directive: string) => Number(new RegExp(`(?:^|,\\s*)${directive}=(\\d+)`).exec(CACHED)?.[1] ?? NaN);
+
+  it("the instance's shared read, the edge's fresh copy and its stale copy add up to 10 s at most", () => {
+    const sMaxAge = seconds("s-maxage");
+    const swr = seconds("stale-while-revalidate");
+    expect(Number.isFinite(sMaxAge) && Number.isFinite(swr)).toBe(true);
+    expect(swr).toBeLessThanOrEqual(10);
+    expect(SHARE_MS / 1000 + sMaxAge + swr).toBeLessThanOrEqual(10);
+    expect(CACHED).toContain("max-age=0");
+    expect(CACHED).not.toContain("stale-if-error");
+  });
+
+  it("a reload paints no saved snapshot older than 10 s", () => {
+    for (const f of ["directed/live.js", "lib/live.js"]) {
+      const m = /const SNAPSHOT_MS = ([\d_\s*]+);/.exec(readFileSync(path.join(root, "public/motion", f), "utf8"));
+      expect(m, f).not.toBeNull();
+      const ms = m![1]!.split("*").reduce((p, x) => p * Number(x.replace(/[_\s]/g, "")), 1);
+      expect(ms, f).toBeGreaterThan(0);
+      expect(ms, f).toBeLessThanOrEqual(10_000);
+    }
   });
 });

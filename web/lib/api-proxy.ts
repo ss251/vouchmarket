@@ -5,9 +5,13 @@
 import { apiBase } from "./api";
 
 export const DIRECT_API = "https://vouch-api-production-3bd738b5.up.railway.app";
-export const CACHED = "public, s-maxage=5, stale-while-revalidate=30";
+// Every figure stays live: an instance's shared read (SHARE_MS), then the edge's fresh copy (EDGE_FRESH_S) and its
+// stale one while it revalidates (EDGE_STALE_S), add up to at most 10 s.
+export const SHARE_MS = 1_000;
+export const EDGE_FRESH_S = 4;
+export const EDGE_STALE_S = 5;
+export const CACHED = `public, max-age=0, s-maxage=${EDGE_FRESH_S}, stale-while-revalidate=${EDGE_STALE_S}`;
 export const UNCACHED = "no-store";
-const FRESH_MS = 5_000;
 
 const NAME = "[A-Za-z0-9._-]+";
 const READS = [
@@ -38,11 +42,11 @@ async function fetchRead(url: string, fetcher: Fetch): Promise<Read> {
 
 function shared(url: string, fetcher: Fetch, now: number): Promise<Read> {
   const hit = fresh.get(url);
-  if (hit && now - hit.at < FRESH_MS) return hit.read;
+  if (hit && now - hit.at < SHARE_MS) return hit.read;
   const read = fetchRead(url, fetcher);
   fresh.set(url, { at: now, read });
   read.then((r) => r.status !== 200 && fresh.get(url)?.read === read && fresh.delete(url), () => fresh.get(url)?.read === read && fresh.delete(url));
-  if (fresh.size > 500) for (const [k, v] of fresh) if (now - v.at >= FRESH_MS) fresh.delete(k);
+  if (fresh.size > 500) for (const [k, v] of fresh) if (now - v.at >= SHARE_MS) fresh.delete(k);
   return read;
 }
 
