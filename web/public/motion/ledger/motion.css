@@ -1,0 +1,909 @@
+/* Motion layer for the ledger direction. Juice's own CSS stays inline in index.html. */
+
+:root {
+  --m-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --m-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --m-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --m-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-move: var(--spring-move, cubic-bezier(0.32, 0.72, 0, 1));
+  --m-move-dur: var(--spring-move-dur, 700ms);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Juice's words that state data hold their space here until the API's own replace them. */
+[data-await] {
+  visibility: hidden;
+}
+
+/* ── Digit roll ── */
+.roll {
+  display: inline;
+  white-space: pre;
+}
+.roll .rd,
+.roll .rc {
+  display: inline-block;
+  vertical-align: top;
+  overflow: hidden;
+}
+.roll .rc {
+  white-space: pre;
+}
+.roll .rd-col {
+  display: block;
+  width: 1ch;
+  word-break: break-all;
+  white-space: normal;
+  text-align: center;
+  will-change: transform;
+}
+
+/* ── Live heartbeat: one ring per real event, not a loop ── */
+.live-dot {
+  position: relative;
+  animation: none;
+  box-shadow: none;
+  transition: background-color 200ms ease;
+}
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(92, 168, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+.live-dot.is-beat::after {
+  animation: m-ring 1100ms var(--m-ease-out);
+}
+.live-dot[data-status="offline"],
+.live-dot[data-status="reconnecting"],
+.live-dot[data-status="connecting"] {
+  background: var(--muted-999);
+}
+@keyframes m-ring {
+  from { transform: scale(1); opacity: 0.6; }
+  to { transform: scale(3); opacity: 0; }
+}
+
+/* ── Chapter reveals (scroll-driven, IntersectionObserver fallback) ── */
+/* Juice clips these sections with overflow: hidden, which makes each a scroll container and binds
+   every view timeline inside it to a box that never scrolls; clip keeps the clipping without that. */
+.masthead,
+.wave-band,
+.refusals-chapter {
+  overflow: clip;
+}
+.sd-mask {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+  view-timeline: --sd-line block;
+}
+.sd-line {
+  display: inline-block;
+}
+
+@keyframes m-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-line {
+  from { transform: translateY(105%); }
+  to { transform: none; }
+}
+@keyframes m-card {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes m-strike {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes m-slide {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-emit {
+  from { opacity: 0; transform: translateX(-10px); clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+}
+@keyframes m-pop {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-drop {
+  from { transform: scaleY(0); }
+  to { transform: none; }
+}
+@keyframes m-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sd-rise {
+      animation: m-rise both var(--m-ease-out);
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
+    }
+    .sd-line {
+      animation: m-line both var(--m-reveal);
+      animation-timeline: --sd-line;
+      animation-range: entry 0% cover 26%;
+    }
+    .sd-card {
+      animation: m-card both var(--m-ease-out);
+      animation-timeline: view();
+      animation-range: entry 0% cover 22%;
+    }
+    .agents-table .agent-row {
+      animation: m-rise both var(--m-ease-out);
+      animation-timeline: view();
+      animation-range: entry 0% cover 20%;
+    }
+  }
+}
+
+/* IntersectionObserver fallback: the class is added by script and removed when in view. */
+.io-pending.sd-rise,
+.io-pending.sd-card,
+.io-pending.agent-row {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.io-pending.sd-line {
+  transform: translateY(105%);
+}
+.io-armed.sd-rise,
+.io-armed.sd-card,
+.io-armed.agent-row,
+.io-armed.sd-line {
+  transition: opacity 400ms var(--m-ease-out), transform 400ms var(--m-ease-out);
+}
+
+/* ── 02 · Charter lines check off as they scroll in ── */
+.charter-rule {
+  view-timeline: --rule block;
+}
+.rule-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rule-check {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  color: var(--bg-lime);
+  overflow: visible;
+}
+.rule-check path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.rule-check.is-fail {
+  color: var(--dot-red);
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #charterRules .rule-check path {
+      animation: m-draw both var(--m-ease-out);
+      animation-timeline: --rule;
+      animation-range: cover 20% cover 36%;
+    }
+  }
+}
+.io-pending .rule-check path {
+  stroke-dashoffset: 1;
+}
+.io-armed .rule-check path {
+  transition: stroke-dashoffset 420ms var(--m-ease-out);
+  transition-delay: calc(var(--i, 0) * 110ms);
+}
+
+/* ── 01 · IPO panel when an auction is live ── */
+.ipo-metric-val.is-live {
+  color: var(--bg-lime);
+}
+
+/* ── 03 · Replay bar ── */
+.replay-bar {
+  position: relative;
+}
+.replay-states {
+  display: grid;
+}
+.replay-state {
+  grid-area: 1 / 1;
+  transition: opacity 200ms ease, transform 260ms var(--m-ease-out);
+}
+.replay-bar:not([data-mode="live"]) .replay-state[data-state="live"],
+.replay-bar[data-mode="live"] .replay-state[data-state="replay"] {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+.replay-dot {
+  position: relative;
+  transition: background-color 200ms ease;
+}
+.replay-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  opacity: 0;
+}
+.replay-bar[data-mode="live"] .replay-dot {
+  background: #5ca800 !important;
+}
+.replay-dot.is-beat::after {
+  background: inherit;
+  animation: m-ring 900ms var(--m-ease-out);
+}
+.replay-side {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+/* Out of flow, so the playhead's changing text never moves the bar or the rows */
+.replay-playhead {
+  position: absolute;
+  right: calc(100% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-777);
+  white-space: nowrap;
+  transition: opacity 200ms ease;
+}
+.replay-bar[data-mode="idle"] .replay-playhead {
+  opacity: 0;
+}
+.replay-progress {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 0;
+  height: 1px;
+  background: var(--bg-lime);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: transform 520ms var(--m-ease-in-out), opacity 240ms ease;
+  pointer-events: none;
+}
+.replay-bar[data-mode="replay"] .replay-progress {
+  opacity: 1;
+}
+.replay-btn {
+  transition: background-color 150ms ease, transform 150ms ease-out;
+}
+.replay-btn:active {
+  transform: scale(0.97);
+}
+@media (max-width: 720px) {
+  .replay-side {
+    position: static;
+  }
+  .replay-playhead {
+    right: auto;
+    left: 0;
+    top: calc(100% + 6px);
+    transform: none;
+  }
+}
+
+/* ── 03 · The ledger: rows sit on fixed slots and only ever move by transform ── */
+.activity-log.is-ledger {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+.activity-log.is-ledger .log-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transition: translate var(--m-move-dur) var(--m-move);
+}
+.activity-log.is-ledger .log-row.no-move {
+  transition: none;
+}
+.log-badge.is-pending {
+  color: var(--muted-999);
+}
+.log-measure {
+  position: absolute !important;
+  visibility: hidden !important;
+  pointer-events: none;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
+/* ── 04 · Refused trades ── */
+.refusal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.refusal-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink-dark);
+}
+/* The call wraps as one unit after "revert", never inside a shortened address */
+.revert-call {
+  display: inline-block;
+  max-width: 100%;
+}
+.refusal-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-666);
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.refusal-time:hover {
+  color: var(--ink-dark);
+}
+.refusal-card {
+  view-timeline: --rc block;
+}
+.refusal-struck.has-lines::after {
+  content: none;
+}
+.strike-line {
+  position: absolute;
+  height: 2.5px;
+  background: var(--rule-strike);
+  transform-origin: left center;
+  pointer-events: none;
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .refusal-card .strike-line {
+      animation: m-strike both var(--m-reveal);
+      animation-timeline: --rc;
+      animation-range: cover var(--s0, 6%) cover var(--s1, 18%);
+    }
+    .refusal-card .refusal-reason {
+      animation: m-slide both var(--m-ease-out);
+      animation-timeline: --rc;
+      animation-range: cover 16% cover 25%;
+    }
+    .refusal-card .revert-code {
+      animation: m-emit both var(--m-ease-out);
+      animation-timeline: --rc;
+      animation-range: cover 21% cover 31%;
+    }
+  }
+}
+.refusal-card.js-pending .strike-line {
+  transform: scaleX(0);
+}
+.refusal-card.js-pending .refusal-reason,
+.refusal-card.js-pending .revert-code {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+.refusal-card.io-armed .strike-line {
+  transition: transform 500ms var(--m-reveal);
+  transition-delay: calc(var(--line, 0) * 160ms);
+}
+.refusal-card.io-armed .refusal-reason {
+  transition: opacity 260ms var(--m-ease-out) 420ms, transform 260ms var(--m-ease-out) 420ms;
+}
+.refusal-card.io-armed .revert-code {
+  transition: opacity 260ms var(--m-ease-out) 560ms, transform 260ms var(--m-ease-out) 560ms;
+}
+.refusal-card.is-fresh {
+  animation: m-fade 240ms var(--m-ease-out);
+}
+
+/* ── 05 · Delisted, paid out ── */
+.payout-card {
+  view-timeline: --payout block;
+}
+.payout-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.payout-name-text {
+  position: relative;
+}
+.strike-line.is-name {
+  height: 1.5px;
+  background: currentColor;
+}
+.payout-title-frame .pill-status {
+  white-space: nowrap;
+}
+.chart-panel#payoutChart {
+  view-timeline: --plot block;
+}
+.payout-plot {
+  position: relative;
+}
+.plot-seg {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.plot-dot,
+.plot-halt {
+  transform-box: fill-box;
+}
+.plot-dot {
+  transform-origin: center;
+}
+.plot-halt {
+  transform-origin: center top;
+}
+.plot-label {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-777);
+  white-space: nowrap;
+}
+.plot-label.is-halt {
+  color: var(--dot-red);
+}
+.plot-axis {
+  position: relative;
+  height: 14px;
+  margin-top: 10px;
+}
+.plot-axis .plot-label {
+  top: 0;
+}
+.plot-axis .plot-time {
+  color: var(--muted-666);
+}
+@media (max-width: 640px) {
+  .plot-axis {
+    height: 28px;
+  }
+  .plot-axis .plot-time {
+    display: block;
+  }
+}
+.plot-stamp {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--chart-price);
+  background: var(--card-chart-bg);
+  border: 1px solid rgba(79, 163, 255, 0.3);
+  box-shadow: inset 0 0 0 999px rgba(79, 163, 255, 0.08);
+  white-space: nowrap;
+  transform-origin: right bottom;
+}
+.plot-stamp.is-waiting {
+  opacity: 0;
+}
+.plot-stamp.is-landed {
+  animation: m-stamp var(--stamp-dur, 700ms) var(--stamp-ease, var(--m-ease-out)) both;
+}
+@keyframes m-stamp {
+  from { opacity: 0; transform: scale(1.22); }
+  20% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .payout-name-text .strike-line.is-name {
+      animation: m-strike both var(--m-reveal);
+      animation-timeline: --payout;
+      animation-range: entry 30% cover var(--s1, 26%);
+    }
+    .plot-seg-1 {
+      animation: m-draw both linear;
+      animation-timeline: --plot;
+      animation-range: cover 10% cover 30%;
+    }
+    .plot-dot-0,
+    .plot-label-ipo,
+    .plot-label-floor {
+      animation: m-fade both ease-out;
+      animation-timeline: --plot;
+      animation-range: cover 10% cover 18%;
+    }
+    .plot-dot-1 {
+      animation: m-pop both var(--m-ease-out);
+      animation-timeline: --plot;
+      animation-range: cover 29% cover 33%;
+    }
+    .plot-halt {
+      animation: m-drop both var(--m-ease-out);
+      animation-timeline: --plot;
+      animation-range: cover 31% cover 36%;
+    }
+    .plot-label-halt {
+      animation: m-rise both var(--m-ease-out);
+      animation-timeline: --plot;
+      animation-range: cover 33% cover 37%;
+    }
+    .plot-seg-2 {
+      animation: m-draw both linear;
+      animation-timeline: --plot;
+      animation-range: cover 36% cover 41%;
+    }
+    .plot-dot-2 {
+      animation: m-pop both var(--m-ease-out);
+      animation-timeline: --plot;
+      animation-range: cover 40% cover 44%;
+    }
+    .plot-axis .plot-label {
+      animation: m-fade both ease-out;
+      animation-timeline: --plot;
+      animation-range: cover 12% cover 22%;
+    }
+  }
+}
+.io-pending .plot-seg {
+  stroke-dashoffset: 1;
+}
+.io-pending .plot-dot-1,
+.io-pending .plot-dot-2 {
+  opacity: 0;
+  transform: scale(0.4);
+}
+.io-pending .plot-halt {
+  transform: scaleY(0);
+}
+.io-pending .plot-label-halt {
+  opacity: 0;
+}
+.io-armed .plot-seg-1 {
+  transition: stroke-dashoffset 900ms var(--m-ease-in-out);
+}
+.io-armed .plot-dot-1 {
+  transition: opacity 200ms ease 880ms, transform 320ms var(--m-ease-out) 880ms;
+}
+.io-armed .plot-halt {
+  transition: transform 360ms var(--m-ease-out) 960ms;
+}
+.io-armed .plot-label-halt {
+  transition: opacity 220ms ease 1100ms;
+}
+.io-armed .plot-seg-2 {
+  transition: stroke-dashoffset 360ms var(--m-ease-in-out) 1180ms;
+}
+.io-armed .plot-dot-2 {
+  transition: opacity 200ms ease 1500ms, transform 320ms var(--m-ease-out) 1500ms;
+}
+
+/* ── Live leaderboard ── */
+.agents-table .agent-row {
+  transition: background-color 150ms ease, translate var(--m-move-dur) var(--m-move);
+}
+.agents-table .agent-row.no-move {
+  transition: background-color 150ms ease;
+}
+.agents-table .agent-row:active {
+  background-color: rgba(248, 248, 243, 0.07);
+}
+.agents-table .agent-row:focus-visible {
+  outline: 1px solid var(--rule-active);
+  outline-offset: -1px;
+}
+
+/* ── Agent drawer ── */
+.drawer-backdrop {
+  opacity: 0;
+  transition: opacity 220ms ease-out, display 220ms allow-discrete;
+}
+.drawer-backdrop.is-open {
+  opacity: 1;
+}
+.drawer-panel {
+  transform: translateX(28px);
+  transition: transform 300ms var(--m-ease-drawer);
+  overscroll-behavior: contain;
+}
+.drawer-backdrop.is-open .drawer-panel {
+  transform: none;
+}
+@starting-style {
+  .drawer-backdrop.is-open {
+    opacity: 0;
+  }
+  .drawer-backdrop.is-open .drawer-panel {
+    transform: translateX(100%);
+  }
+}
+.drawer-backdrop:not(.is-open) {
+  transition-duration: 170ms;
+}
+.drawer-backdrop:not(.is-open) .drawer-panel {
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+html.vt-drawer .drawer-backdrop,
+html.vt-drawer .drawer-panel {
+  transition: none !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-out;
+}
+::view-transition-group(agent-dot),
+::view-transition-group(agent-name) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--m-ease-drawer);
+}
+::view-transition-new(drawer-panel) {
+  animation: m-panel-in 320ms var(--m-ease-drawer) both;
+}
+::view-transition-old(drawer-panel) {
+  animation: m-panel-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes m-panel-in {
+  from { transform: translateX(100%); }
+}
+@keyframes m-panel-out {
+  to { transform: translateX(100%); }
+}
+.drawer-backdrop.is-entering .drawer-step {
+  animation: m-rise 300ms var(--m-ease-out) both;
+  animation-delay: calc(140ms + var(--i, 0) * 45ms);
+}
+.drawer-close {
+  transition: color 150ms ease, border-color 150ms ease, transform 150ms ease-out;
+}
+.drawer-close:active {
+  transform: scale(0.97);
+}
+.drawer-chart {
+  padding: 16px;
+}
+.drawer-svg {
+  margin-top: 4px;
+}
+.drawer-svg .ds-line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.drawer-svg .ds-area {
+  fill: rgba(170, 255, 0, 0.12);
+}
+.drawer-svg .ds-empty {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--muted-777);
+}
+.drawer-prem-swatch {
+  background: rgba(170, 255, 0, 0.45);
+}
+.drawer-chart-foot {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-777);
+}
+.drawer-backdrop.is-drawing .ds-line {
+  animation: m-draw 640ms var(--m-ease-out) both;
+  animation-delay: 220ms;
+}
+.drawer-backdrop.is-drawing .ds-line.ds-nav {
+  animation-delay: 300ms;
+}
+.drawer-backdrop.is-drawing .ds-area {
+  animation: m-fade 320ms ease-out both;
+  animation-delay: 700ms;
+}
+.drawer-rules .charter-rule {
+  font-size: 13px;
+  line-height: 19px;
+  padding: 9px 12px;
+}
+.drawer-rules .charter-rule:hover {
+  transform: none;
+}
+.drawer-holdings {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.holding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  background: var(--card-payout-bg);
+  border: 1px solid var(--card-payout-border);
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--muted-999);
+}
+.holding strong {
+  color: var(--ink-light);
+  font-weight: 500;
+}
+.holding-bar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(248, 248, 243, 0.06);
+}
+.holding-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  transform-origin: left center;
+}
+.holding-cap {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--rule-active);
+}
+.holding-meta {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-777);
+}
+
+/* ── Phones: keep every number inside its card ── */
+@media (max-width: 1080px) {
+  .payout-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .payout-card {
+    padding: 20px;
+  }
+  .payout-title-frame {
+    flex-wrap: wrap;
+  }
+  .refusal-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .log-top {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .refusal-agent,
+  .log-agent {
+    white-space: nowrap;
+  }
+}
+
+/* ── Reduced motion: no movement; opacity and colour only, 200 ms or less ── */
+@media (prefers-reduced-motion: reduce) {
+  .masthead-title .line span {
+    animation: m-fade 200ms ease-out both;
+  }
+  .live-dot.is-beat::after,
+  .replay-dot.is-beat::after {
+    animation: none;
+  }
+  .live-dot.is-beat,
+  .replay-dot.is-beat {
+    animation: m-fade 200ms ease-out;
+  }
+  .charter-rule,
+  .charter-rule:hover {
+    transform: none;
+  }
+  .replay-state {
+    transition: opacity 160ms ease;
+    transform: none !important;
+  }
+  .replay-progress {
+    transition: opacity 160ms ease;
+  }
+  .replay-btn:active,
+  .drawer-close:active,
+  .btn-primary:active {
+    transform: none;
+  }
+  .activity-log.is-ledger .log-row,
+  .agents-table .agent-row {
+    transition: none;
+  }
+  .drawer-panel,
+  .drawer-backdrop.is-open .drawer-panel {
+    transform: none;
+    transition: none;
+  }
+  .drawer-backdrop {
+    transition: opacity 180ms ease-out, display 180ms allow-discrete;
+  }
+  @starting-style {
+    .drawer-backdrop.is-open .drawer-panel {
+      transform: none;
+    }
+  }
+  .drawer-backdrop.is-entering .drawer-step {
+    animation: m-fade 160ms ease-out both;
+    animation-delay: 0ms;
+  }
+  .drawer-backdrop.is-drawing .ds-line,
+  .drawer-backdrop.is-drawing .ds-line.ds-nav {
+    animation: m-fade 180ms ease-out both;
+    animation-delay: 0ms;
+  }
+  .drawer-backdrop.is-drawing .ds-area {
+    animation: m-fade 180ms ease-out both;
+    animation-delay: 0ms;
+  }
+  .plot-stamp.is-landed {
+    animation: m-fade 200ms ease-out both;
+  }
+  .refusal-card.is-fresh {
+    animation: m-fade 180ms ease-out;
+  }
+}
