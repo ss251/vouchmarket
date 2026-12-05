@@ -303,9 +303,10 @@ function renderTable(roll) {
 
 function renderLeaderMeta() {
   const t = S.ev?.time || S.asOf?.time;
-  const ipo = [...new Set(S.listed.map((a) => Number(a.ipoPriceUsd).toFixed(3)))];
+  const ipo = [...new Set(S.listed.map((a) => Number(a.ipoPriceUsd)).sort((x, y) => x - y).map(px4))];
   const ipoText = ipo.length === 1 ? ipo[0] : ipo.length ? ipo[0] + "–" + ipo[ipo.length - 1] : "–";
-  $("#lbMeta").textContent = (t ? istTime(t) + " · " + istDate(t) + " · " : "") + "IPO PRICE " + ipoText + " USDC";
+  const parts = [t ? istTime(t) : null, t ? istDate(t) : null, "NAV / SHARE AT LISTING " + ipoText + " USDC"].filter(Boolean);
+  $("#lbMeta").textContent = parts.map((p) => p.replace(/ /g, "\u00a0")).join(" · ");
 }
 
 // ── IPOs ──
