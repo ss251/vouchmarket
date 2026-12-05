@@ -18,14 +18,16 @@ function Simple({ icon, tone, children, time }: { icon: React.ReactNode; tone: s
   );
 }
 
-export function EventRow({ e }: { e: MarketEvent }) {
+export function EventRow({ e, time = e.time }: { e: MarketEvent; time?: string }) {
   if (e.type === "trade") return <TradeRow t={e.data as Trade} />;
   if (e.type === "delisting") {
     const d = e.data as Delisting;
+    const r = d.redemption;
+    const paid = r && r.holdersPaid > 0 ? `; ${fmtUsd(n(r.paidUsd), 0)} paid to ${r.holdersPaid} ${r.holdersPaid === 1 ? "holder" : "holders"}` : "";
     return (
-      <Simple time={e.time} tone="bg-surface-2 text-ink" icon={<IconHalt className="h-[18px] w-[18px]" />}>
-        <AgentLink name={e.agent ?? ""} /> was delisted <Pill>Pool halted</Pill>
-        <p className="mt-1 text-[14px] text-muted">{d.message}{d.redemption ? ` Holders redeem at ${fmtSharePrice(n(d.redemption.payoutPerShareUsd))} a share.` : ""}</p>
+      <Simple time={time} tone="bg-surface-2 text-ink" icon={<IconHalt className="h-[18px] w-[18px]" />}>
+        <span data-delisting={e.agent}><AgentLink name={e.agent ?? ""} /> was delisted <Pill>Pool halted</Pill></span>
+        <p className="mt-1 text-[14px] text-muted">{d.message}{r ? ` Holders redeem at ${fmtSharePrice(n(r.payoutPerShareUsd))} a share${paid}.` : ""}</p>
       </Simple>
     );
   }
@@ -41,7 +43,7 @@ export function EventRow({ e }: { e: MarketEvent }) {
       failed: ["'s IPO failed", `It raised ${fmtUsd(n(i.raisedUsd), 0)} of its ${fmtUsd(n(i.minRaiseUsd), 0)} minimum, so bidders take their money back.`],
     }[i.status];
     return (
-      <Simple time={e.time} tone="bg-surface-2 text-ink" icon={<IconGavel className="h-[18px] w-[18px]" />}>
+      <Simple time={time} tone="bg-surface-2 text-ink" icon={<IconGavel className="h-[18px] w-[18px]" />}>
         <span data-ipo-status={i.status}><AgentLink name={i.agent} />{what}</span>
         <p className="mt-1 text-[14px] text-muted">{detail}</p>
       </Simple>
@@ -50,7 +52,7 @@ export function EventRow({ e }: { e: MarketEvent }) {
   if (e.type === "fleet") {
     const x = e.data as { kind: string; name: string; previous: string | null };
     return (
-      <Simple time={e.time} tone="bg-surface-2 text-ink" icon={<span className="text-[13px] font-semibold">v2</span>}>
+      <Simple time={time} tone="bg-surface-2 text-ink" icon={<span className="text-[13px] font-semibold">v2</span>}>
         <AgentLink name={x.name} /> {x.kind === "spawned" ? "was spawned" : x.kind === "listed" ? "was listed" : "was removed"}
         {x.previous ? <p className="mt-1 text-[14px] text-muted">It replaces {x.previous.replace(/\.vouchmarket\.eth$/, "")} under vouchmarket.eth.</p> : null}
       </Simple>

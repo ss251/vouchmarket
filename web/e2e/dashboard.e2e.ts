@@ -117,6 +117,7 @@ test("phone width keeps the nav and the refusals readable", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/agents/ai-bull");
   await expect(page.getByRole("navigation", { name: "Main" }).last()).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.getByText("Price outside the band")).toBeVisible();
@@ -153,6 +154,23 @@ test("the live feed words an IPO's opening and its ending as two different event
   await expect(bull.filter({ hasText: "opened its IPO auction" })).toHaveCount(1);
   await expect(bull.filter({ hasText: "ai-bull's IPO auction ended" })).toHaveCount(1);
   await expect(page.getByText(/Cleared at \$1\.1398; 8,000 of 8,000 shares sold, \$9,000 raised/)).toBeVisible();
+});
+
+test("the live feed and an agent's trades show a record once however often the API sends it", async ({ page, request }) => {
+  await request.post(`${MOCK}/__emit-repeats`);
+  await page.goto("/");
+  const feed = page.locator("section[aria-labelledby=feed]");
+  await expect(feed.locator("[data-delisting]")).toHaveCount(1);
+  await expect(feed.getByText(/a share; \$7,400 paid to 14 holders\./)).toBeVisible();
+  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" });
+  await expect(sale).toHaveCount(1);
+  await expect(sale).toContainText("The guardian sold the whole tCOIN balance after delisting.");
+  const listed = feed.locator("li").filter({ has: page.locator("[data-ipo-status=listed]") }).filter({ hasText: "fedwatch" });
+  await expect(listed).toHaveCount(1);
+  await expect(listed.locator("time")).toHaveText("5h ago");
+  await expect(feed.locator("li").filter({ hasText: "fedwatch was listed" })).toHaveCount(0);
+  await page.goto("/agents/momentum");
+  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" })).toHaveCount(1);
 });
 
 test("a listed agent whose share price is not read yet can still be quoted", async ({ page, request }) => {
@@ -209,7 +227,12 @@ test("an agent with no ERC-8004 entry shows no registry link", async ({ page, re
 
 test("primary names stand in for addresses in Who can do what, the portfolio and the wallet chip", async ({ page }) => {
   await page.goto("/agents/ai-bull");
-  await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  await expect(page.getByRole("complementary").getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  const chip = page.getByRole("banner").getByRole("button", { name: "Your wallet principal.vouchmarket.eth" });
+  await expect(chip).toHaveAttribute("title", SPONSOR);
+  await chip.click();
+  await expect(page.getByRole("dialog", { name: "Your wallet" }).getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", `/portfolio?address=${SPONSOR}`);
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: "ai-bull.vouchmarket.eth" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "sentinel.vouchmarket.eth" })).toHaveAttribute("title", "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf");
   await expect(page.getByText("Treasury", { exact: true }).locator("..").getByRole("link")).toHaveText(/^0x/);
