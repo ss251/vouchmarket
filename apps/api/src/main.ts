@@ -12,12 +12,13 @@ import { Indexer } from "./indexer.ts";
 import { IndexerRunner } from "./runner.ts";
 import { SignalPoller } from "./signals.ts";
 import { startServer } from "./server.ts";
+import { ponderChain, postgresRows } from "./ponder.ts";
 import { MemoryMarketStore } from "./store.ts";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
 const config = loadConfig(process.env);
-const secrets = config.rpcUrls;
+const secrets = [...config.rpcUrls, ...(config.ponder ? [config.ponder.databaseUrl] : [])];
 const hide = (text: string) => hideRpcUrls(text, secrets);
 const deploymentsFile = config.deploymentsFile ?? resolve(import.meta.dir, "../../../deployments/sepolia.json");
 const store = new MemoryMarketStore();
@@ -28,6 +29,12 @@ const deployments = await loadDeployments(deploymentsFile).catch((error: Error) 
   return null;
 });
 const chain = config.rpcUrls.length > 0 ? connect(config.rpcUrls) : null;
+const firstBlock = config.startBlock ?? deployments?.firstBlock ?? null;
+if (config.ponder && (!deployments?.market || firstBlock === null)) throw new Error("INDEXER_SOURCE=ponder needs a deployments file with a market section and a first block.");
+const history =
+  chain && deployments?.market && config.ponder && firstBlock !== null
+    ? ponderChain({ rpc: chain, rows: postgresRows(config.ponder.databaseUrl, config.ponder.schema), chainId: deployments.chainId, maxLagBlocks: BigInt(config.ponder.maxLagBlocks), expect: { market: deployments.market.market, firstBlock } })
+    : chain;
 
 const server = startServer({
   store,
@@ -44,8 +51,9 @@ log(`VouchMarket API listening on ${config.host}:${server.port}`);
 
 if (!chain) log("RPC_URL is not set: serving without chain data.");
 else if (deployments) {
-  const indexer = new Indexer({ chain, deployments, store, bus, clock: systemClock, ...(config.startBlock === undefined ? {} : { startBlock: config.startBlock }), ...(config.publicOrigin ? { publicOrigin: config.publicOrigin } : {}) });
+  const indexer = new Indexer({ chain: history ?? chain, deployments, store, bus, clock: systemClock, ...(config.startBlock === undefined ? {} : { startBlock: config.startBlock }), ...(config.publicOrigin ? { publicOrigin: config.publicOrigin } : {}) });
   new IndexerRunner({ tick: () => indexer.tick(), store, clock: systemClock, scheduler: intervalScheduler, intervalMs: config.indexIntervalMs, log, redact: secrets }).start();
+  log(config.ponder ? `Reading chain history from the Ponder indexer's tables (schema ${config.ponder.schema}).` : "Reading chain history with eth_getLogs and block reads.");
   log(`Indexing ${deployments.treasuries.length} treasuries${deployments.market ? " and the market contracts" : " (the deployments file has no market section yet)"} every ${Math.round(config.indexIntervalMs / 1000)} s.`);
 }
 

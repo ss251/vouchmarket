@@ -1,0 +1,16 @@
+{
+  "workspaceId": "6d2963c5-6012-4b66-9a98-df59719c1ae4",
+  "workspaceName": "Sailesh Sivakumar's Projects",
+  "projectId": "970b85e7-79be-4443-8c75-0dda941f851f",
+  "project": "vouchmarket",
+  "service": "vouch-indexer",
+  "environment": "production",
+  "instance": {
+    "dockerfilePath": "deploy/railway/indexer/Dockerfile",
+    "healthcheckPath": "/ready",
+    "healthcheckTimeout": 3600,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10,
+    "numReplicas": 1
+  }
+}

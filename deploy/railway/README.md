@@ -4,7 +4,7 @@ The public API runs on Railway in the owner's own workspace, "Sailesh Sivakumar'
 
 ## What runs where
 
-- **Railway** runs `vouch-api` only. It holds no private keys: it reads the chain and prepares unsigned transactions for wallets to sign.
+- **Railway** runs `vouch-api`, and beside it `vouch-indexer` (the Ponder indexer in `apps/indexer`) and its Postgres. None of them holds a private key: they read the chain, and the API prepares unsigned transactions for wallets to sign.
 - **hackbox-forge** (`deploy/forge`) runs `vouch-reporter`, `vouch-keeper` and `vouch-fleet`. These sign with the relayer, reporter, keeper and agent keys in `/etc/vouch/keys`, so keeping them there keeps every private key off Railway.
 
 ## Build and config
@@ -29,6 +29,43 @@ railway up --detach --message "main $(git -C <checkout> rev-parse --short main)"
 ```
 
 The indexer starts from the deployments' first block, so a new deployment needs a few minutes before it has data. `/v1/ready` answers 503 until the indexer's first pass ends, so Railway keeps the previous deployment serving until then and switches with no gap. A deploy whose indexer never catches up fails its health check after 25 minutes and the previous deployment stays live.
+
+## vouch-indexer and Postgres
+
+`vouch-indexer` runs Ponder (`apps/indexer`) and writes Sepolia's history into the project's Postgres; with `INDEXER_SOURCE=ponder` the API reads that history from Postgres instead of scanning the chain with eth_getLogs and block reads. Contract reads and ENS records still go through the API's `RPC_URL`.
+
+- **Service settings:** `deploy/railway/indexer/service.json`: build from `deploy/railway/indexer/Dockerfile`, health-check Ponder's `/ready` (200 once the backfill has caught up), restart on failure, one replica, no public domain. Apply them with `bun deploy/railway/configure.ts deploy/railway/indexer/service.json`.
+- **Schemas:** each deployment indexes into its own schema, named by `RAILWAY_DEPLOYMENT_ID`, and when it has caught up points the views in schema `vouch` at its tables. A redeploy therefore re-indexes beside the running one, from Ponder's RPC cache in Postgres, and Railway switches only once the new one is ready. `bunx ponder db prune` drops the schemas of old deployments.
+- **Indexer variables:** `DATABASE_URL=${{Postgres.DATABASE_URL}}` (private network) and `ALCHEMY_API_KEY` (set with `--stdin`). The indexer reads from Tenderly's and ethpandaops' public Sepolia nodes first and from Alchemy after them, each capped at 10 requests a second, for the reason Alchemy goes last in `RPC_URL`; `PONDER_RPC_URLS` replaces the public nodes and `PONDER_ALCHEMY_FIRST=1` tries Alchemy first (see `apps/indexer/README.md`, RPC budget).
+- **API variables for the cut-over:** `INDEXER_SOURCE=ponder`, `PONDER_DATABASE_URL=${{Postgres.DATABASE_URL}}`, `PONDER_SCHEMA=vouch`. With `INDEXER_SOURCE` unset or `rpc` the API indexes as before and never touches Postgres.
+
+### First set-up
+
+```sh
+V=$(mktemp -d); git archive main | tar -x -C "$V"; cd "$V"
+railway link --workspace 6d2963c5-6012-4b66-9a98-df59719c1ae4 --project 970b85e7-79be-4443-8c75-0dda941f851f --environment production
+railway add --database postgres
+railway add --service vouch-indexer
+railway variables --service vouch-indexer --set 'DATABASE_URL=${{Postgres.DATABASE_URL}}'
+printf %s "$ALCHEMY_API_KEY" | railway variable set --service vouch-indexer --stdin ALCHEMY_API_KEY
+bun <checkout>/deploy/railway/configure.ts <checkout>/deploy/railway/indexer/service.json
+railway up --service vouch-indexer --detach --message "indexer main $(git -C <checkout> rev-parse --short main)"
+```
+
+### Cut-over (only after the parity proof holds)
+
+1. Wait for `vouch-indexer` to report ready (its deployment turns healthy once Ponder's `/ready` answers 200).
+2. Run the parity proof against it (`apps/api/scripts/ponder-parity.ts`, see `apps/indexer/README.md`): every endpoint identical at one pinned block.
+3. `railway variables --service vouch-api --set INDEXER_SOURCE=ponder --set 'PONDER_DATABASE_URL=${{Postgres.DATABASE_URL}}' --set PONDER_SCHEMA=vouch`. Railway redeploys the API; `/v1/ready` stays 503 until its first pass over Ponder's tables ends (seconds), so the previous deployment serves until then.
+4. Check `/v1/ready`, `/v1/health` and `/v1/market` on the public API, and that the API's log says "Reading chain history from the Ponder indexer's tables".
+
+### Rollback: one step
+
+```sh
+railway variables --service vouch-api --set INDEXER_SOURCE=rpc
+```
+
+Railway redeploys the API with the eth_getLogs indexer it ran before; the previous deployment serves until the new one is ready. Nothing else changes: the indexer and Postgres can keep running, and flipping the variable back to `ponder` cuts over again.
 
 ## Live stream
 

@@ -1,0 +1,251 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { marketEvents } from "@agentic-markets/api/abi";
+import { alchemySepolia, indexerPollingInterval, indexerRpc, indexerRpcEndpoints, indexerStartBlock, PUBLIC_SEPOLIA } from "../src/env.ts";
+import { loadDeployments, registriesOf } from "../src/deployments.ts";
+import { replayRevert } from "../src/replay.ts";
+import { RollingLimit, spillover } from "../src/rpc.ts";
+import { createTransport, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
+
+const root = join(import.meta.dir, "../../..");
+const deployments = loadDeployments({});
+
+describe("the indexer's RPC", () => {
+  test("is the public Sepolia nodes at 10 requests a second each, then Alchemy's Sepolia endpoint capped at 10", () => {
+    expect(indexerRpcEndpoints({ ALCHEMY_API_KEY: "k3y" })).toEqual([
+      ...PUBLIC_SEPOLIA.map((url) => ({ url, requestsPerSecond: 10 })),
+      { url: alchemySepolia("k3y"), requestsPerSecond: 10 },
+    ]);
+    expect(PUBLIC_SEPOLIA).toEqual(["https://sepolia.gateway.tenderly.co", "https://rpc.sepolia.ethpandaops.io"]);
+    expect(alchemySepolia("k3y")).toBe("https://eth-sepolia.g.alchemy.com/v2/k3y");
+    expect(indexerRpcEndpoints({}).map((e) => e.url)).toEqual(PUBLIC_SEPOLIA);
+  });
+
+  test("PONDER_RPC_URLS replaces the public nodes, in order, PONDER_ALCHEMY_RPS moves Alchemy's cap and PONDER_ALCHEMY_FIRST=1 tries it first", () => {
+    const env = { ALCHEMY_API_KEY: " k3y ", PONDER_ALCHEMY_RPS: "5", PONDER_RPC_URLS: "https://a.example, https://b.example" };
+    expect(indexerRpcEndpoints(env).map((e) => [e.url, e.requestsPerSecond])).toEqual([
+      ["https://a.example", 10],
+      ["https://b.example", 10],
+      [alchemySepolia("k3y"), 5],
+    ]);
+    expect(indexerRpcEndpoints({ ...env, PONDER_ALCHEMY_FIRST: "1" }).map((e) => e.url)).toEqual([alchemySepolia("k3y"), "https://a.example", "https://b.example"]);
+    expect(indexerRpcEndpoints({ ...env, PONDER_ALCHEMY_FIRST: "0" }).map((e) => e.url)).toEqual(["https://a.example", "https://b.example", alchemySepolia("k3y")]);
+    expect(() => indexerRpcEndpoints({ ALCHEMY_API_KEY: "k", PONDER_ALCHEMY_RPS: "0" })).toThrow("PONDER_ALCHEMY_RPS");
+    expect(() => indexerRpcEndpoints({ PONDER_ALCHEMY_FIRST: "yes" })).toThrow("PONDER_ALCHEMY_FIRST");
+  });
+
+  test("polls for new blocks every 6 s unless told otherwise", () => {
+    expect(indexerPollingInterval({})).toBe(6000);
+    expect(indexerPollingInterval({ PONDER_POLLING_INTERVAL_MS: "12000" })).toBe(12000);
+    expect(() => indexerPollingInterval({ PONDER_POLLING_INTERVAL_MS: "100" })).toThrow("PONDER_POLLING_INTERVAL_MS");
+  });
+
+  test("never sends an endpoint more than its cap in any second, against a real HTTP server", async () => {
+    const hits: Array<{ url: string; at: number }> = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        const url = new URL(req.url).pathname;
+        hits.push({ url, at: performance.now() });
+        const body = (await req.json()) as { id: number };
+        if (url === "/down") return new Response("Too Many Requests", { status: 429 });
+        return Response.json({ jsonrpc: "2.0", id: body.id, result: "0x1" });
+      },
+    });
+    try {
+      const base = `http://127.0.0.1:${server.port}`;
+      const transport = indexerRpc({ PONDER_RPC_URLS: `${base}/down,${base}/up` })({ retryCount: 0 } as never);
+      const started = performance.now();
+      const results = await Promise.all(Array.from({ length: 25 }, () => transport.request({ method: "eth_chainId" })));
+      expect(results.every((r) => r === "0x1")).toBe(true);
+      expect(hits.filter((h) => h.url === "/up")).toHaveLength(25);
+      for (const url of ["/down", "/up"]) {
+        const mine = hits.filter((h) => h.url === url).map((h) => h.at);
+        for (let i = 10; i < mine.length; i++) expect(mine[i]! - mine[i - 10]!).toBeGreaterThanOrEqual(990);
+      }
+      expect(performance.now() - started).toBeGreaterThan(2000);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
+describe("spilling over down the endpoint list (here Alchemy first, as with PONDER_ALCHEMY_FIRST=1)", () => {
+  const fake = (name: string, answers: Array<unknown>, calls: string[]): Transport => () =>
+    createTransport({ key: name, name, type: name, retryCount: 0, request: (async () => {
+      calls.push(name);
+      const a = answers.length > 1 ? answers.shift() : answers[0];
+      if (a instanceof Error) throw a;
+      return a;
+    }) as EIP1193RequestFn });
+  const throttled = () => new HttpRequestError({ url: "https://rpc.example", status: 429, details: "Too Many Requests" });
+  const at = (perSecond: number, clock = { t: 0 }) => new RollingLimit(perSecond, () => clock.t);
+
+  test("sends everything to Alchemy up to its cap and only the overflow to the public node", async () => {
+    const calls: string[] = [];
+    const clock = { t: 0 };
+    const t = spillover([{ transport: fake("alchemy", ["0xa"], calls), limit: at(10, clock) }, { transport: fake("public", ["0xb"], calls), limit: at(10, clock) }], { retries: 0, delayMs: 0 })({} as never);
+    const answers = await Promise.all(Array.from({ length: 15 }, () => t.request({ method: "eth_getBlockByNumber" })));
+    expect(answers.filter((a) => a === "0xa")).toHaveLength(10);
+    expect(answers.filter((a) => a === "0xb")).toHaveLength(5);
+    clock.t = 1000;
+    expect(await t.request({ method: "eth_blockNumber" })).toBe("0xa");
+  });
+
+  test("moves a request Alchemy throttled to the public node, and goes back to Alchemy for the next", async () => {
+    const calls: string[] = [];
+    const t = spillover([{ transport: fake("alchemy", [throttled(), "0x2"], calls), limit: at(10) }, { transport: fake("public", ["0x1"], calls), limit: at(10) }], { retries: 0, delayMs: 0 })({} as never);
+    expect(await t.request({ method: "eth_blockNumber" })).toBe("0x1");
+    expect(await t.request({ method: "eth_blockNumber" })).toBe("0x2");
+    expect(calls).toEqual(["alchemy", "public", "alchemy"]);
+  });
+
+  test("hands a revert or a refused block range straight back, without trying elsewhere", async () => {
+    const calls: string[] = [];
+    const range = new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code: -32600, message: "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range." } });
+    const t = spillover([{ transport: fake("alchemy", [range], calls), limit: at(10) }, { transport: fake("public", ["0x1"], calls), limit: at(10) }], { retries: 3, delayMs: 0 })({} as never);
+    await expect(t.request({ method: "eth_getLogs" })).rejects.toThrow("10 block range");
+    expect(calls).toEqual(["alchemy"]);
+  });
+
+  test("when every endpoint is throttled, backs off 1, 2, 4 and 8 seconds before giving up", async () => {
+    const calls: string[] = [];
+    const waits: number[] = [];
+    const t = spillover([{ transport: fake("alchemy", [throttled()], calls), limit: at(100) }, { transport: fake("public", [throttled()], calls), limit: at(100) }], { retries: 4, delayMs: 1000, sleep: async (ms) => void waits.push(ms) })({} as never);
+    await expect(t.request({ method: "eth_blockNumber" })).rejects.toThrow("HTTP request failed");
+    expect(waits).toEqual([1000, 2000, 4000, 8000]);
+    expect(calls).toHaveLength(10);
+  });
+
+  test("when every endpoint is at its cap, waits for the first free slot instead of exceeding it", async () => {
+    const calls: string[] = [];
+    const clock = { t: 0 };
+    const waits: number[] = [];
+    const t = spillover([{ transport: fake("alchemy", ["0xa"], calls), limit: at(1, clock) }], { retries: 0, delayMs: 0, sleep: async (ms) => { waits.push(ms); clock.t += ms; } })({} as never);
+    await t.request({ method: "eth_blockNumber" });
+    clock.t = 400;
+    await t.request({ method: "eth_blockNumber" });
+    expect(waits).toEqual([600]);
+  });
+});
+
+describe("the indexer's start block", () => {
+  test("is INDEXER_START_BLOCK when set, else the deployments' first block, as the API's indexer reads it", () => {
+    expect(indexerStartBlock({}, 12_264_397n)).toBe(12_264_397);
+    expect(indexerStartBlock({ INDEXER_START_BLOCK: "12270000" }, 12_264_397n)).toBe(12_270_000);
+    expect(() => indexerStartBlock({ INDEXER_START_BLOCK: "soon" }, 1n)).toThrow("whole number");
+    expect(() => indexerStartBlock({}, null)).toThrow("INDEXER_START_BLOCK");
+  });
+});
+
+describe("ponder.config.ts", async () => {
+  const config = (await import("../ponder.config.ts")).default as unknown as {
+    chains: { sepolia: { id: number } };
+    contracts: Record<string, { address: unknown; startBlock: number; abi: Array<{ name?: string }> }>;
+    accounts: Record<string, { address: unknown; startBlock: number }>;
+  };
+  const market = deployments.market;
+  const first = Number(deployments.firstBlock);
+
+  test("indexes the deployed market contracts from the deployments' first block", () => {
+    expect(config.chains.sepolia.id).toBe(11155111);
+    expect(config.contracts["VouchMarket"]!.address).toBe(market.market);
+    expect(config.contracts["CharterSettlement"]!.address).toBe(market.settlement);
+    expect(config.contracts["VouchPriceFeed"]!.address).toBe(market.feed);
+    expect(config.contracts["PoolManager"]!.address).toBe(market.poolManager);
+    expect(config.contracts["Registry"]!.address).toEqual(registriesOf(deployments));
+    for (const c of Object.values(config.contracts)) expect(c.startBlock).toBe(first);
+    for (const a of Object.values(config.accounts)) expect(a.startBlock).toBe(first);
+  });
+
+  test("finds every listing's auction and treasury from the market's AgentListed event", () => {
+    const agentListed = marketEvents.find((e) => e.name === "AgentListed")!;
+    for (const [source, parameter] of [[config.contracts["Auction"]!, "auction"], [config.accounts["ListedTreasury"]!, "treasury"]] as const) {
+      const found = source.address as { address: string; event: { name: string }; parameter: string };
+      expect(found.address).toBe(market.market);
+      expect(found.event).toBe(agentListed);
+      expect(found.parameter).toBe(parameter);
+    }
+  });
+
+  test("follows the calls sent to the deployments' own treasuries", () => {
+    expect(config.accounts["Treasury"]!.address).toEqual(deployments.treasuries.map((t) => t.account));
+  });
+});
+
+describe("Ponder, patched to keep reverted transactions (patches/ponder@0.18.9.patch)", async () => {
+  const ponderDir = dirname(dirname(dirname(Bun.resolveSync("ponder", join(root, "apps/indexer")))));
+  const version = (JSON.parse(readFileSync(join(ponderDir, "package.json"), "utf8")) as { version: string }).version;
+  const { buildEvents } = (await import(join(ponderDir, "dist/esm/runtime/events.js"))) as { buildEvents: (input: Record<string, unknown>) => Array<{ transactionReceipt?: { status: string } }> };
+
+  test("hands a reverted call to a treasury to its handler, beside a successful one", () => {
+    const chainId = 11155111;
+    const to = "0x00000000000000000000000000000000000000b2";
+    const tx = (transactionIndex: number) => ({ blockNumber: 10, transactionIndex, hash: `0x${transactionIndex}`, from: "0x00000000000000000000000000000000000000a1", to });
+    const events = buildEvents({
+      eventCallbacks: [{ filter: { type: "transaction", chainId, fromAddress: undefined, toAddress: to, fromBlock: 0, toBlock: undefined, hasTransactionReceipt: true } }],
+      blocks: [{ number: 10, timestamp: 1 }],
+      logs: [],
+      transactions: [tx(0), tx(1)],
+      transactionReceipts: [{ blockNumber: 10, transactionIndex: 0, status: "success" }, { blockNumber: 10, transactionIndex: 1, status: "reverted" }],
+      traces: [],
+      childAddresses: new Map(),
+      chainId,
+    });
+    expect(events.map((e) => e.transactionReceipt?.status)).toEqual(["success", "reverted"]);
+  });
+
+  test("is registered for the installed version, and both images copy it in before installing", () => {
+    const patched = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { patchedDependencies: Record<string, string> }).patchedDependencies;
+    expect(existsSync(join(root, patched[`ponder@${version}`]!))).toBe(true);
+    for (const file of ["deploy/railway/Dockerfile", "deploy/railway/indexer/Dockerfile"]) {
+      const text = readFileSync(join(root, file), "utf8");
+      expect(text.indexOf("COPY patches patches")).toBeGreaterThan(-1);
+      expect(text.indexOf("COPY patches patches")).toBeLessThan(text.indexOf("bun install"));
+    }
+  });
+});
+
+describe("replaying a reverted treasury call", () => {
+  const call = { from: "0x00000000000000000000000000000000000000a1", to: "0x00000000000000000000000000000000000000b2", data: "0x1234", blockNumber: 100n } as const;
+
+  test("reads the state of the block before the call", async () => {
+    let asked: bigint | undefined;
+    await replayRevert({ call: async (a) => void (asked = a.blockNumber) }, call);
+    expect(asked).toBe(99n);
+  });
+
+  test("returns null when the replay does not revert, the revert data when it does, and 0x when it reverts bare", async () => {
+    expect(await replayRevert({ call: async () => "0x" }, call)).toBeNull();
+    const withData = Object.assign(new Error("reverted"), { walk: (fn: (x: unknown) => boolean) => [{ data: "0xdeadbeef" }].find(fn) });
+    expect(await replayRevert({ call: async () => Promise.reject(withData) }, call)).toBe("0xdeadbeef");
+    expect(await replayRevert({ call: async () => Promise.reject(new Error("execution reverted")) }, call)).toBe("0x");
+  });
+});
+
+describe("vouch-indexer on Railway", () => {
+  const settings = JSON.parse(readFileSync(join(root, "deploy/railway/indexer/service.json"), "utf8")) as { workspaceId: string; service: string; instance: { dockerfilePath: string; healthcheckPath: string; numReplicas: number } };
+  const dockerfile = readFileSync(join(root, settings.instance.dockerfilePath), "utf8");
+
+  test("targets the owner's own workspace, with Ponder's readiness as the health check and one replica", () => {
+    expect(settings.workspaceId).toBe("6d2963c5-6012-4b66-9a98-df59719c1ae4");
+    expect(settings.service).toBe("vouch-indexer");
+    expect(existsSync(join(root, settings.instance.dockerfilePath))).toBe(true);
+    expect(settings.instance.healthcheckPath).toBe("/ready");
+    expect(settings.instance.numReplicas).toBe(1);
+  });
+
+  test("indexes each deployment into its own schema and publishes it under the views schema the API reads", () => {
+    expect(dockerfile).toContain("ponder start");
+    expect(dockerfile).toContain("RAILWAY_DEPLOYMENT_ID");
+    expect(dockerfile).toContain('--views-schema \\"${PONDER_VIEWS_SCHEMA:-vouch}\\"');
+    expect(dockerfile).toContain("bun install --frozen-lockfile --production");
+  });
+
+  test("holds no keys", () => {
+    expect(dockerfile).not.toMatch(/KEY|SECRET|TOKEN|\.env|RPC_URL=|postgres:\/\//);
+    expect(JSON.stringify(settings)).not.toMatch(/KEY|SECRET|TOKEN|RPC_URL/i);
+  });
+});

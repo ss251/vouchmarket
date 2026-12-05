@@ -11,6 +11,8 @@ export interface ChainLog {
   transactionHash: Hex;
   eventName: string;
   args: Record<string, unknown>;
+  /** The sender of the log's transaction, when the source already holds it. */
+  transactionFrom?: Address;
 }
 
 export interface ChainReceipt {
@@ -56,6 +58,8 @@ export interface Chain {
   /** Replays a call as of the block before `blockNumber` and returns the revert data, or null when it does not revert. */
   replay(call: { from: Address; to: Address; data: Hex; blockNumber: bigint }): Promise<Hex | null>;
   records(name: string, query: RecordQuery): Promise<NameRecords>;
+  /** Hashes of the transactions sent to any of the addresses in the block range, oldest first. Without it the indexer reads every block in full. */
+  transactionsTo?(addresses: Address[], fromBlock: bigint, toBlock: bigint): Promise<Hex[]>;
 }
 
 /** Widest block range one `logs` request may span. */

@@ -1,0 +1,33 @@
+diff --git a/dist/esm/runtime/events.js b/dist/esm/runtime/events.js
+index 77c4366abd5abe45fc0a60e9394a9c3975ca4667..02f24e6e83cecc753bd19130b3ea48660d9bb2e6 100644
+--- a/dist/esm/runtime/events.js
++++ b/dist/esm/runtime/events.js
+@@ -110,10 +110,8 @@ export const buildEvents = ({ eventCallbacks, blocks, logs, transactions, transa
+                 if (filter.hasTransactionReceipt && transactionReceipt === undefined) {
+                     throw new Error(`Failed to build events from block data. Missing transaction receipt for block ${blockNumber} and transaction index ${transactionIndex} for chain ID ${chainId}`);
+                 }
+-                // Note: Unlike reverted traces, reverted transactions are stored in the
+-                // sync store because the receipt is required to detect the revert.
+-                if (transactionReceipt.status !== "success")
+-                    continue;
++                // Patched for VouchMarket: reverted transactions are indexed too, with their receipt's
++                // status, because a reverted call to an agent treasury is a refusal the API reports.
+                 events.push({
+                     chainId: filter.chainId,
+                     eventCallbackIndex: transactionEventCallbackIndex,
+diff --git a/src/runtime/events.ts b/src/runtime/events.ts
+index 9d57f5e87b9b4653f33a11f60fc61288245604d3..7b799c31094fe146e1de722e318948b35059f61e 100644
+--- a/src/runtime/events.ts
++++ b/src/runtime/events.ts
+@@ -203,9 +203,8 @@ export const buildEvents = ({
+           );
+         }
+ 
+-        // Note: Unlike reverted traces, reverted transactions are stored in the
+-        // sync store because the receipt is required to detect the revert.
+-        if (transactionReceipt!.status !== "success") continue;
++        // Patched for VouchMarket: reverted transactions are indexed too, with their receipt's
++        // status, because a reverted call to an agent treasury is a refusal the API reports.
+ 
+         events.push({
+           chainId: filter.chainId,

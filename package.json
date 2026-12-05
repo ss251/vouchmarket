@@ -10,5 +10,8 @@
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5"
+  },
+  "patchedDependencies": {
+    "ponder@0.18.9": "patches/ponder@0.18.9.patch"
   }
 }

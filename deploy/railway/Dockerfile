@@ -2,6 +2,7 @@
 FROM oven/bun:1.4.5-slim
 WORKDIR /app
 COPY package.json bun.lock tsconfig.json ./
+COPY patches patches
 COPY packages packages
 COPY apps apps
 COPY deployments deployments

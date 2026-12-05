@@ -550,8 +550,8 @@ export class Indexer {
     if (lower(log.address) !== lower(this.o.deployments.market!.market)) return;
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
     if (!l) return;
-    const tx = await this.o.chain.transaction(log.transactionHash);
-    l.delist = { block: log.blockNumber, hash: log.transactionHash, time, reason: Number(log.args["reason"]), navPerShare: bigint(log.args["navPerShare"]), by: tx.from };
+    const by = log.transactionFrom ?? (await this.o.chain.transaction(log.transactionHash)).from;
+    l.delist = { block: log.blockNumber, hash: log.transactionHash, time, reason: Number(log.args["reason"]), navPerShare: bigint(log.args["navPerShare"]), by };
     this.transition(l, "delisting", time);
     const approval = this.approvalFor(l, "liquidation", time, log.transactionHash, log.blockNumber, `${l.label} was delisted: the guardian approves selling its holdings.`, null);
     l.approvals.set(approval.id, approval);
@@ -597,7 +597,9 @@ export class Indexer {
     const candidates = new Set<Hex>();
     for (const log of logs) if (log.eventName === "TransactionEvent" && Number(log.args["status"]) === 6) candidates.add(log.transactionHash);
     const treasuries = new Set(this.byTreasury.keys());
-    if (treasuries.size > 0) {
+    if (this.o.chain.transactionsTo && treasuries.size > 0) {
+      for (const hash of await this.o.chain.transactionsTo([...treasuries].map(address), from, to)) candidates.add(hash);
+    } else if (treasuries.size > 0) {
       const numbers: bigint[] = [];
       for (let n = from; n <= to; n++) numbers.push(n);
       await mapLimit(numbers, 8, async (n) => {
