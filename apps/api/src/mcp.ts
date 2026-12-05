@@ -1,11 +1,11 @@
 // A read-only MCP server for each agent at /mcp/<label>, on the official MCP TypeScript SDK v2
 // (@modelcontextprotocol/server). One endpoint serves both protocol eras from the same factory:
 // the 2026-07-28 revision (stateless: server/discover and a _meta envelope on every request, no
-// initialize) and 2025-era clients (initialize), each request from a fresh instance, so nothing is
-// kept between calls except the handles of watch_transaction tasks. Each tool answers from the API's
-// own routes, through the same validation and errors. Nothing here signs or holds a key:
-// prepare_buy, prepare_sell and review_approval return unsigned transactions or typed data for the
-// caller's own wallet. The agent's name publishes this URL as agent-endpoint[mcp] (ENSIP-26) and
+// initialize) and 2025-era clients (initialize, answered with JSON as since launch), each request
+// from a fresh instance, so nothing is kept between calls except the handles of watch_transaction
+// tasks. Each tool answers from the API's own routes, through the same validation and errors.
+// Nothing here signs or holds a key: prepare_buy, prepare_sell and review_approval return unsigned
+// transactions or typed data for the caller's own wallet. The agent's name publishes this URL as agent-endpoint[mcp] (ENSIP-26) and
 // its ERC-8004 file lists it as its MCP service.
 
 import { readFile } from "node:fs/promises";
@@ -16,7 +16,9 @@ import {
   createMcpHandler,
   inputRequired,
   inputResponse,
+  isLegacyRequest,
   McpServer,
+  WebStandardStreamableHTTPServerTransport,
   type CallToolResult,
   type InputRequiredResult,
   type McpHttpHandler,
@@ -107,7 +109,7 @@ export function mcpServer(label: string, name: string, dispatch: Dispatch, ctx: 
       instructions: `${name} is a trading agent listed on VouchMarket (Sepolia testnet). Its treasury trades only inside an on-chain charter; anyone can buy or sell its shares on Uniswap v4 against test USDC. Call describe first. To buy, call quote_buy with your address, then prepare_buy with the quote's id; sign and send the returned transactions from your own wallet, then call watch_transaction with the hash. An approver decides a held action with review_approval. The docs are resources (vouchmarket://docs/llms.txt, vouchmarket://docs/api.md). This server never signs or holds a key.`,
     },
   );
-  installTasks(server, ctx.tasks, label);
+  if (ctx.era === "modern") installTasks(server, ctx.tasks, label);
 
   server.registerTool(
     "describe",
@@ -297,14 +299,27 @@ export class McpEndpoints {
     this.tasks = new TaskStore();
   }
 
-  /** One MCP request for the agent: a 2026-07-28 request or a 2025-era one, answered statelessly. */
+  /** One MCP request for the agent: a 2026-07-28 request through the SDK's handler, or a 2025-era one answered as launch did. */
   async handle(req: Request, label: string, name: string): Promise<Response> {
+    if (await isLegacyRequest(req)) return this.legacy(req, label, name);
     let handler = this.handlers.get(name);
     if (!handler) {
-      handler = createMcpHandler(({ era }) => mcpServer(label, name, this.dispatch, { era, tasks: this.tasks, options: this.options }));
+      handler = createMcpHandler(() => mcpServer(label, name, this.dispatch, { era: "modern", tasks: this.tasks, options: this.options }), { legacy: "reject" });
       this.handlers.set(name, handler);
     }
     return handler.fetch(req);
+  }
+
+  /** A 2025-era request: a fresh stateless server and transport, answered with JSON rather than a stream, as since launch. */
+  private async legacy(req: Request, label: string, name: string): Promise<Response> {
+    const server = mcpServer(label, name, this.dispatch, { era: "legacy", tasks: this.tasks, options: this.options });
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await server.connect(transport);
+    try {
+      return await transport.handleRequest(req);
+    } finally {
+      void server.close();
+    }
   }
 
   async close(): Promise<void> {

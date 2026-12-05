@@ -75,6 +75,18 @@ describe("an agent's MCP endpoint, to a 2025-era client (the v1 SDK's Client)", 
     expect(bad.isError).toBe(true);
   });
 
+  test("a hand-written 2025-era POST gets one JSON body, never a stream, as at launch, and no tasks extension", async () => {
+    const rpc = async (body: unknown) => {
+      const r = await fetch(`${s.base}/mcp/ai-bull`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify(body) });
+      expect(r.headers.get("content-type")).toStartWith("application/json");
+      return (await r.json()) as { result: Record<string, unknown> };
+    };
+    const init = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "curl", version: "1" } } });
+    expect(init.result.capabilities).not.toHaveProperty("extensions");
+    const nav = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "nav", arguments: {} } });
+    expect((nav.result.structuredContent as { name: string }).name).toBe("ai-bull.vouchmarket.eth");
+  });
+
   test("an unknown agent is a 404, and a browser may call it from any origin", async () => {
     expect((await s.post("/mcp/nobody", { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(404);
     const pre = await fetch(`${s.base}/mcp/ai-bull`, { method: "OPTIONS", headers: { Origin: "https://example.com", "Access-Control-Request-Method": "POST" } });
