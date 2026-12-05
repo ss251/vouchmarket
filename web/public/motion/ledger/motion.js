@@ -1359,6 +1359,8 @@ const drawer = {
       if (details) fillDetails(details, agent, true);
       this.el.classList.add("is-open", "is-entering");
       if (details) this.el.classList.add("is-drawing");
+      // The panel keeps the last agent's scroll; every agent opens at its own header.
+      this.panel.scrollTop = 0;
       document.querySelectorAll("header, main, footer").forEach((n) => (n.inert = true));
       $("#drawerClose").focus({ preventScroll: true });
     };
@@ -1523,7 +1525,9 @@ function renderDrawerChart(history, summary) {
   const svgEl = $("#drawerSvg");
   svgEl.replaceChildren();
   const pts = (history?.points || []).filter((p) => p.navPerShareUsd !== null);
-  L.setText($("#drawerRange"), history?.range || "1d");
+  const span = chartSpan(history, pts);
+  L.setText($("#drawerRange"), span);
+  svgEl.setAttribute("aria-label", "Share price and NAV per share, " + (span === "1d" ? "over the last day" : span));
   const W = 416;
   const H = 132;
   const lastPt = pts[pts.length - 1];
@@ -1562,6 +1566,18 @@ function renderDrawerChart(history, summary) {
     svgEl.appendChild(L.svg("path", { class: "ds-line ds-price", d: line(prices), stroke: "#4fa3ff", pathLength: 1 }));
   }
   svgEl.appendChild(L.svg("path", { class: "ds-line ds-nav", d: line(navs), stroke: "#a794ff", pathLength: 1 }));
+}
+
+// The API's 1d history restarts when the server re-indexes, so a "1d" read can hold minutes, not a day.
+// Under 20 hours of points, the title names where the series really starts.
+const FULL_SPAN_MS = 20 * 3600 * 1000;
+function chartSpan(history, pts) {
+  const range = history?.range || "1d";
+  if (!pts.length) return range;
+  const first = pts[0].time;
+  if (Date.now() - Date.parse(first) >= FULL_SPAN_MS) return range;
+  const sameDay = L.istDate(first) === L.istDate(new Date().toISOString());
+  return "since " + (sameDay ? L.istTime(first) : L.istStamp(first));
 }
 
 // A live nav event extends the open drawer's chart with the real point it carries.
