@@ -938,23 +938,57 @@ function renderDelisting(data) {
   L.setText(K("dl-nav"), nav ? nav + " USDC" : "—");
   L.setText(K("dl-payout"), red ? L.fixed(red.payoutPerShareUsd, 4) + " USDC" : "—");
 
-  renderPlot(a, dl, nav, data.delistedCharter?.navFloorPerShareUsd);
+  renderPlot(a, dl, nav, data.delistedCharter?.navFloorPerShareUsd, { steps: payoutSteps(data.delistingEvents, dl), sale });
 }
 
-const plot = { landed: false, stamp: null, geom: null, watching: false, check: null };
+// Each holder's redemption, read from the agent's own delisting events: the time it landed and the
+// running total the API reported after it. Kept only when it ends on the Delisting object's own count.
+function payoutSteps(events, dl) {
+  const red = dl.redemption;
+  if (!red || !(red.holdersPaid > 0) || !events?.length) return [];
+  const steps = [];
+  let seen = 0;
+  for (const e of [...events].sort((x, y) => x.seq - y.seq)) {
+    const r = e.data?.redemption;
+    if (!r || !(r.holdersPaid > seen)) continue;
+    seen = r.holdersPaid;
+    steps.push({ time: e.time, holders: r.holdersPaid, paidUsd: r.paidUsd });
+  }
+  const last = steps[steps.length - 1];
+  return last && last.holders === red.holdersPaid && L.num(last.paidUsd) === L.num(red.paidUsd) ? steps : [];
+}
 
-function renderPlot(a, dl, nav, floorStr) {
+const PAYOUT_STEP = 700;
+const NARROW_PLOT = window.matchMedia("(max-width: 640px)");
+const plot = { landed: false, stamp: null, geom: null, watching: false, check: null, steps: [], payout: NaN, timers: [] };
+
+function stampLines(step, last) {
+  if (!step) return [last.name + " at " + L.fixed(last.v, 4), ""];
+  return [L.istTime(step.time) + " · " + step.holders + (step.holders === 1 ? " holder" : " holders") + " paid", L.usdc(step.paidUsd) + " at " + L.fixed(last.v, 4)];
+}
+
+function renderPlot(a, dl, nav, floorStr, { steps = [], sale = null } = {}) {
   const svgEl = $("#payoutSvg");
   const box = $("#payoutPlot");
   const paid = dl.redemption?.holdersPaid > 0;
-  const sig = JSON.stringify([a.name, a.listedAt, a.ipoPriceUsd, dl.triggeredAt, nav, dl.liquidation?.settledAt, dl.redemption?.payoutPerShareUsd, paid, floorStr]);
+  const soldAt = dl.liquidation?.status === "settled" ? dl.liquidation.settledAt : null;
+  const sig = JSON.stringify([a.name, a.listedAt, a.ipoPriceUsd, dl.triggeredAt, nav, soldAt, dl.redemption?.payoutPerShareUsd, paid, floorStr, steps, sale?.symbol]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   $$(".plot-label, .plot-stamp, .plot-axis", box.parentElement).forEach((n) => n.remove());
+  box.parentElement.classList.remove("has-stamp");
   svgEl.replaceChildren();
+  plot.timers.forEach((t) => window.clearTimeout(t));
+  plot.timers = [];
   const pts = [{ t: a.listedAt, v: L.num(a.ipoPriceUsd), name: "Listed" }];
   if (nav) pts.push({ t: dl.triggeredAt, v: L.num(nav), name: "Breached" });
-  if (dl.redemption && dl.liquidation?.settledAt) pts.push({ t: dl.liquidation.settledAt, v: L.num(dl.redemption.payoutPerShareUsd), name: paid ? "Paid out" : "Redeemable", payout: true });
+  if (dl.redemption && soldAt) {
+    // Holders were paid when they redeemed, not when the guardian sold: the times come from their redemptions.
+    const first = steps[0];
+    const lastStep = steps[steps.length - 1];
+    const when = !lastStep ? "" : steps.length === 1 ? L.istClock(lastStep.time) : L.istClock(first.time) + "–" + L.istClock(lastStep.time);
+    pts.push({ t: lastStep?.time ?? null, when, v: L.num(dl.redemption.payoutPerShareUsd), name: paid ? "Paid out" : "Redeemable", payout: true });
+  }
   const floor = L.num(floorStr);
   const values = pts.map((p) => p.v).concat(Number.isFinite(floor) ? [floor] : []);
   const hi = Math.max(...values);
@@ -984,6 +1018,13 @@ function renderPlot(a, dl, nav, floorStr) {
     hl.style.left = "calc(" + pctX(pts[1].x) + " + 7px)";
     hl.style.top = "0px";
     box.appendChild(hl);
+    if (soldAt) {
+      // liquidation.settledAt: when the guardian's sale of the holdings settled.
+      const sl = L.h("span", { class: "plot-label plot-label-sold", title: "The guardian sold " + (sale?.symbol || "the holdings") + " at " + L.istStamp(soldAt), text: "Sold " + L.istTime(soldAt) });
+      sl.style.left = "calc(" + pctX(pts[1].x) + " + 7px)";
+      sl.style.top = "16px";
+      box.appendChild(sl);
+    }
   }
   for (let i = 1; i < pts.length; i += 1) {
     svgEl.appendChild(L.svg("path", { class: "plot-seg plot-seg-" + i, d: "M" + pts[i - 1].x + "," + pts[i - 1].y + " L" + pts[i].x + "," + pts[i].y, stroke: "#a794ff", pathLength: 1 }));
@@ -999,7 +1040,9 @@ function renderPlot(a, dl, nav, floorStr) {
 
   const axis = L.h("div", { class: "plot-axis" });
   pts.forEach((p, i) => {
-    const lab = L.h("span", { class: "plot-label" }, p.name + " ", L.h("span", { class: "plot-time", text: L.istTime(p.t) }));
+    const when = p.payout ? p.when : L.istClock(p.t);
+    const time = when ? L.h("span", { class: "plot-time" }, when, L.h("span", { class: p.payout ? "plot-tz" : null, text: " IST" })) : null;
+    const lab = L.h("span", { class: "plot-label" }, p.name + (when ? " " : ""), time);
     lab.style.left = pctX(p.x);
     lab.style.transform = i === 0 ? "translateX(-4px)" : i === pts.length - 1 ? "translateX(calc(-100% + 4px))" : "translateX(-50%)";
     axis.appendChild(lab);
@@ -1008,11 +1051,15 @@ function renderPlot(a, dl, nav, floorStr) {
 
   const last = pts[pts.length - 1];
   if (last.payout) {
-    const stamp = L.h("span", { class: "plot-stamp", text: last.name + " at " + L.fixed(last.v, 4) });
+    const [l1, l2] = stampLines(steps[steps.length - 1], last);
+    const stamp = L.h("span", { class: "plot-stamp" }, L.h("span", { class: "stamp-line", text: l1 }), l2 ? L.h("span", { class: "stamp-line", text: l2 }) : null);
+    plot.steps = steps;
+    plot.last = last;
     const above = Number.isFinite(floor) ? Math.min(Y(floor), last.y) : last.y;
     stamp.style.right = 100 - (last.x / 242) * 100 + "%";
     stamp.style.bottom = "calc(" + (100 - (above / 110) * 100) + "% + 12px)";
     box.appendChild(stamp);
+    box.parentElement.classList.add("has-stamp");
     plot.stamp = stamp;
     plot.geom = { pts, floorY: Number.isFinite(floor) ? Y(floor) : null };
     plot.landed = false;
@@ -1028,6 +1075,13 @@ function placeStamp() {
   const g = plot.geom;
   if (!s?.isConnected || !g) return;
   const box = s.parentElement;
+  // On a phone the plot is too narrow to hold the payout beside its line: the stamp sits in the
+  // row reserved for it under the axis (motion.css), right-aligned under "Paid out".
+  if (NARROW_PLOT.matches) {
+    s.style.right = "";
+    s.style.bottom = "";
+    return;
+  }
   const bb = box.getBoundingClientRect();
   const sv = $("#payoutSvg").getBoundingClientRect();
   if (!sv.width) return;
@@ -1062,6 +1116,30 @@ function landStamp() {
   plot.stamp.classList.remove("is-landed");
   void plot.stamp.offsetWidth;
   plot.stamp.classList.add("is-landed");
+  playPayouts();
+}
+
+// The payout lands one real redemption at a time: each step is a holder's redemption, at its own time,
+// with the running total the API reported after it. It ends on the final count and stays there.
+function playPayouts() {
+  plot.timers.forEach((t) => window.clearTimeout(t));
+  plot.timers = [];
+  const steps = plot.steps;
+  if (steps.length < 2 || L.reduced()) return;
+  setStamp(steps[0], false);
+  steps.slice(1).forEach((s, i) => plot.timers.push(window.setTimeout(() => setStamp(s, true), PAYOUT_STEP * (i + 1))));
+}
+
+function setStamp(step, fade) {
+  const lines = $$(".stamp-line", plot.stamp);
+  stampLines(step, plot.last).forEach((text, i) => {
+    if (!lines[i]) return;
+    if (fade) L.setText(lines[i], text);
+    else {
+      lines[i].dataset.text = text;
+      lines[i].textContent = text;
+    }
+  });
 }
 
 function watchStamp() {
@@ -1082,6 +1160,9 @@ function watchStamp() {
     if (done && !plot.landed) landStamp();
     if (!done && plot.landed && p < 0.05) {
       plot.landed = false;
+      plot.timers.forEach((t) => window.clearTimeout(t));
+      plot.timers = [];
+      setStamp(plot.steps[plot.steps.length - 1], false);
       plot.stamp.classList.remove("is-landed");
       plot.stamp.classList.add("is-waiting");
     }
