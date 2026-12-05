@@ -328,6 +328,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     const g = b.closed ? 0 : glowFor(d.premiumPct);
     // A read that changes nothing the body shows moves nothing: no trail, no pulse, no frame.
     if (!instant && b.h.target === h && b.r.target === r && b.glow.target === g && wasClosed === b.closed) return;
+    clearDirty = true;
     if (instant || reduced) {
       if (!instant && Math.abs(b.h.x - h) > 0.15) trails.push({ x: b.ax.x, z: b.az.x, y0: b.h.x, y1: h, t: 0, color: b.color });
       b.h.snap(h);
@@ -373,7 +374,15 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       }
     });
     for (const b of bodies.slice()) if (!sorted.find((a) => a.name === b.name)) removeBody(b);
+    clearDirty = true;
     fit();
+    // The first view opens on a clear angle, so no two bodies start out overlapping.
+    if (!placed && bodies.length > 1) {
+      placed = true;
+      computeClear();
+      const k = clear ? nearestClear(yawIdx(view.yaw)) : 0;
+      if (k) view.yaw += (k * 2 * Math.PI) / ARC_N;
+    }
     wake();
   }
 
@@ -460,7 +469,89 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     const cy = free.y + free.h * (W < 560 ? 0.46 : 0.5);
     camera.setViewOffset(W, H, bb.x + bb.w / 2 - (free.x + free.w / 2), bb.y + bb.h / 2 - cy, W, H);
     fitKey = W + "x" + H + ":" + hud.top + ":" + hud.bottom;
+    clearDirty = true;
     wake();
+  }
+
+  // The idle drift keeps every two bodies apart on screen by their two shells plus GAP_PX. clear[i] says whether
+  // the camera at angle i (ARC_N steps a turn) does that; the drift sweeps back and forth inside the clear arc
+  // it is in, turning before the arc's edge, and from a view a drag left crowded it heads for the nearest clear
+  // angle. Where no angle keeps the gap, the least crowded angles count as clear.
+  const ARC_N = 360;
+  const GAP_PX = 16;
+  const TURN = 4;
+  let clear = null;
+  let clearDirty = true;
+  let clearPitch = 0;
+  let driftDir = 1;
+  let placed = false;
+  const wrapIdx = (i) => ((i % ARC_N) + ARC_N) % ARC_N;
+  const yawIdx = (yaw) => wrapIdx(Math.round((yaw / (2 * Math.PI)) * ARC_N));
+  function computeClear() {
+    clearDirty = false;
+    clearPitch = view.pitch;
+    const list = bodies.filter((b) => b.appear.target > 0);
+    if (list.length < 2) {
+      clear = null;
+      return;
+    }
+    const keep = view.yaw;
+    const raw = new Float32Array(ARC_N);
+    const pts = list.map(() => ({ x: 0, y: 0, r: 0 }));
+    for (let i = 0; i < ARC_N; i++) {
+      view.yaw = (i / ARC_N) * 2 * Math.PI;
+      placeCamera();
+      list.forEach((b, k) => {
+        tmp.set(b.ax.target, b.h.target, b.az.target).project(camera);
+        const x = (tmp.x + 1) * 0.5 * W;
+        const y = (1 - tmp.y) * 0.5 * H;
+        tmp2.set(b.ax.target, b.h.target, b.az.target).addScaledVector(camRight, b.r.target * SHELL).project(camera);
+        pts[k].x = x;
+        pts[k].y = y;
+        pts[k].r = Math.hypot((tmp2.x + 1) * 0.5 * W - x, (1 - tmp2.y) * 0.5 * H - y);
+      });
+      let m = Infinity;
+      for (let a = 0; a < pts.length; a++) for (let c = a + 1; c < pts.length; c++) m = Math.min(m, Math.hypot(pts[a].x - pts[c].x, pts[a].y - pts[c].y) - pts[a].r - pts[c].r - GAP_PX);
+      raw[i] = m;
+    }
+    view.yaw = keep;
+    placeCamera();
+    let best = -Infinity;
+    for (const m of raw) best = Math.max(best, m);
+    const floor = Math.min(0, best - 4);
+    // An angle counts only when its neighbours do too, so the sweep never grazes the edge between samples.
+    clear = new Uint8Array(ARC_N);
+    for (let i = 0; i < ARC_N; i++) clear[i] = raw[wrapIdx(i - 1)] >= floor && raw[i] >= floor && raw[wrapIdx(i + 1)] >= floor ? 1 : 0;
+  }
+  // Signed steps from angle i to the nearest clear angle (0 when i is clear, null when none is).
+  function nearestClear(i) {
+    if (clear[i]) return 0;
+    for (let k = 1; k <= ARC_N / 2; k++) {
+      if (clear[wrapIdx(i + k)]) return k;
+      if (clear[wrapIdx(i - k)]) return -k;
+    }
+    return null;
+  }
+  // The drift's speed and direction for this frame, in units of DRIFT (positive lowers the yaw).
+  function driftTarget() {
+    if (clearDirty || Math.abs(view.pitch - clearPitch) > 0.01) computeClear();
+    if (!clear) return driftDir;
+    const i = yawIdx(view.yaw);
+    if (!clear[i]) {
+      const k = nearestClear(i);
+      if (!k) return 0;
+      driftDir = k > 0 ? -1 : 1;
+      return driftDir * 2;
+    }
+    const step = driftDir > 0 ? -1 : 1;
+    let ahead = 0;
+    while (ahead < ARC_N && clear[wrapIdx(i + step * (ahead + 1))]) ahead++;
+    if (ahead >= ARC_N) return driftDir;
+    let behind = 0;
+    while (behind < ARC_N && clear[wrapIdx(i - step * (behind + 1))]) behind++;
+    if (ahead + behind < TURN * 2) return 0;
+    if (ahead <= TURN) driftDir = -driftDir;
+    return driftDir;
   }
 
   function resize() {
@@ -924,10 +1015,10 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       busy = true;
     }
     const wantDrift = !reduced && !drag && !interacting && !paused && Math.abs(view.yawVel) < 0.05;
-    view.drift.to(wantDrift ? 1 : 0);
+    view.drift.to(wantDrift ? driftTarget() : 0);
     if (view.drift.step(dt)) busy = true;
     view.yaw -= DRIFT * view.drift.x * dt;
-    if (view.drift.x > 0) busy = true;
+    if (view.drift.x !== 0) busy = true;
     placeCamera();
 
     for (const b of bodies) {
