@@ -5,7 +5,8 @@ import type { Clock, Scheduler } from "./clock.ts";
 import { LOCALHOST_ORIGINS } from "./config.ts";
 import type { EventBus } from "./events.ts";
 import { json, normalizeAgentName } from "./http.ts";
-import { handleMcp, type Dispatch } from "./mcp.ts";
+import type { Chain } from "./chain.ts";
+import { McpEndpoints, type Dispatch, type McpOptions } from "./mcp.ts";
 import type { Preparer } from "./preparer.ts";
 import { RateLimiter } from "./ratelimit.ts";
 import { matchRoute, pathMethods } from "./routes.ts";
@@ -35,6 +36,10 @@ export interface ServerOptions {
   redact?: (text: string) => string;
   /** Requests per second and burst, per client address. */
   rateLimit?: { ratePerSecond: number; burst: number };
+  /** Reads transaction receipts for GET /v1/transactions/:hash; without it a transaction is known only from the events it made. */
+  chain?: Pick<Chain, "receipt">;
+  /** Timings of the MCP endpoints' watch_transaction. */
+  mcp?: McpOptions;
 }
 
 export const DEFAULT_PARENT = "vouchmarket.eth";
@@ -64,7 +69,7 @@ const SWEEP_INTERVAL_MS = 60_000;
 export function createHandler(options: ServerOptions): { handle(req: Request, clientIp: string): Promise<Response>; stop(): void } {
   const clock = options.clock ?? systemClock;
   const scheduler = options.scheduler ?? intervalScheduler;
-  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
+  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, chain: options.chain, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
   const limiter = new RateLimiter(clock, options.rateLimit?.ratePerSecond, options.rateLimit?.burst);
   const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
@@ -114,20 +119,22 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     return { status: res.status, body: await res.json().catch(() => null) };
   };
 
+  const endpoints = new McpEndpoints(dispatch, options.mcp);
+
   /** /mcp/<label>: the agent's MCP server, open to any origin since it only reads and prepares. */
   async function mcp(req: Request, url: URL): Promise<Response> {
     const headers: Record<string, string> = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version" };
     if (req.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
-        headers: { ...headers, "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID", "Access-Control-Max-Age": "600" },
+        headers: { ...headers, "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID", "Access-Control-Max-Age": "600" },
       });
     }
     const raw = decodeURIComponent(url.pathname.slice("/mcp/".length).replace(/\/$/, ""));
     const name = normalizeAgentName(raw, deps.parent);
     const agent = name ? await deps.store.agent(name) : null;
     if (!name || !agent) return fail(new ApiException("not_found", `No agent named ${raw}.`, { resource: "agent", name: raw }), headers);
-    const res = await handleMcp(req, agent.label, agent.name, dispatch);
+    const res = await endpoints.handle(req, agent.label, agent.name);
     const out = new Headers(res.headers);
     for (const [k, v] of Object.entries(headers)) out.set(k, v);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
@@ -161,7 +168,13 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     return answer(req, url, headers);
   }
 
-  return { handle, stop: () => sweeper.stop() };
+  return {
+    handle,
+    stop: () => {
+      sweeper.stop();
+      void endpoints.close();
+    },
+  };
 }
 
 export interface RunningServer {

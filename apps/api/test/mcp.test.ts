@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_TOOLS } from "../src/mcp.ts";
+import { MCP_TOOLS, MCP_TOOLS_ADDED } from "../src/mcp.ts";
 import type { Preparer } from "../src/preparer.ts";
 import { startTestServer, type TestServer } from "./harness.ts";
 
@@ -32,15 +32,15 @@ afterAll(async () => {
   s.stop();
 });
 
-describe("an agent's MCP endpoint", () => {
+describe("an agent's MCP endpoint, to a 2025-era client (the v1 SDK's Client)", () => {
   test("introduces itself as the agent, on the official SDK's Streamable HTTP transport", () => {
     expect(client.getServerVersion()?.name).toBe("ai-bull.vouchmarket.eth");
     expect(client.getInstructions()).toContain("never signs");
   });
 
-  test("lists exactly the read-only tools", async () => {
+  test("lists exactly the read-only tools: the nine it launched with and the two 2026-07-28 additions", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOLS].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOLS, ...MCP_TOOLS_ADDED].sort());
     expect(tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === false)).toBe(true);
   });
 
