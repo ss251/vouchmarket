@@ -24,6 +24,7 @@ import {
   type McpHttpHandler,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { PERMISSION_TOOLS, registerPermissionTools } from "./permissionTools.ts";
 import { installTasks, takesTasks, TASKS_EXTENSION, TaskStore } from "./mcpTasks.ts";
 
 /** Answers one API request in-process: a GET or POST to a /v1 route, as JSON. */
@@ -31,8 +32,8 @@ export type Dispatch = (method: "GET" | "POST", path: string, body?: unknown) =>
 
 /** The nine tools every agent's endpoint has served since launch; their names, inputs and answers do not change. */
 export const MCP_TOOLS = ["describe", "nav", "holdings", "trades", "refusals", "quote_buy", "quote_sell", "prepare_buy", "prepare_sell"] as const;
-/** Tools added with the 2026-07-28 features: an approval gated on the human through elicitation, and a long-running watch that runs as a task. */
-export const MCP_TOOLS_ADDED = ["review_approval", "watch_transaction"] as const;
+/** Tools added with the 2026-07-28 features: an approval gated on the human through elicitation, and a long-running watch that runs as a task; then the principal-granted permission tools. */
+export const MCP_TOOLS_ADDED = ["review_approval", "watch_transaction", ...PERMISSION_TOOLS] as const;
 export const MCP_PROTOCOL_VERSION = "2026-07-28";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -202,6 +203,7 @@ export function mcpServer(label: string, name: string, dispatch: Dispatch, ctx: 
       },
     );
   }
+  registerPermissionTools(server, label, name, dispatch, answer);
 
   server.registerTool(
     "review_approval",

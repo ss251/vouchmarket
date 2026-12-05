@@ -15,6 +15,34 @@ const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
 const asOf = () => ({ block: 12270011, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), stale: false });
 
+// Principal-granted permissions: one in-memory list, filled by POST /v1/permissions, a buy pushed by /__permission-trade.
+const SESSION = "0x3Fbe8E068c42560A489023F05E7D4f87Fa0419b4";
+const TUSDC = "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A";
+const DELEGATION_MANAGER = "0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3";
+type MockGrant = Record<string, unknown> & { id: string; principal: string; trades: unknown[]; refusals: unknown[] };
+const grants: MockGrant[] = [];
+// Set by /__state { permissionNotUpgraded: true }: new grants come from an account MetaMask has not upgraded.
+const permState = { notUpgraded: false };
+const permissionsConfig = { chainId: 11155111, standard: "erc-7715", delegationManager: DELEGATION_MANAGER, token: { address: TUSDC, symbol: "tUSDC", decimals: 6 }, sessionImplementation: "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B", agents: [{ address: SESSION, name: "buyer.vouchmarket.eth", description: "Buys agent shares with your permission." }], wallet: { allowance: "MetaMask 13.32.1 or later", periodic: "MetaMask 13.23.0 or later" }, maxDurationSeconds: 2592000 };
+function permissionsGet(url: URL): unknown {
+  if (url.pathname === "/v1/permissions/config") return permissionsConfig;
+  const principal = url.searchParams.get("principal")?.toLowerCase();
+  return grants.filter((g) => !principal || g.principal.toLowerCase() === principal);
+}
+function registerGrant(b: Record<string, string>): MockGrant {
+  // One live grant per session: a page that registers the session's permission twice, as a re-render or a
+  // restored copy does, must not show the person two identical rows. The later context wins.
+  const existing = grants.find((g) => g.session === SESSION && !g.revoked);
+  if (existing) {
+    existing.context = b.context;
+    return existing;
+  }
+  const now = Date.now();
+  const g: MockGrant = { id: "0x" + String(grants.length + 1).padStart(64, "a"), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "50.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "active", principalReady: !permState.notUpgraded, delegationManager: DELEGATION_MANAGER, context: b.context, grantedAt: new Date(now).toISOString(), trades: [], refusals: [], checkedAt: new Date(now).toISOString() };
+  grants.unshift(g);
+  return g;
+}
+
 const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
 function push(type: MarketEvent["type"], agent: string, data: unknown, time = asOf().time): MarketEvent {
@@ -112,6 +140,26 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__reset": () => {
     for (const c of state.clients) c.end();
     Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [], trades: [] });
+    grants.length = 0;
+    permState.notUpgraded = false;
+    return {};
+  },
+  "/__permission-trade": () => {
+    const g = grants[0]!;
+    Object.assign(g, { spentUsd: "20.000000", remainingUsd: "30.000000" });
+    g.trades.push({ txHash: "0x" + "7".repeat(64), blockNumber: 12270200, agent: "ai-bull.vouchmarket.eth", spentUsd: "20.000000", shares: "15.62", at: new Date().toISOString() });
+    return g;
+  },
+  "/v1/permissions": (b) => registerGrant(b),
+  // A grant redeemed by the session key into its own account: the API reads it as money moved outside a buy.
+  "/__permission-moved": () => {
+    const now = Date.now();
+    grants.unshift({ id: "0x" + "9".repeat(64), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "0.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "spent", principalReady: true, delegationManager: DELEGATION_MANAGER, context: "0x1234", grantedAt: new Date(now).toISOString(), trades: [{ txHash: "0x" + "8".repeat(64), blockNumber: 12270201, agent: "unknown", spentUsd: "0.000000", shares: "0", movedUsd: "50.000000", movedTo: [SESSION], at: new Date(now).toISOString() }], refusals: [], checkedAt: new Date(now).toISOString() });
+    return {};
+  },
+  "/__permission-not-upgraded": () => Object.assign(permState, { notUpgraded: true }) && {},
+  "/__permission-upgraded": () => {
+    for (const g of grants) g.principalReady = true;
     return {};
   },
   "/__state": (b) => Object.assign(state, b) && {},
@@ -187,6 +235,14 @@ createServer(async (req, res) => {
         const body = JSON.parse(raw);
         return res.end(JSON.stringify(Array.isArray(body) ? body.map(rpc) : rpc(body)));
       }
+      const revoke = url.pathname.match(/^\/v1\/permissions\/(0x[0-9a-f]+)\/revoke\/prepare$/);
+      if (revoke) {
+        const g = grants.find((x) => x.id === revoke[1]);
+        if (!g) throw new ApiError(404, "not_found", "No permission.");
+        Object.assign(g, { revoked: true, status: "revoked" });
+        g.refusals.unshift({ at: new Date().toISOString(), agent: "ai-bull.vouchmarket.eth", amountUsd: "10", code: "not_authorized", reason: "The principal revoked this permission." });
+        return res.end(JSON.stringify({ data: { chainId: 11155111, transactions: [{ step: "revoke", description: "Revoke the agent's permission.", to: DELEGATION_MANAGER, data: "0x49934047", value: "0" }], quote: { permission: g.id, principal: g.principal } }, asOf: asOf() }));
+      }
       const h = posts[url.pathname];
       if (!h) throw new ApiError(404, "not_found", "No such route.");
       return res.end(JSON.stringify({ data: h(JSON.parse(raw || "{}")), asOf: asOf() }));
@@ -199,6 +255,7 @@ createServer(async (req, res) => {
       }
       return stream(res, Number(req.headers["last-event-id"] ?? 0));
     }
+    if (url.pathname.startsWith("/v1/permissions")) return res.end(JSON.stringify({ data: permissionsGet(url), asOf: asOf() }));
     res.end(JSON.stringify(withState(url.pathname + url.search, fixtureGet(url.pathname + url.search) as { data: unknown })));
   } catch (e) {
     const err = e instanceof ApiError ? e : new ApiError(500, "unavailable", String(e));

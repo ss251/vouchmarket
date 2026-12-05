@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CharterCard, EnsCard, TreasuryCard } from "@/components/AgentRail";
+import { AgentPermissions } from "@/components/AgentPermissions";
 import { BidPanel } from "@/components/BidPanel";
 import { Countdown } from "@/components/Countdown";
 import { DemandChart } from "@/components/DemandChart";
@@ -224,6 +225,9 @@ export default async function AgentPage({ params }: Props) {
         <aside className="space-y-6">
           {a.status === "listed" && a.nav && a.pool ? (
             <Card className="p-5"><TradePanel label={a.label} ticker={ticker(a.label)} price={n(a.sharePriceUsd)} nav={n(a.nav.navPerShareUsd)} halted={a.pool?.halted ?? false} base={loaded.source === "live" ? base : ""} /></Card>
+          ) : null}
+          {a.status === "listed" && a.pool && !a.pool.halted ? (
+            <AgentPermissions agent={a.label} ticker={ticker(a.label)} base={loaded.source === "live" ? base : ""} />
           ) : null}
           <CharterCard a={a} />
           <EnsCard a={a} />
