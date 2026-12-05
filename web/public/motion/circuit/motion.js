@@ -1357,19 +1357,21 @@ const D = {
   open: null, source: null, busy: false,
 };
 const cache = { charter: new Map(), holdings: new Map(), history: new Map() };
-const holdingsFetchedAt = new Map();
+// A read older than its kind's age is fetched again, so a drawer opened long after a hover never shows old numbers.
+const MAX_AGE = { charter: 300000, holdings: 15000, history: 60000 };
 
-function cached(map, label, path) {
-  if (!map.has(label)) {
-    const p = get(path).then((r) => r.data);
-    p.catch(() => map.delete(label));
-    map.set(label, p);
-  }
-  return map.get(label);
+function cached(kind, label, path) {
+  const map = cache[kind];
+  const hit = map.get(label);
+  if (hit && Date.now() - hit.at <= MAX_AGE[kind]) return hit.p;
+  const entry = { at: Date.now(), p: get(path).then((r) => r.data) };
+  entry.p.catch(() => { if (map.get(label) === entry) map.delete(label); });
+  map.set(label, entry);
+  return entry.p;
 }
-const loadCharter = (label) => cached(cache.charter, label, "/agents/" + encodeURIComponent(label) + "/charter");
-const loadHoldings = (label) => cached(cache.holdings, label, "/agents/" + encodeURIComponent(label) + "/holdings");
-const loadHistory = (label) => cached(cache.history, label, "/agents/" + encodeURIComponent(label) + "/history?range=1d");
+const loadCharter = (label) => cached("charter", label, "/agents/" + encodeURIComponent(label) + "/charter");
+const loadHoldings = (label) => cached("holdings", label, "/agents/" + encodeURIComponent(label) + "/holdings");
+const loadHistory = (label) => cached("history", label, "/agents/" + encodeURIComponent(label) + "/history?range=1d");
 function prefetch(label) {
   loadCharter(label).catch(() => {});
   loadHoldings(label).catch(() => {});
@@ -1559,7 +1561,6 @@ async function loadDrawerExtras(a, after) {
   renderChart(history.status === "fulfilled" ? history.value : null, state.agents.get(a.name) || a);
   renderCharter(charter.status === "fulfilled" ? charter.value : null);
   renderHoldings(holdings.status === "fulfilled" ? holdings.value : null);
-  holdingsFetchedAt.set(label, Date.now());
 }
 
 const canTransition = () => typeof document.startViewTransition === "function" && !reduced();
@@ -1752,9 +1753,8 @@ function onNav(ev) {
   if (D.open === ev.agent) {
     drawerMetrics(next, true);
     const label = next.label;
-    if (Date.now() - (holdingsFetchedAt.get(label) || 0) > 15000) {
-      holdingsFetchedAt.set(label, Date.now());
-      cache.holdings.delete(label);
+    const held = cache.holdings.get(label);
+    if (!held || Date.now() - held.at > MAX_AGE.holdings) {
       loadHoldings(label).then((h) => { if (D.open === ev.agent) renderHoldings(h, { live: true }); }, () => {});
     }
   }
@@ -1903,7 +1903,7 @@ async function boot() {
     state.trades.set(a.name, ((trades && trades.data) || []).map((t) => (t.agent ? t : { ...t, agent: a.name })));
     if (charter) {
       state.charters.set(a.name, charter.data);
-      cache.charter.set(a.label, Promise.resolve(charter.data));
+      cache.charter.set(a.label, { at: Date.now(), p: Promise.resolve(charter.data) });
     }
   }));
   for (const t of allTrades()) state.seenTrades.set(t.id + ":" + (t.path || ""), t.status);
