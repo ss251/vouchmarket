@@ -268,6 +268,17 @@
       color: var(--lime);
     }
 
+    /* Every tap target reaches 44 px (emil-touch-and-accessibility) through an invisible ::before, so the Juice look
+       stays as it is; neighbours' hit areas meet but never overlap. */
+    :is(.brand, .nav-links a, .wallet-btn, .replay-btn, .drawer-close, .quote-btn) { position: relative; touch-action: manipulation; }
+    :is(.brand, .nav-links a, .wallet-btn, .replay-btn, .drawer-close, .quote-btn)::before { content: ""; position: absolute; }
+    .brand::before { inset: -11px 0; }
+    .nav-links a::before { inset: -12px -6px; }
+    .wallet-btn::before { inset: -4px; }
+    .replay-btn::before { inset: -6px -4px; }
+    .drawer-close::before { inset: -7px; }
+    .quote-btn::before { inset: -6px -4px; }
+
     .replay-btn.refusal:hover,
     .replay-btn.refusal.active {
       border-color: var(--red-refusal);
