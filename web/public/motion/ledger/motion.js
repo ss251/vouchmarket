@@ -818,11 +818,57 @@ function renderRefusals(freshId) {
   $$(".refusal-card", grid).forEach((card) => {
     if (card.dataset.id === freshId) {
       card.classList.add("is-fresh");
-      if (!L.reduced()) replayRefusal(card);
+      if (!L.reduced()) refusalHit(card);
     } else {
-      reveal.refusal(card);
+      refusalBeat.arm(card);
     }
   });
+}
+
+// The card is whole at rest: trade, reason and revert are always readable. The first time a card
+// is seen, its refusal plays once: the strike is drawn through the attempted trade, then the
+// revert lands on the chain's error with a short knock.
+const refusalBeat = {
+  io: null,
+  arm(card) {
+    if (L.reduced() || !("IntersectionObserver" in window)) return;
+    const r = card.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) return;
+    card.classList.add("is-armed");
+    this.io ??= new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          this.io.unobserve(e.target);
+          refusalHit(e.target);
+        }
+      },
+      { threshold: 0.5 },
+    );
+    this.io.observe(card);
+  },
+};
+
+function refusalHit(card) {
+  card.classList.remove("is-armed");
+  if (L.reduced()) return;
+  const lines = $$(".strike-line", card);
+  lines.forEach((l, i) =>
+    l.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 420, delay: 100 + i * 140, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }),
+  );
+  const at = 100 + lines.length * 140 + 320;
+  const chip = $(".revert-code", card);
+  chip.animate(
+    [{ transform: "none" }, { transform: "translateX(-3px)" }, { transform: "translateX(2px)" }, { transform: "translateX(-1px)" }, { transform: "none" }],
+    { duration: 320, delay: at, easing: "ease-out" },
+  );
+  chip.animate(
+    [
+      { backgroundColor: "rgba(180, 35, 24, 0.22)", borderColor: "rgba(180, 35, 24, 0.7)" },
+      { backgroundColor: "rgba(180, 35, 24, 0.08)", borderColor: "rgba(180, 35, 24, 0.22)" },
+    ],
+    { duration: 900, delay: at, easing: "ease-out" },
+  );
 }
 
 // One strike per rendered line, positioned like Juice's ::after (or mid-line for a removed name).
@@ -863,20 +909,6 @@ function strikeAll() {
     if (name.classList.contains("is-removed")) strikeLines(name, { midline: true });
     else $$(".strike-line", name).forEach((n) => n.remove());
   }
-}
-
-function replayRefusal(card) {
-  const lines = $$(".strike-line", card);
-  lines.forEach((l, i) => l.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 480, delay: 120 + i * 160, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }));
-  const after = 160 + lines.length * 160 + 280;
-  $(".refusal-reason", card).animate([{ opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: after, easing: L.EASE_OUT, fill: "backwards" });
-  $(".revert-code", card).animate(
-    [
-      { opacity: 0, transform: "translateX(-10px)", clipPath: "inset(0 100% 0 0)" },
-      { opacity: 1, transform: "none", clipPath: "inset(0 0 0 0)" },
-    ],
-    { duration: 300, delay: after + 140, easing: L.EASE_OUT, fill: "backwards" },
-  );
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -1236,7 +1268,6 @@ function renderLeaderboard() {
       if (e.pointerType === "mouse") L.loadAgent(row.dataset.agent).catch(() => {});
     });
     row.addEventListener("focus", () => L.loadAgent(row.dataset.agent).catch(() => {}));
-    reveal.row(row);
   });
 }
 
@@ -1754,7 +1785,7 @@ const reveal = {
             this.io.unobserve(el);
             el.classList.add("io-armed");
             requestAnimationFrame(() => {
-              el.classList.remove("io-pending", "js-pending");
+              el.classList.remove("io-pending");
               if (el.id === "payoutChart") window.setTimeout(landStamp, 1650);
             });
           }
@@ -1773,19 +1804,12 @@ const reveal = {
     el.classList.add(cls);
     this.observer().observe(el);
   },
+  // Only headings reveal on scroll; data renders visible.
   scan() {
-    $$(".sd-rise, .sd-card, .sd-line").forEach((el) => {
-      if (!el.classList.contains("refusal-card")) this.arm(el);
-    });
+    $$(".sd-rise, .sd-line").forEach((el) => this.arm(el));
   },
   charter(ul) {
     this.arm(ul);
-  },
-  refusal(card) {
-    this.arm(card, "js-pending");
-  },
-  row(row) {
-    this.arm(row);
   },
   plot(chart) {
     if (L.reduced()) return;
