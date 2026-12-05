@@ -2,10 +2,26 @@
    the motion needs (reserved space, transform-driven bars, the drawer's new sections) and replaces
    the few rules that animated layout properties. Colours, type and spacing come from the page. */
 
+/* Fallback faces sized to Inter's and JetBrains Mono's metrics (widths of this page's own text, per weight), so the
+   web-font swap no longer rewraps the header and hero copy: it was the whole of the page's CLS on a cold load. */
+@font-face { font-family: "Inter Fallback"; font-weight: 400; src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"); size-adjust: 104.49%; ascent-override: 92.71%; descent-override: 23.08%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback"; font-weight: 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"); size-adjust: 105.72%; ascent-override: 91.63%; descent-override: 22.81%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback"; font-weight: 600; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"); size-adjust: 101.49%; ascent-override: 95.45%; descent-override: 23.77%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback"; font-weight: 700; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"); size-adjust: 102.64%; ascent-override: 94.38%; descent-override: 23.50%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback Roboto"; font-weight: 400; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 107.11%; ascent-override: 90.44%; descent-override: 22.52%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback Roboto"; font-weight: 500; src: local("Roboto Medium"), local("Roboto-Medium"); size-adjust: 107.18%; ascent-override: 90.39%; descent-override: 22.50%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback Roboto"; font-weight: 600; src: local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 106.96%; ascent-override: 90.57%; descent-override: 22.55%; line-gap-override: 0%; }
+@font-face { font-family: "Inter Fallback Roboto"; font-weight: 700; src: local("Roboto Bold"), local("Roboto-Bold"); size-adjust: 108.18%; ascent-override: 89.55%; descent-override: 22.30%; line-gap-override: 0%; }
+@font-face { font-family: "JetBrains Mono Fallback"; font-weight: 400 500; src: local("Courier New"), local("CourierNewPSMT"), local("Liberation Mono"), local("LiberationMono"), local("Menlo"), local("Menlo-Regular"), local("DejaVu Sans Mono"), local("DejaVuSansMono"); size-adjust: 100%; ascent-override: 102%; descent-override: 30%; line-gap-override: 0%; }
+:root {
+  --font-sans: 'Inter', 'Inter Fallback', 'Inter Fallback Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, SFMono-Regular, monospace;
+}
+
 /* Live connection state in the telemetry bar */
 #liveState { display: inline-block; min-width: 12ch; }
 /* Until the first API render, data slots keep their space but stay hidden, so values appear in place instead of pushing the copy around them */
-.vm-pending :is(#asOfStamp, .telemetry-group > span:has(#ipoPrice), .np-val, .node-status, .spread-labels .val-lime, .node-foot > *, .rail-code, .section-head .mono-meta:has(#tableStamp), .section-sub:has(#beatLine)) { visibility: hidden; }
+.vm-pending :is(#asOfStamp, .telemetry-group > span:has(#ipoPrice), .np-val, .node-status, .node-event, .spread-labels .val-lime, .node-foot > *, .rail-code, .section-head .mono-meta:has(#tableStamp), .section-sub:has(#beatLine)) { visibility: hidden; }
 .section-sub:has(#beatLine) { min-height: 2lh; }
 .vm-skel .refusal-reason { min-height: 2lh; }
 @media (max-width: 480px) { .section-sub:has(#beatLine) { min-height: 3lh; } }
@@ -27,6 +43,12 @@
 .pill-live { transition: color 200ms ease; }
 .pill-live.is-degraded { color: var(--ink-muted); }
 .pill-live.is-degraded .pulse-dot { background: var(--ink-dim); box-shadow: none; animation: none; }
+/* The live pulse: Juice's ring (7 px out, fading, every 2 s) as a scaled, fading ::after instead of a box-shadow
+   repaint on every frame; it stops while the telemetry bar is off screen or the connection is degraded. */
+.pulse-dot { position: relative; box-shadow: none; animation: none; }
+.pulse-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(170, 255, 0, 0.7); opacity: 0; pointer-events: none; animation: vm-pulse-ring 2s ease infinite; }
+@keyframes vm-pulse-ring { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(3); opacity: 0; } }
+.pill-live.is-offscreen .pulse-dot::after, .pill-live.is-degraded .pulse-dot::after { animation: none; }
 
 /* Replay versus live */
 .replay-badge { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease; }
@@ -42,6 +64,35 @@
 
 /* Agent field: the shake is a damped spring run from motion.js, not the keyframes */
 .agent-node.state-revert { animation: none; }
+/* The acting card is the stage: it lifts (scale 1.02, 200 ms ease-out, a shadow) while its event plays and settles
+   back faster. scale is its own property, so the refusal's translateX shake composes with it. In three columns each
+   card grows inward from its outer edge so the stage never clips it; stacked, a full-width card only takes the shadow. */
+.agent-node { transition: background-color 260ms ease, box-shadow 260ms ease, scale 150ms cubic-bezier(0.4, 0, 1, 1); }
+.agent-node::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.95); opacity: 0; transition: opacity 150ms ease-out; }
+.agent-node.is-acting { z-index: 3; }
+.agent-node.is-acting::after { opacity: 1; transition-duration: 200ms; }
+@media (min-width: 1025px) {
+  .agent-node.is-acting { scale: 1.02; transition: background-color 260ms ease, box-shadow 260ms ease, scale 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .floor-grid > .agent-node:nth-child(3n + 1) { transform-origin: 0 50%; }
+  .floor-grid > .agent-node:nth-child(3n) { transform-origin: 100% 50%; }
+}
+/* The card's event line: two reserved lines, so nothing below it moves when an event types in. At rest it shows the
+   agent's last fill; on a beat, the trade (amount and fill price, or the refused attempt struck through) and below
+   it the settlement or the charter line the refusal broke. */
+.node-event { position: relative; height: 51px; margin: -2px 0 12px; overflow: hidden; }
+.ne-act { display: block; position: relative; font-size: 12px; line-height: 17px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 200ms ease; }
+.ne-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 3px; font-size: 11px; line-height: 15px; color: var(--ink-dim); transition: color 200ms ease; }
+.agent-node.is-acting .ne-act { color: var(--ink-primary); }
+.agent-node.is-acting .node-event.is-ok .ne-act { color: var(--lime); }
+.agent-node.is-acting .node-event.is-ok .ne-note { color: var(--ink-muted); }
+.node-event.is-revert .ne-act { color: var(--ink-muted); }
+.node-event.is-revert .ne-note, .node-event.is-delist .ne-note { color: var(--red); }
+.ne-act > .vm-strike { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; }
+.node-event .vm-caret { height: 13px; }
+.node-event.is-revert .vm-caret, .node-event.is-delist .vm-caret { background: var(--red); }
+/* Under 420 px the card shows the label (momentum-v2); the full ENS name stays in its title, the table and the drawer. */
+.nn-short { display: none; }
+@media (max-width: 420px) { .nn-full { display: none; } .nn-short { display: inline; } }
 .node-status { transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; }
 .node-avatar:not([src]), .tbl-avatar:not([src]) { visibility: hidden; }
 
@@ -70,6 +121,8 @@
 .rail-code { text-decoration: none; transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; }
 a.rail-code[href]:hover { border-color: currentColor; }
 .rail-sub.vm-rail-sub-in { animation: none; }
+/* A held beat says so beside its time */
+.guardian-rail.is-held .rail-when::after { content: " · HELD"; color: var(--ink-muted); }
 
 /* Tape: a fixed window; items are placed by transforms, so arrivals never move layout */
 /* The window reaches 12px left of the spine line so the mask keeps the full spine dots; the line itself is drawn where Juice's border-left was */
@@ -147,7 +200,23 @@ a.drawer-cta { display: block; }
   .agent-node { min-width: 0; }
 }
 
+/* Every tap target reaches 44 px (emil-touch-and-accessibility) through an invisible ::before, so the Juice look stays
+   as it is; neighbours' hit areas meet but never overlap. */
+:is(.brand, .nav-links a, .wallet-btn, .ctrl-btn, a.rail-code, .refusal-revert, .footer-links a, .drawer-close, .vm-ens-link, .drawer-cta) { position: relative; touch-action: manipulation; }
+:is(.brand, .nav-links a, .wallet-btn, .ctrl-btn, a.rail-code[href], .refusal-revert[href], .footer-links a, .drawer-close, .vm-ens-link, .drawer-cta)::before { content: ""; position: absolute; }
+.brand::before { inset: -10px 0; }
+.nav-links a::before { inset: -8px -6px; }
+.wallet-btn::before { inset: -4px; }
+.ctrl-btn::before { inset: -6px -4px; }
+a.rail-code[href]::before { inset: -7px; }
+.refusal-revert[href]::before { inset: -7px -5px; }
+.footer-links a::before { inset: -12px -10px; }
+.drawer-close::before { inset: -7px; }
+.vm-ens-link::before { inset: -12px -4px; }
+.drawer-cta::before { inset: -1px; }
+
 @media (prefers-reduced-motion: reduce) {
   .ctrl-btn:active, .wallet-btn:active, .drawer-close:active, .drawer-cta:active { scale: none; }
   .spread-nav, .spread-premium { transition: none; }
+  .agent-node.is-acting { scale: none; }
 }

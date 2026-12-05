@@ -1297,7 +1297,7 @@
       <div class="telemetry-group">
         <span class="pill-live is-degraded" id="livePill"><span class="pulse-dot"></span><span>SEPOLIA TESTNET · <span id="liveState">CONNECTING</span></span></span>
         <span id="asOfStamp">—</span>
-        <span>IPO PRICE: <span id="ipoPrice">—</span> USDC</span>
+        <span>LISTING NAV: <span id="ipoPrice">—</span> USDC</span>
       </div>
       <div class="telemetry-group">
         <span>ETHGLOBAL AGENTIC MARKETS</span>
@@ -1343,6 +1343,7 @@
               </div>
               <span class="node-status mono" data-k="status">—</span>
             </div>
+            <div class="node-event mono"><span class="ne-act">—</span><span class="ne-note">&nbsp;</span></div>
             <div class="node-prices">
               <div>
                 <div class="np-label mono">Share Price</div>
@@ -1380,6 +1381,7 @@
               </div>
               <span class="node-status mono" data-k="status">—</span>
             </div>
+            <div class="node-event mono"><span class="ne-act">—</span><span class="ne-note">&nbsp;</span></div>
             <div class="node-prices">
               <div>
                 <div class="np-label mono">Share Price</div>
@@ -1417,6 +1419,7 @@
               </div>
               <span class="node-status mono" data-k="status">—</span>
             </div>
+            <div class="node-event mono"><span class="ne-act">—</span><span class="ne-note">&nbsp;</span></div>
             <div class="node-prices">
               <div>
                 <div class="np-label mono">Share Price</div>
@@ -1466,7 +1469,7 @@
     <div class="container">
       <div class="section-head">
         <h2 class="section-title">Listed agents</h2>
-        <span class="mono-meta mono"><span id="tableStamp">—</span> · IPO <span id="tableIpo">—</span> USDC</span>
+        <span class="mono-meta mono"><span id="tableStamp">—</span> · LISTING NAV <span id="tableIpo">—</span> USDC</span>
       </div>
       <p class="section-sub">
         <span id="beatLine">—</span> Click any agent to inspect its charter, holdings, ENS records, and Uniswap v4 pool.
@@ -1674,11 +1677,11 @@
               <div class="dl-label">Guardian Sold</div>
               <div class="dl-val" id="dlSold">—</div>
             </div>
-            <div class="dl-stat" data-step="removed">
+            <div class="dl-stat" data-step="redeemed">
               <div class="dl-label" id="dlPaidLabel">Paid to Holders</div>
               <div class="dl-val" id="dlPaid">—</div>
             </div>
-            <div class="dl-stat" data-step="removed">
+            <div class="dl-stat" data-step="redeemed">
               <div class="dl-label">Redemption Rate</div>
               <div class="dl-val" id="dlRate">—</div>
             </div>
@@ -1736,13 +1739,13 @@
           <div class="d-val"><span id="dTreasury">—</span> USDC</div>
         </div>
         <div class="d-box">
-          <div class="d-label">IPO Price</div>
+          <div class="d-label">Listing NAV / share</div>
           <div class="d-val"><span id="dIpo">—</span> USDC</div>
         </div>
       </div>
 
       <div id="dChartWrap">
-        <div class="d-section-label mono">Share price vs NAV · 1D</div>
+        <div class="d-section-label mono" id="dChartLabel">Share price vs NAV</div>
         <div class="vm-chart" id="dChart"></div>
       </div>
 

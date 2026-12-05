@@ -659,7 +659,8 @@ export function createStack(container, { gap = 14, max = 10 } = {}) {
     let y = 0;
     return live().map((el) => { const r = { el, y }; y += el.offsetHeight + gap; return r; });
   };
-  const place = (el, y) => { el.style.transform = "translate3d(0, " + y + "px, 0)"; el.dataset.vmY = String(y); };
+  const shown = (el, y) => { const h = container.clientHeight; el.inert = h > 0 && y + el.offsetHeight / 2 > h && !el.contains(document.activeElement); };
+  const place = (el, y) => { el.style.transform = "translate3d(0, " + y + "px, 0)"; el.dataset.vmY = String(y); shown(el, y); };
   function layout() { for (const { el, y } of targets()) { el.getAnimations().forEach((a) => a.cancel()); place(el, y); } }
   function set(els) { container.replaceChildren(...els); layout(); }
   function insert(el, { animate = !reducedMotion() } = {}) {
