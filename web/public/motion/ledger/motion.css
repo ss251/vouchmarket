@@ -753,6 +753,47 @@ html.vt-drawer .drawer-panel {
   align-self: start;
 }
 
+/* ── Hit areas of at least 44 px; the visible look stays Juice's ── */
+.brand,
+.replay-btn,
+.drawer-close,
+.btn-primary,
+a.refusal-time,
+.footer-links a {
+  position: relative;
+}
+.brand::before,
+.nav-link::before,
+.replay-btn::before,
+.drawer-close::before,
+.btn-primary::before,
+a.refusal-time::before,
+.footer-links a::before {
+  content: "";
+  position: absolute;
+}
+.brand::before {
+  inset: -10px -6px;
+}
+.nav-link::before {
+  inset: -4px -8px;
+}
+.btn-primary::before {
+  inset: -4px 0;
+}
+.replay-btn::before {
+  inset: -8px -4px;
+}
+.drawer-close::before {
+  inset: -6px;
+}
+a.refusal-time::before {
+  inset: -15px -6px;
+}
+.footer-links a::before {
+  inset: -12px -8px;
+}
+
 /* ── Phones: keep every number inside its card ── */
 @media (max-width: 1080px) {
   .payout-card {
