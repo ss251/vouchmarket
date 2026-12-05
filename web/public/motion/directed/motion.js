@@ -17,13 +17,14 @@ const markSrc = (a) => (a.status && a.status !== "listed" ? "/motion/img/6.jpg" 
 const style = document.createElement("style");
 style.textContent = [
   "html.dm-pending .body-callout, html.dm-pending #shotCaption > *, html.dm-pending .chapter-sub, html.dm-pending #mobileActingCard > *, html.dm-pending .tape-track > .tape-entry, html.dm-pending main .table-wrap, html.dm-pending main .ipos-panel, html.dm-pending main .activity-grid, html.dm-pending main .refusals-grid, html.dm-pending main .delisting-card, html.dm-pending .section-meta { visibility: hidden; }",
-  ".hud-btn, .wallet-btn, .nav-links a, .footer-links a, .drawer-close { position: relative; }",
-  ".hud-btn::after, .wallet-btn::after, .nav-links a::after, .footer-links a::after, .drawer-close::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }",
+  ".hud-btn, .wallet-btn, .nav-links a, .footer-links a, .drawer-close, .brand { position: relative; }",
+  ".hud-btn::after, .wallet-btn::after, .nav-links a::after, .footer-links a::after, .drawer-close::after, .brand::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }",
   ".nav-links a.active::after { top: auto; bottom: -2px; height: 2px; left: 0; right: 0; transform: none; }",
   ".nav-links a.active::before { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }",
   ".dm-swap { display: inline-block; }",
 ].join("\n");
 document.head.appendChild(style);
+document.head.appendChild(Object.assign(document.createElement("link"), { rel: "icon", href: "data:," }));
 document.documentElement.classList.add("dm-pending");
 
 /* ───────── Elements ───────── */
@@ -257,7 +258,7 @@ function playShot(def, mode) {
   const live = mode === "live";
   if (def.chapter != null) setRail(def.chapter);
   actingClass(def, true);
-  fillMobile(def);
+  fillMobile(def, def.kind === "delist" ? huskState(def.rec, -1) : null);
   const first = def.kind === "delist" ? def.beats[0] : def;
   if (def.kind === "refusal") setFlash(def);
   setCaption({ stamp: stampFor(first.time, live), sentence: first.sentence, tone: toneOf(def) });
