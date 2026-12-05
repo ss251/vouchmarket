@@ -24,8 +24,13 @@ const NARROW_PITCH = 0.5; // a phone's field looks down a little more steeply, s
 const PITCH_MIN = -0.1;
 const PITCH_MAX = 1.05;
 
-// When each beat of a delisting replay lands, in seconds from the start of the step.
-export const DELIST_T = { halt: 0.45, liquidate: 2.1, payout: 3.7, replace: 6.7, settle: 8.6, end: 9.4 };
+// The replay's event beats. A refusal's packet strikes the shell at T_IMPACT and the beat holds REFUSE_S; each
+// beat of a delisting holds BEAT_S, after a short lead, and the step ends 0.8 s after its last beat settles.
+export const T_IMPACT = 0.6;
+export const REFUSE_S = 2.6;
+export const BEAT_S = 2.6;
+const DELIST_LEAD = 0.4;
+export const delistSeconds = (beats) => DELIST_LEAD + beats * BEAT_S + 0.8;
 
 export const radiusFor = (nav) => Math.max(5, Math.min(48, R_UNIT * Math.sqrt(Math.max(0, Number(nav) || 0) / 10000)));
 export const glowFor = (premium) => (premium === null || premium === undefined ? 0 : Math.max(0, Math.min(1, Number(premium) / 15)));
@@ -565,7 +570,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       gl.setSize(W, H, false);
       res.set(W * d, H * d);
       lines.material.uniforms.uDpr.value = d;
-      pointsMesh.material.uniforms.uSize.value = 5 * d;
+      pointsMesh.material.uniforms.uSize.value = 7 * d;
     } else if (ctx) {
       canvas.width = Math.round(W * d);
       canvas.height = Math.round(H * d);
@@ -761,7 +766,10 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     });
   }
 
-  function refuse(name, { notionalUsd, autoLimitUsd } = {}) {
+  // A refused trade: the packet runs out from the body to its charter shell (T_IMPACT), strikes it, lights
+  // the shell red from the impact point, throws a red ring off it and falls back. The beat holds REFUSE_S in
+  // all, with the treasury's reason and revert code shown beside the body from the impact on (onImpact).
+  function refuse(name, { notionalUsd, autoLimitUsd, onImpact } = {}) {
     const b = byName.get(name);
     if (!b) return;
     stopFx(b.name + ":refuse");
@@ -769,159 +777,208 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     const dir = new THREE.Vector3().copy(camRight).multiplyScalar(0.62).addScaledVector(camUp, 0.5).addScaledVector(toCam, 0.6).normalize();
     b.hitDir.copy(dir);
     const ratio = (Number(notionalUsd) || 1) / (Number(autoLimitUsd) || Number(notionalUsd) || 1);
-    const beadR = b.r.target * clamp(0.1 + 0.075 * Math.sqrt(Math.min(ratio, 2.5)), 0.09, 0.24);
+    const beadR = b.r.target * clamp(0.16 + 0.08 * Math.sqrt(Math.min(ratio, 2.5)), 0.16, 0.3);
     const bead = { pos: new THREE.Vector3(), a: 0, red: 0, r: beadR };
     const horiz = new THREE.Vector3(dir.x, 0, dir.z).normalize();
-    const T_OUT = 0.44;
-    if (!reduced) b.bead = bead;
+    const shock = { r: 0, a: 0, max: b.r.target * SHELL * 2.4, color: P.red, w: 0.03 };
+    const T = T_IMPACT;
+    let struck = false;
+    if (!reduced) {
+      b.bead = bead;
+      b.rings.push(shock);
+    }
     addFx({
       owner: b.name + ":refuse",
-      until: 2.05,
-      windows: [[0, 0.15], [1.85, 2.05]],
+      until: REFUSE_S,
+      windows: [[T, T + 0.15], [REFUSE_S - 0.2, REFUSE_S]],
       update(t) {
+        if (!struck && t >= T) {
+          struck = true;
+          onImpact?.();
+        }
+        b.flashColor = P.red;
         if (reduced) {
-          b.hit = env(t, 0.15, 1.7, 0.2);
+          b.hit = t < T ? 0 : env(t - T, 0.15, REFUSE_S - T - 0.35, 0.2);
           b.hitT = 0.2;
-          return t < 2.05;
+          b.flash = b.hit * 0.5;
+          return t < REFUSE_S;
         }
         const R = b.r.x * SHELL - beadR * 0.6;
         let dist;
-        if (t < T_OUT) {
-          const p = t / T_OUT;
+        if (t < T) {
+          const p = t / T;
           dist = lerp(b.r.x * 0.35, R, p * p);
-          bead.a = Math.min(1, t / 0.1);
+          bead.a = Math.min(1, t / 0.12);
           bead.red = 0;
         } else {
-          const p = clamp((t - T_OUT) / 0.9, 0, 1);
+          const p = clamp((t - T) / 1.1, 0, 1);
           dist = R * Math.pow(1 - p, 2) * (1 + 0.18 * Math.sin(p * Math.PI));
-          bead.red = Math.min(1, (t - T_OUT) / 0.06);
+          bead.red = Math.min(1, (t - T) / 0.06);
           bead.a = p < 0.62 ? 1 : Math.max(0, 1 - (p - 0.62) / 0.3);
         }
         bead.pos.set(b.x, b.h.x, b.z).addScaledVector(dir, dist);
-        if (t >= T_OUT) {
-          const q = (t - T_OUT) / 1.15;
-          b.hit = q < 0.05 ? q / 0.05 : q < 0.3 ? 1 : Math.max(0, 1 - (q - 0.3) / 0.7);
-          b.hitT = clamp(q, 0, 1);
-          const k = t - T_OUT;
+        if (t >= T) {
+          const k = t - T;
+          const q = k / (REFUSE_S - T);
+          b.hit = q < 0.04 ? q / 0.04 : q < 0.45 ? 1 : Math.max(0, 1 - (q - 0.45) / 0.55);
+          b.hitT = clamp(k / 1.6, 0, 1);
+          b.flash = env(k, 0.08, 0.35, 0.7) * 0.7;
           b.recoil.copy(horiz).multiplyScalar(-Math.exp(-k * 7.5) * Math.sin(k * 24) * 3.4);
+          const sp = clamp(k / 1.2, 0, 1);
+          shock.r = lerp((b.r.x * SHELL) / shock.max, 1, ease.outCubic(sp));
+          shock.a = sp >= 1 ? 0 : Math.pow(1 - sp, 1.4) * Math.min(1, k / 0.05) * 0.9;
         }
-        return t < T_OUT + 1.2;
+        return t < REFUSE_S;
       },
       end() {
         b.bead = null;
         b.hit = 0;
         b.hitT = 0;
+        b.flash = 0;
         b.recoil.set(0, 0, 0);
+        b.rings = b.rings.filter((r) => r !== shock);
       },
     });
   }
 
-  function delist(name, { replacement, holders = 3, onPhase } = {}) {
+  // A delisting, as a run of beats in the order they happened on chain, each BEAT_S long:
+  //   halt       the pool halts: the shell turns red and stays red;
+  //   liquidate  the guardian sells the treasury: a ring closes in on the body;
+  //   pay        holders redeem: streams run from the body to their holder nodes, sized by what they were paid,
+  //              and the body's remaining mass drains by the same share;
+  //   replace    the name is removed: an arc runs to the replacement.
+  // beats: [{ kind, from, to, share }], where a pay beat's holders are from..to-1 and share is its part of the pot.
+  function delist(name, { beats = [], replacement, holders = 0, onPhase } = {}) {
     const b = byName.get(name);
     if (!b) return;
     stopFx("delist");
     const rb = replacement ? byName.get(replacement) : null;
-    const T = DELIST_T;
-    const n = clamp(Number(holders) || 0, 0, 8);
+    const at = beats.map((_, i) => DELIST_LEAD + i * BEAT_S);
+    const settle = DELIST_LEAD + beats.length * BEAT_S;
+    const end = settle + 0.8;
+    const n = clamp(Number(holders) || 0, 0, holderMeshes.length);
     const out = Math.atan2(b.az.target, b.ax.target);
     const hs = [];
     for (let k = 0; k < n; k++) {
       const a = out + (k - (n - 1) / 2) * (n > 1 ? 1.25 / (n - 1) : 0);
-      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 76, 3, b.az.target + Math.sin(a) * 76), a: 0, s: 0, hit: 0 });
+      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 84, 4, b.az.target + Math.sin(a) * 84), a: 0, s: 0, line: 0, at: Infinity });
     }
-    const per = n ? Math.floor(MAX_PARTS / n / 1.5) : 0;
+    // Each pay beat sends particles to its holders, in proportion to its share of the pot.
+    const pays = beats.map((x, i) => ({ ...x, i })).filter((x) => x.kind === "pay" && x.to > x.from);
     const parts = [];
-    for (let i = 0; i < n * per; i++) {
-      const k = i % n;
-      const j = Math.floor(i / n);
-      parts.push({ k, delay: (j / per) * 2.1 + hash(i) * 0.15, travel: 0.95 + hash(i + 7) * 0.3, jitter: new THREE.Vector3(hash(i * 3) - 0.5, hash(i * 5) - 0.5, hash(i * 7) - 0.5).multiplyScalar(1.4), pos: new THREE.Vector3(), a: 0 });
+    let massAfter = 1;
+    const drains = [];
+    for (const pay of pays) {
+      const share = clamp(Number(pay.share) || 0, 0, 1);
+      const before = massAfter;
+      massAfter = Math.max(0, massAfter - share);
+      drains.push({ at: at[pay.i], from: before, to: massAfter });
+      const count = Math.max(12, Math.round(share * MAX_PARTS));
+      for (let j = 0; j < count; j++) {
+        const k = Math.min(n - 1, pay.from + (j % (pay.to - pay.from)));
+        if (k < 0) break;
+        const seed = pay.i * 977 + j;
+        parts.push({ k, delay: at[pay.i] + (j / count) * 1.1 + hash(seed) * 0.12, travel: 0.95 + hash(seed + 7) * 0.3, jitter: new THREE.Vector3(hash(seed * 3) - 0.5, hash(seed * 5) - 0.5, hash(seed * 7) - 0.5).multiplyScalar(1.4), pos: new THREE.Vector3(), a: 0 });
+      }
+      for (let k = pay.from; k < Math.min(pay.to, n); k++) hs[k].at = at[pay.i];
     }
+    const arrive = hs.map((h, k) => {
+      const mine = parts.filter((p) => p.k === k);
+      return mine.length ? Math.min(...mine.map((p) => p.delay + p.travel)) : h.at;
+    });
+    const atOf = (kind) => {
+      const i = beats.findIndex((x) => x.kind === kind);
+      return i < 0 ? Infinity : at[i];
+    };
+    const T = { halt: atOf("halt"), liquidate: atOf("liquidate"), replace: atOf("replace") };
     const implode = { r: 1, a: 0, max: b.r.target * SHELL * 2.6, color: P.ink, w: 0.02 };
     b.rings.push(implode);
-    flow = { body: b, holders: hs, parts, arc: rb ? { from: b, to: rb, p: 0, a: 0 } : null, lines: 0, fade: 1 };
-    const beats = Object.entries(T).filter(([k]) => k !== "end");
+    flow = { body: b, holders: hs, parts, arc: rb && T.replace < Infinity ? { from: b, to: rb, p: 0, a: 0 } : null, fade: 1 };
     let beat = 0;
+    const windows = [[0, 0.2], [settle, settle + 0.2]];
+    for (const t of at) windows.push([t, t + 0.2]);
+    if (T.halt < Infinity) windows.push([T.halt + 0.45, T.halt + 0.65]);
     const fx = {
       owner: "delist",
-      until: T.end,
-      windows: [[0, 0.2], [T.halt, T.halt + 0.65], [T.liquidate, T.liquidate + 0.15], [T.liquidate + 1.15, T.liquidate + 1.35], [T.payout, T.payout + 0.2], [T.replace, T.replace + 0.38], [T.settle, T.settle + 0.2]],
+      until: end,
+      windows,
       update(t) {
-        while (beat < beats.length && t >= beats[beat][1]) onPhase?.(beats[beat++][0]);
-        const fade = 1 - clamp((t - T.settle) / (reduced ? 0.2 : 0.7), 0, 1);
-        flow.fade = fade;
-        if (t < T.payout) {
-          if (reduced) {
-            b.mass.snap(1);
-            b.massFade = clamp(t / 0.2, 0, 1);
-          } else {
-            b.mass.to(1);
-            b.massFade = 1;
-          }
+        while (beat < beats.length && t >= at[beat]) {
+          onPhase?.(beats[beat].kind, beat);
+          beat++;
         }
+        if (beat === beats.length && t >= settle) {
+          beat++;
+          onPhase?.("settle", beats.length);
+        }
+        const fade = 1 - clamp((t - settle) / (reduced ? 0.2 : 0.7), 0, 1);
+        flow.fade = fade;
+        // The remaining mass: whole until the first payout, then down by each payout's share.
+        let mass = 1;
+        for (const d of drains) {
+          const p = (t - d.at) / (reduced ? 1e-6 : 1.8);
+          if (p <= 0) break;
+          mass = p >= 1 ? d.to : lerp(d.from, d.to, ease.inOutCubic(p));
+        }
+        b.mass.snap(mass);
+        b.massFade = reduced ? 1 : clamp(t / 0.2, 0, 1);
         const th = t - T.halt;
-        if (th <= 0) b.halt = 0;
+        if (!(th > 0)) b.halt = 0;
         else if (reduced) b.halt = (th < 0.15 ? th / 0.15 : th < 0.45 ? 1 : 1 - 0.7 * clamp((th - 0.45) / 0.2, 0, 1)) * fade;
-        else b.halt = (th < 0.15 ? th / 0.15 : Math.max(0.3, 1 - ((th - 0.15) / 1.3) * 0.7)) * fade;
-        b.flash = th > 0 ? env(th, 0.08, 0.18, reduced ? 0.2 : 0.7) * 0.8 : 0;
+        else b.halt = (th < 0.15 ? th / 0.15 : Math.max(0.3, 1 - ((th - 0.15) / 1.6) * 0.7)) * fade;
+        b.flash = th > 0 ? (reduced ? env(th, 0.08, 0.37, 0.2) : env(th, 0.08, 0.3, 0.9)) * 0.8 : 0;
         b.flashColor = P.red;
-        b.footRing = th > 0 ? env(th, 0.1, 0.35, reduced ? 0.2 : 0.9) : 0;
+        b.footRing = th > 0 ? (reduced ? env(th, 0.1, 0.35, 0.2) : env(th, 0.1, 0.6, 1.2)) : 0;
         const tl = t - T.liquidate;
-        if (tl > 0 && tl < 1.4 && !reduced) {
-          const p = tl / 1.4;
+        if (tl > 0 && tl < 1.8 && !reduced) {
+          const p = tl / 1.8;
           implode.r = lerp(1, (b.r.x * SHELL) / implode.max, ease.inOutCubic(p));
-          implode.a = Math.sin(p * Math.PI) * 0.75;
-          b.pulse = env(tl - 1.15, 0.08, 0.05, 0.4) * 0.6;
+          implode.a = Math.sin(p * Math.PI) * 0.8;
+          b.pulse = env(tl - 1.5, 0.08, 0.1, 0.5) * 0.6;
           b.pulseColor = P.ink;
         } else if (reduced && tl > 0) {
           implode.r = 0.55;
-          implode.a = env(tl, 0.15, 1.0, 0.2) * 0.6;
+          implode.a = env(tl, 0.15, BEAT_S - 0.15, 0.2) * 0.6;
         } else implode.a = 0;
-        const tp = t - T.payout;
-        if (tp > 0) {
-          if (reduced) {
-            b.mass.snap(1);
-            b.massFade = 1 - clamp(tp / 0.2, 0, 1);
-          } else {
-            b.mass.snap(1 - ease.inOutCubic(clamp(tp / 2.5, 0, 1)));
-            b.massFade = 1;
-          }
-        }
         for (const p of parts) {
-          const q = (tp - p.delay) / p.travel;
+          const q = (t - p.delay) / p.travel;
           if (reduced || q <= 0 || q >= 1) {
             p.a = 0;
             continue;
           }
           const h = hs[p.k];
           const start = tmp.set(b.x, b.h.x, b.z).addScaledVector(p.jitter, b.r.x * 0.5);
-          const end = h.pos;
           const e = ease.inOutCubic(q);
-          const cx = (start.x + end.x) / 2;
-          const cz = (start.z + end.z) / 2;
-          const cy = Math.max(start.y, end.y) + 34;
+          const cx = (start.x + h.pos.x) / 2;
+          const cz = (start.z + h.pos.z) / 2;
+          const cy = Math.max(start.y, h.pos.y) + 34;
           const u = 1 - e;
-          p.pos.set(u * u * start.x + 2 * u * e * cx + e * e * end.x, u * u * start.y + 2 * u * e * cy + e * e * end.y, u * u * start.z + 2 * u * e * cz + e * e * end.z);
-          p.a = Math.min(1, q / 0.12) * (q > 0.86 ? (1 - q) / 0.14 : 1) * 0.95;
-          if (q > 0.95) h.hit = 1;
+          p.pos.set(u * u * start.x + 2 * u * e * cx + e * e * h.pos.x, u * u * start.y + 2 * u * e * cy + e * e * h.pos.y, u * u * start.z + 2 * u * e * cz + e * e * h.pos.z);
+          p.a = Math.min(1, q / 0.12) * (q > 0.86 ? (1 - q) / 0.14 : 1);
         }
+        // A holder's node lights as its first particles land; its stream stays drawn, fainter, once paid.
         hs.forEach((h, k) => {
-          const first = parts.find((p) => p.k === k);
-          const arrive = first ? first.delay + first.travel : 0;
-          if (reduced) h.a = tp > 0 ? clamp(tp / 0.2, 0, 1) * fade : 0;
-          else h.a = clamp((tp - arrive + 0.15) / 0.25, 0, 1) * fade;
-          h.s = reduced ? 1 : 0.55 + 0.45 * ease.outCubic(clamp((tp - arrive + 0.15) / 0.45, 0, 1));
+          if (reduced) {
+            h.a = t > h.at ? clamp((t - h.at) / 0.2, 0, 1) * fade : 0;
+            h.line = h.a * 0.8;
+            h.s = 1;
+            return;
+          }
+          h.a = clamp((t - arrive[k] + 0.15) / 0.25, 0, 1) * fade;
+          h.s = 0.55 + 0.45 * ease.outCubic(clamp((t - arrive[k] + 0.15) / 0.45, 0, 1));
+          const tf = t - h.at;
+          h.line = tf <= 0 ? 0 : (tf < 0.3 ? tf / 0.3 : tf < 1.6 ? 1 : Math.max(0.45, 1 - (tf - 1.6) / 0.6)) * fade;
         });
-        flow.lines = reduced && tp > 0 ? clamp(tp / 0.2, 0, 1) * fade : 0;
         if (flow.arc) {
           const tr = t - T.replace;
-          flow.arc.p = reduced ? (tr > 0 ? 1 : 0) : ease.outCubic(clamp(tr / 1.0, 0, 1));
+          flow.arc.p = reduced ? (tr > 0 ? 1 : 0) : ease.outCubic(clamp(tr / 1.2, 0, 1));
           flow.arc.a = (reduced ? clamp(tr / 0.2, 0, 1) : clamp(tr / 0.15, 0, 1)) * fade;
-          if (reduced ? tr > 0 && tr < 1 : tr > 0.85 && tr < 2) {
-            rb.pulse = (reduced ? env(tr, 0.08, 0.1, 0.2) : env(tr - 0.85, 0.08, 0.1, 0.55)) * 0.75;
+          if (reduced ? tr > 0 && tr < 1 : tr > 1.0 && tr < 2.2) {
+            rb.pulse = (reduced ? env(tr, 0.08, 0.1, 0.2) : env(tr - 1.0, 0.08, 0.15, 0.6)) * 0.75;
             rb.pulseColor = rb.color;
           }
         }
-        return t < T.end;
+        return t < end;
       },
       end() {
         flow = null;
@@ -964,6 +1021,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     wake();
     return c.el;
   }
+  const calloutEl = (id) => callouts.get(id)?.el || null;
   function uncallout(id) {
     const c = callouts.get(id);
     if (!c) return;
@@ -1310,12 +1368,12 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       hm.m.visible = hm.h.visible = !!h && h.a > 0.01;
       if (!hm.m.visible) return;
       hm.m.position.copy(h.pos);
-      hm.m.scale.setScalar(3.6 * h.s);
+      hm.m.scale.setScalar(5.5 * h.s);
       hm.m.material.uniforms.uOpacity.value = h.a;
       hm.h.position.copy(h.pos);
       hm.h.quaternion.copy(camera.quaternion);
-      hm.h.scale.setScalar(11 * h.s);
-      hm.h.material.uniforms.uIntensity.value = 0.34 * h.a;
+      hm.h.scale.setScalar(18 * h.s);
+      hm.h.material.uniforms.uIntensity.value = 0.4 * h.a;
     });
     if (flow) {
       for (const p of flow.parts) {
@@ -1375,9 +1433,9 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
         pz = z;
       }
     }
-    if (flow && flow.lines > 0.01) {
+    if (flow) {
       const b = flow.body;
-      for (const h of flow.holders) seg(b.x, b.h.x, b.z, h.pos.x, h.pos.y, h.pos.z, P.red, 0.55 * flow.lines, 1, 3);
+      for (const h of flow.holders) if (h.line > 0.01) seg(b.x, b.h.x, b.z, h.pos.x, h.pos.y, h.pos.z, P.red, 0.7 * h.line, 1.5, 3);
     }
   }
 
@@ -1472,7 +1530,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
         const q = scr(p.pos.x, p.pos.y, p.pos.z);
         ctx.globalAlpha = p.a;
         ctx.beginPath();
-        ctx.arc(q[0], q[1], 2.2, 0, Math.PI * 2);
+        ctx.arc(q[0], q[1], 3, 0, Math.PI * 2);
         ctx.fill();
       }
       for (const h of flow.holders) {
@@ -1480,7 +1538,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
         const q = scr(h.pos.x, h.pos.y, h.pos.z);
         ctx.globalAlpha = h.a;
         ctx.beginPath();
-        ctx.arc(q[0], q[1], 3.5 * h.s, 0, Math.PI * 2);
+        ctx.arc(q[0], q[1], 5 * h.s, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -1496,21 +1554,33 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
   let holdTimer = 0;
   let holdAt = 0;
   let holding = [];
+  // A wake from inside a frame (an effect's beat adding a callout, say) asks this frame to schedule the next
+  // one, rather than starting a second loop that would run every effect twice per frame.
+  let inFrame = false;
+  let again = false;
   function frame(now) {
     raf = 0;
-    const elapsed = Math.max((now - last) / 1000, 0) || 1 / 60;
-    const dt = Math.min(elapsed, 0.25);
-    last = now;
-    const key = W + "x" + H + ":" + hud.top + ":" + hud.bottom;
-    if (key !== fitKey) fit();
-    const busy = step(dt, elapsed);
-    const moving = layout(dt);
-    if (gl) {
-      syncGL();
-      gl.render(scene, camera);
-    } else if (ctx) draw2d();
+    inFrame = true;
+    again = false;
+    let busy = false;
+    let moving = false;
+    try {
+      const elapsed = Math.max((now - last) / 1000, 0) || 1 / 60;
+      const dt = Math.min(elapsed, 0.25);
+      last = now;
+      const key = W + "x" + H + ":" + hud.top + ":" + hud.bottom;
+      if (key !== fitKey) fit();
+      busy = step(dt, elapsed);
+      moving = layout(dt);
+      if (gl) {
+        syncGL();
+        gl.render(scene, camera);
+      } else if (ctx) draw2d();
+    } finally {
+      inFrame = false;
+    }
     if (!onScreen || !tabVisible) return;
-    if (busy || moving || drag) raf = requestAnimationFrame(frame);
+    if (busy || moving || drag || again) raf = requestAnimationFrame(frame);
     else if (holdFor > 0) {
       holdAt = performance.now();
       holding = [...effects, ...trails];
@@ -1529,6 +1599,10 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
   }
   function wake() {
     endHold();
+    if (inFrame) {
+      again = true;
+      return;
+    }
     if (!raf && onScreen && tabVisible) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
@@ -1580,6 +1654,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     delist,
     clearEffects,
     callout,
+    calloutEl,
     uncallout,
     labelOf: (name) => byName.get(name)?.tag.el || null,
     has: (name) => byName.has(name),

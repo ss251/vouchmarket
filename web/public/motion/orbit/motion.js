@@ -2,9 +2,9 @@
 // Data, the live stream and the agent drawer come from the shared motion module; the field, its labels
 // and the replay choreography are this page's own.
 import { get, load, connect, loadDetail, cachedDetail, createDrawer, registerDrawer, snapshot, SITE, EASE_OUT, EASE_IN_OUT } from "../lib/live.js";
-import { createField, DELIST_T } from "./field.js";
+import { createField, delistSeconds } from "./field.js";
 import { dedupeFills } from "../lib/records.js";
-import { pct, usd, px4, notional, qty, tone, istDate, istDateTitle, istTime, revertShort, revertName, labelOf, stripPeriod, countWord } from "./fmt.js";
+import { pct, usd, px4, notional, qty, tone, istDate, istDateTitle, istTime, istClock, revertShort, revertName, labelOf, stripPeriod, countWord } from "./fmt.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -105,10 +105,26 @@ function shiftIn(grid, card) {
 }
 
 // ── State ──
-const S = { listed: [], closed: [], trades: {}, charters: {}, iposActive: [], iposCleared: [], asOf: null, last: null, ev: null, seenTrades: new Set() };
+const S = { listed: [], closed: [], trades: {}, charters: {}, payouts: {}, iposActive: [], iposCleared: [], asOf: null, last: null, ev: null, seenTrades: new Set() };
 const byName = (name) => S.listed.find((a) => a.name === name) || S.closed.find((a) => a.name === name) || null;
 const autoLimit = (name) => S.charters[name]?.autoLimitUsd ?? null;
 const OFF_MARKET = "/agents?status=delisting,redeemable,closed";
+
+// Each redemption a delisting's events record, oldest first: the running paid total and holder count after
+// it, the shares redeemed so far, and when it landed.
+function payoutsOf(events) {
+  const out = [];
+  let held = 0;
+  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    const r = e.data?.redemption;
+    if (!r || !(r.holdersPaid > held)) continue;
+    out.push({ time: e.time, paidUsd: r.paidUsd, holdersPaid: r.holdersPaid, redeemedShares: r.redeemedShares, remainingShares: r.remainingShares, payoutPerShareUsd: r.payoutPerShareUsd });
+    held = r.holdersPaid;
+  }
+  return out;
+}
+const payoutsRead = (a) =>
+  a.delisting ? get("/events?types=delisting&agent=" + encodeURIComponent(a.name) + "&after=0&limit=200").then((x) => payoutsOf(x.data.events || []), () => []) : Promise.resolve([]);
 
 // The whole market state the page renders: the shared load() plus what only this page shows, the
 // delisted agents' trades (the guardian's liquidation) and the IPOs that cleared, read alongside it.
@@ -116,26 +132,29 @@ async function loadAll() {
   const offRead = get(OFF_MARKET).then(
     async (r) => {
       const off = r.data;
-      const [trades, charters] = await Promise.all([
+      const [trades, charters, payouts] = await Promise.all([
         Promise.all(off.map((a) => get("/agents/" + a.name + "/trades?limit=50").then((x) => dedupeFills(x.data), () => []))),
         Promise.all(off.map((a) => get("/agents/" + a.name + "/charter").then((x) => x.data, () => null))),
+        Promise.all(off.map(payoutsRead)),
       ]);
-      return { off, trades, charters };
+      return { off, trades, charters, payouts };
     },
-    () => ({ off: [], trades: [], charters: [] }),
+    () => ({ off: [], trades: [], charters: [], payouts: [] }),
   );
   const [st, offR, cleared] = await Promise.all([load(), offRead, get("/ipos?status=listed").then((r) => r.data, () => [])]);
+  const payouts = {};
   offR.off.forEach((a, i) => {
     st.trades[a.name] = offR.trades[i];
     st.charters[a.name] = offR.charters[i];
+    payouts[a.name] = offR.payouts[i];
   });
-  return { asOf: st.asOf, listed: st.listed, closed: offR.off, trades: st.trades, charters: st.charters, iposActive: st.ipos || [], iposCleared: cleared, last: st.last };
+  return { asOf: st.asOf, listed: st.listed, closed: offR.off, trades: st.trades, charters: st.charters, payouts, iposActive: st.ipos || [], iposCleared: cleared, last: st.last };
 }
 
 // This tab's last read, kept by the shared module for 10 minutes, so a reload paints the real page at once.
 const SNAPSHOT = "orbit";
 const saveSnapshot = () =>
-  snapshot.write(SNAPSHOT, { asOf: S.asOf, listed: S.listed, closed: S.closed, trades: S.trades, charters: S.charters, iposActive: S.iposActive, iposCleared: S.iposCleared, last: S.last });
+  snapshot.write(SNAPSHOT, { asOf: S.asOf, listed: S.listed, closed: S.closed, trades: S.trades, charters: S.charters, payouts: S.payouts, iposActive: S.iposActive, iposCleared: S.iposCleared, last: S.last });
 
 // The four Juice replay chips, resolved to the real events they name.
 function replayEvents() {
@@ -503,8 +522,76 @@ function refusalCallout(t) {
   return (
     '<div class="fc-line fc-struck">' + esc(stripPeriod(t.reason)) + "</div>" +
     '<div class="fc-line fc-ink">' + esc(t.refusal?.message || "") + "</div>" +
-    '<div class="fc-line fc-red">revert ' + esc(revertShort(t.refusal?.revert)) + "</div>"
+    '<div class="fc-line fc-red fc-big">revert ' + esc(revertShort(t.refusal?.revert)) + "</div>"
   );
+}
+
+// A delisting as the beats it went through on chain, oldest first: the halt, the guardian's sale, each
+// redemption (the running paid total and holder count after it, from the delisting events) and the ENS
+// removal. Each carries its own time; a payout known only from the agent's totals carries none.
+function delistBeats(a, sym) {
+  const d = a.delisting;
+  const r = d.redemption;
+  const nav = triggerNav(d);
+  const out = [{ kind: "halt", time: d.triggeredAt, status: "REPLAY: " + a.label + " pool halted" + (nav ? " · NAV " + nav + " below the charter's floor" : ""), lines: ['<div class="fc-line fc-red">POOL HALTED</div>', nav ? '<div class="fc-line fc-ink">NAV ' + esc(nav) + " below the charter's floor</div>" : ""] }];
+  if (d.liquidation?.status === "settled") {
+    const sold = "guardian sold " + usd(d.liquidation.proceedsUsd) + " USDC" + (sym ? " of " + sym : "");
+    out.push({ kind: "liquidate", time: d.liquidation.settledAt, status: "REPLAY: " + sold, lines: ['<div class="fc-line fc-ink">' + esc(sold[0].toUpperCase() + sold.slice(1)) + "</div>"] });
+  }
+  const known = S.payouts[a.name] || [];
+  const pays = known.length ? known : r?.holdersPaid ? [{ time: null, ...r }] : [];
+  const total = Number(r?.redeemedShares) + Number(r?.remainingShares) || 0;
+  let prev = null;
+  for (const p of pays) {
+    const share = total ? (Number(p.redeemedShares) - Number(prev?.redeemedShares || 0)) / total : 1 / pays.length;
+    out.push({ kind: "pay", time: p.time, from: prev?.holdersPaid || 0, to: p.holdersPaid, share, pay: p, status: "REPLAY: " + a.label + " · " + p.holdersPaid + " holder" + (p.holdersPaid === 1 ? "" : "s") + " paid " + usd(p.paidUsd) + " USDC" });
+    prev = p;
+  }
+  if (d.nameRemovedAt) {
+    const by = d.replacement ? labelOf(d.replacement) + " replaced it" : "";
+    out.push({ kind: "replace", time: d.nameRemovedAt, status: "REPLAY: ENS name removed" + (by ? " · " + by : ""), lines: ['<div class="fc-line fc-ink">ENS name removed</div>', by ? '<div class="fc-line">' + esc(by) + "</div>" : ""] });
+  }
+  if (out.every((x) => x.time)) out.sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
+  return out;
+}
+
+const stamp = (iso) => (iso ? istClock(iso) + " · " + istDate(iso) : "");
+
+// One beat on screen: the HUD carries its time and words; a callout next to the body carries the same, and the
+// payouts' callout sits by the holder nodes, its paid total stepping from one real total to the next.
+function playBeat(a, b, replay) {
+  if (!b) {
+    field.uncallout("step");
+    field.uncallout("paid");
+    return;
+  }
+  if (replay) {
+    modeTime = b.time;
+    modeDateOnly = false;
+    setStatus(b.status);
+  }
+  if (b.kind !== "pay") {
+    field.callout("step", { anchor: { body: a.name }, tone: "red", html: b.lines.join("") + (b.time ? '<div class="fc-line fc-stamp">' + esc(stamp(b.time)) + "</div>" : "") });
+  } else {
+    const p = b.pay;
+    const paid = usd(p.paidUsd);
+    const who = p.holdersPaid + " holder" + (p.holdersPaid === 1 ? "" : "s") + " paid";
+    const el = field.calloutEl("paid");
+    if (el) {
+      setText(el.querySelector(".fc-num"), paid, { dir: 1 });
+      setText(el.querySelector(".fc-who"), who);
+      setText(el.querySelector(".fc-stamp"), stamp(p.time));
+    } else
+      field.callout("paid", {
+        anchor: { holders: a.name },
+        tone: "red",
+        html:
+          '<div class="fc-line fc-ink fc-big"><span class="fc-num" data-v="' + esc(paid) + '">' + esc(paid) + "</span> USDC</div>" +
+          '<div class="fc-line"><span class="fc-who" data-v="' + esc(who) + '">' + esc(who) + "</span> at " + esc(px4(p.payoutPerShareUsd)) + " a share</div>" +
+          '<div class="fc-line fc-stamp" data-v="' + esc(stamp(p.time)) + '">' + esc(stamp(p.time)) + "</div>",
+      });
+  }
+  renderMode();
 }
 
 function buildSteps(ev) {
@@ -542,58 +629,27 @@ function buildSteps(ev) {
         modeTime = t.time;
         modeDateOnly = false;
         setStatus(status);
-        field.refuse(t.agent, { notionalUsd: t.notionalUsd, autoLimitUsd: autoLimit(t.agent) });
-        field.callout("step", { anchor: { body: t.agent }, tone: "red", html: refusalCallout(t) });
+        const token = stepToken;
+        field.refuse(t.agent, { notionalUsd: t.notionalUsd, autoLimitUsd: autoLimit(t.agent), onImpact: () => token === stepToken && field.callout("step", { anchor: { body: t.agent }, tone: "red", html: refusalCallout(t) }) });
       },
     });
   }
   if (ev.delisted) {
     const a = ev.delisted;
-    const d = a.delisting;
-    const r = d.redemption;
-    const nav = triggerNav(d);
-    const sym = ev.liquidation?.symbol;
-    const settled = d.liquidation?.status === "settled";
-    const lines = {
-      start: "REPLAY: " + a.label + " delisting",
-      halt: "REPLAY: " + a.label + " pool halted" + (nav ? " · NAV " + nav + " below the charter's floor" : ""),
-      liquidate: settled ? "REPLAY: guardian sold " + usd(d.liquidation.proceedsUsd) + " USDC" + (sym ? " of " + sym : "") : null,
-      payout: r ? "REPLAY: " + a.label + " halted · " + r.holdersPaid + " holders paid " + usd(r.paidUsd) + " USDC" : null,
-      replace: d.nameRemovedAt ? "REPLAY: ENS name removed" + (d.replacement ? " · " + labelOf(d.replacement) + " replaced it" : "") : null,
-    };
+    const beats = delistBeats(a, ev.liquidation?.symbol);
     out.push({
       key: "delist",
       chip: "Replay: " + a.label + " delisting",
-      statuses: Object.values(lines).filter(Boolean),
-      dur: Math.round(DELIST_T.end * 1000) + 700,
+      statuses: ["REPLAY: " + a.label + " delisting", ...beats.map((x) => x.status)],
+      dur: Math.round(delistSeconds(beats.length) * 1000) + 700,
       run() {
-        const beat = (phase) => {
-          if (phase === "halt") {
-            modeTime = d.triggeredAt;
-            modeDateOnly = false;
-            setStatus(lines.halt);
-          } else if (phase === "liquidate" && lines.liquidate) {
-            modeTime = d.liquidation.settledAt;
-            modeDateOnly = false;
-            setStatus(lines.liquidate);
-          } else if (phase === "payout" && lines.payout) {
-            modeDateOnly = true;
-            setStatus(lines.payout);
-            field.callout("step", { anchor: { holders: a.name }, tone: "red", html: '<div class="fc-line fc-ink">' + r.holdersPaid + " holders paid " + esc(usd(r.paidUsd)) + ' USDC</div><div class="fc-line">at ' + esc(px4(r.payoutPerShareUsd)) + " a share</div>" });
-          } else if (phase === "replace" && lines.replace) {
-            modeTime = d.nameRemovedAt;
-            modeDateOnly = false;
-            setStatus(lines.replace);
-            field.uncallout("step");
-          } else if (phase === "settle") field.uncallout("step");
-          renderMode();
-        };
         field.uncallout("step");
-        modeTime = d.triggeredAt;
+        field.uncallout("paid");
+        modeTime = a.delisting.triggeredAt;
         modeDateOnly = false;
-        setStatus(lines.start);
+        setStatus("REPLAY: " + a.label + " delisting");
         const token = stepToken;
-        field.delist(a.name, { replacement: d.replacement, holders: r?.holdersPaid || 0, onPhase: (phase) => token === stepToken && beat(phase) });
+        field.delist(a.name, { beats, replacement: a.delisting.replacement, holders: a.delisting.redemption?.holdersPaid || 0, onPhase: (kind, i) => token === stepToken && playBeat(a, beats[i] || null, true) });
       },
     });
   }
@@ -608,6 +664,7 @@ function playStep(i, { manual = false } = {}) {
   stepToken++;
   field.clearEffects();
   field.uncallout("step");
+  field.uncallout("paid");
   chips.forEach((c) => {
     const on = c.dataset.event === s.key;
     c.classList.toggle("active", on);
@@ -724,9 +781,9 @@ function onTrade(ev) {
     goLive(ev.time, "LIVE: " + label + " " + tradeVerb(t, true) + " " + qty(t.quantity) + " " + t.symbol + " for " + notional(t.notionalUsd) + " USDC");
     if (S.listed.some((a) => a.name === t.agent) && t.fillPriceUsd) shiftIn($("#activityGrid"), activityCard(t));
   } else if (t.status === "refused") {
-    field.refuse(t.agent, { notionalUsd: t.notionalUsd, autoLimitUsd: autoLimit(t.agent) });
-    field.callout("step", { anchor: { body: t.agent }, tone: "red", html: refusalCallout(t) });
     goLive(ev.time, "LIVE: revert " + revertShort(t.refusal?.revert));
+    const token = stepToken;
+    field.refuse(t.agent, { notionalUsd: t.notionalUsd, autoLimitUsd: autoLimit(t.agent), onImpact: () => token === stepToken && field.callout("step", { anchor: { body: t.agent }, tone: "red", html: refusalCallout(t) }) });
     shiftIn($("#refusalsGrid"), refusalCard(t));
   } else {
     goLive(ev.time, "LIVE: " + label + "'s " + notional(t.notionalUsd) + " USDC " + t.symbol + " " + t.side + " is " + t.status);
@@ -739,19 +796,35 @@ function onTreasuryRefused(ev) {
   if (!r || S.seenTrades.has(r.id + ":treasury") || S.seenTrades.has(r.id + ":refused")) return;
   S.seenTrades.add(r.id + ":treasury");
   field.uncallout("step");
-  field.refuse(r.agent, {});
-  field.callout("step", { anchor: { body: r.agent }, tone: "red", html: '<div class="fc-line fc-ink">' + esc(r.refusal?.message || "") + '</div><div class="fc-line fc-red">revert ' + esc(revertShort(r.refusal?.revert)) + "</div>" });
+  field.uncallout("paid");
   goLive(ev.time, "LIVE: revert " + revertShort(r.refusal?.revert));
+  const token = stepToken;
+  const html = '<div class="fc-line fc-ink">' + esc(r.refusal?.message || "") + '</div><div class="fc-line fc-red fc-big">revert ' + esc(revertShort(r.refusal?.revert)) + "</div>";
+  field.refuse(r.agent, { onImpact: () => token === stepToken && field.callout("step", { anchor: { body: r.agent }, tone: "red", html }) });
 }
 
+// A live delisting event plays the one beat it adds: the halt, the guardian's sale, a redemption (the paid
+// total stepping from the last one) or the ENS removal.
 async function onDelisting(ev) {
   const d = ev.data;
-  goLive(ev.time, "LIVE: " + labelOf(ev.agent) + " · " + stripPeriod(d?.message || "delisting"));
+  const prev = byName(ev.agent)?.delisting || null;
+  const r = d?.redemption;
+  const list = (S.payouts[ev.agent] ||= []);
+  const isPay = !!r && r.holdersPaid > (list.length ? list[list.length - 1].holdersPaid : 0);
+  if (isPay) list.push({ time: ev.time, paidUsd: r.paidUsd, holdersPaid: r.holdersPaid, redeemedShares: r.redeemedShares, remainingShares: r.remainingShares, payoutPerShareUsd: r.payoutPerShareUsd });
+  const kind = !prev ? "halt" : prev.liquidation?.status !== "settled" && d?.liquidation?.status === "settled" ? "liquidate" : isPay ? "pay" : d?.nameRemovedAt && !prev.nameRemovedAt ? "replace" : null;
+  const a = { name: ev.agent, label: labelOf(ev.agent), delisting: d };
+  const beat = kind && d ? delistBeats(a, null).filter((x) => x.kind === kind).pop() : null;
+  field.uncallout("step");
+  field.uncallout("paid");
+  goLive(ev.time, beat ? beat.status.replace(/^REPLAY: /, "LIVE: ") : "LIVE: " + labelOf(ev.agent) + " · " + stripPeriod(d?.message || "delisting"));
+  const token = stepToken;
   try {
     S.closed = (await get(OFF_MARKET)).data;
   } catch {}
   field.setAgents([...S.listed, ...S.closed].map(fieldAgent));
-  if (field.has(ev.agent)) field.delist(ev.agent, { replacement: d?.replacement, holders: d?.redemption?.holdersPaid || 0 });
+  if (beat && token === stepToken && field.has(ev.agent))
+    field.delist(ev.agent, { beats: [beat], replacement: d.replacement, holders: r?.holdersPaid || 0, onPhase: (k, i) => token === stepToken && playBeat(a, i === 0 ? beat : null, false) });
   refreshSoon(800);
 }
 

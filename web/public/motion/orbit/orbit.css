@@ -98,8 +98,8 @@
   background: rgba(6, 3, 6, 0.9);
   border: 1px solid var(--border);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--ink-muted);
   white-space: nowrap;
   opacity: 0;
@@ -117,6 +117,7 @@
 .field-callout.tone-lime .fc-inner { border-color: var(--lime); }
 
 .fc-line + .fc-line { margin-top: 2px; }
+.fc-big { font-size: 16px; line-height: 22px; font-weight: 500; }
 .fc-ink { color: var(--ink-primary); }
 .fc-lime { color: var(--lime); }
 .fc-red { color: var(--red-refusal); }

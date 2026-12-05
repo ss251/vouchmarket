@@ -45,6 +45,8 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit"
 export const istDate = (iso) => dateFmt.format(new Date(iso)).toUpperCase();
 export const istDateTitle = (iso) => dateFmt.format(new Date(iso));
 export const istTime = (iso) => timeFmt.format(new Date(iso)) + " IST";
+const clockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+export const istClock = (iso) => clockFmt.format(new Date(iso)) + " IST";
 
 // USDC carries 6 decimals; a revert's raw amounts read as whole USDC.
 const usdcRaw = (raw) => {
