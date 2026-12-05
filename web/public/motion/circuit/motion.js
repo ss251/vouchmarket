@@ -1876,6 +1876,16 @@ async function boot() {
     state.ipos = res.data || [];
     renderIpos();
   });
+  // The hero names the test stocks; the API's list is the authority, so a changed set rewrites it.
+  // The paragraph stays one text node, so the web font's arrival reflows it without a shift.
+  get("/prices").then((res) => {
+    const syms = (res.data || []).map((p) => p.symbol).filter(Boolean);
+    const lede = document.querySelector(".hero-lede");
+    const m = lede && /\(([^)]*)\)/.exec(lede.textContent);
+    if (!syms.length || !m) return;
+    const shown = m[1].split(",").map((s) => s.trim());
+    if (!(shown.length === syms.length && shown.every((s) => syms.includes(s)))) lede.textContent = lede.textContent.replace(m[0], "(" + syms.join(", ") + ")");
+  }, () => {});
 
   const [listed, closed] = await Promise.all([listedP, closedP]);
   state.closed = closed.data || [];
