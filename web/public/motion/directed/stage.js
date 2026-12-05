@@ -54,7 +54,7 @@ const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a.toFixe
 const mix = (a, b, k) => [Math.round(lerp(a[0], b[0], k)), Math.round(lerp(a[1], b[1], k)), Math.round(lerp(a[2], b[2], k))];
 
 // Shot lengths in ms. The camera springs in, the event plays, the camera eases back to the overview.
-export const SHOT = { settled: 2900, refusal: 2900, beat: 2400, payout: 4800, gap: 450 };
+export const SHOT = { settled: 2900, refusal: 4500, beat: 2400, payout: 4800, gap: 450 };
 
 export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud, onPick }) {
   const ctx = canvas.getContext("2d", { alpha: true });
@@ -211,7 +211,7 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
       const yaw = b.delisted ? 0.28 : left ? (asset ? -0.48 : -0.32) : right ? (asset ? 0.42 : 0.3) : 0.08;
       const pitch = b.delisted ? 0.34 : def.kind === "settled" ? 0.24 : asset ? 0.16 : 0.22;
       const y = b.delisted ? b.y.target + 10 : b.y.target + 10;
-      cam0 = juiceCam(yaw, pitch, b.x, y, b.z, narrow ? 1.3 : b.delisted ? 1.12 : 1.22);
+      cam0 = juiceCam(yaw, pitch, b.x, y, b.z, narrow ? 1.7 : b.delisted ? 1.45 : 1.8);
     }
     const beats = def.kind === "delist" ? def.beats : [def];
     let t = 0;
@@ -351,8 +351,9 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
           fire("impact" + i, () => hooks.onImpact?.(i, beat));
           const k = (u - hitAt) / 900;
           b.ripple = k < 1 ? k : null;
-          b.hit = Math.max(0, 1 - Math.max(0, u - hitAt - 600) / 900);
-          flashWanted = u < hitAt + 1500;
+          const hold = Math.max(600, s.len - hitAt - 1700);
+          b.hit = Math.max(0, 1 - Math.max(0, u - hitAt - hold) / 900);
+          flashWanted = u < Math.max(hitAt + 1500, s.len - 900);
         }
       } else if (kind === "halt") {
         const k = seg(u, 300, 1300);
@@ -389,7 +390,7 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
     const backAt = shot.len - (def.kind === "delist" ? 900 : 650);
     if (t >= backAt && !shot.back) {
       shot.back = true;
-      if (!user && !reduced) { springConfig(0.9, 0); setCam(overview()); }
+      if (!user && !reduced) { springConfig(0.6, 0); setCam(overview()); }
       for (const bb of bodies.values()) bb.focus.to(1);
       if (b) b.side.to(b.baseSide ?? 1);
     }
@@ -524,16 +525,17 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
       const pk = b.packet;
       const pa = pk.kind === "pass" ? passAngleFor(b, p, radius, shellR) : angleFor(b);
       const head = packetAt(pk.kind, pk.u, p.sx, p.sy, radius, shellR, pa);
-      const tail = packetAt(pk.kind, Math.max(0, pk.u - 0.09), p.sx, p.sy, radius, shellR, pa);
-      const size = 6.5 * Math.sqrt(pk.size) * Math.max(0.8, Math.min(1.3, p.scale / 0.75));
+      const tail = packetAt(pk.kind, Math.max(0, pk.u - 0.16), p.sx, p.sy, radius, shellR, pa);
+      const size = clamp(6.5 * Math.sqrt(pk.size) * Math.max(0.8, Math.min(1.4, p.scale / 0.75)), 7, 9);
       ctx.save();
       ctx.globalAlpha *= head.alpha;
       const tg = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
       tg.addColorStop(0, "rgba(0,0,0,0)");
       tg.addColorStop(1, pk.color);
       ctx.strokeStyle = tg; ctx.lineWidth = size * 1.1; ctx.lineCap = "round";
+      ctx.shadowColor = pk.color; ctx.shadowBlur = 10;
       ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(head.x, head.y); ctx.stroke();
-      ctx.fillStyle = pk.color; ctx.shadowColor = pk.color; ctx.shadowBlur = 14;
+      ctx.fillStyle = pk.color; ctx.shadowBlur = 18;
       ctx.beginPath(); ctx.arc(head.x, head.y, size, 0, TAU); ctx.fill();
       ctx.restore();
     }
@@ -552,7 +554,7 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
       const lit = h.lit.x;
       ctx.save();
       ctx.strokeStyle = active ? (s?.landed ? "rgba(255, 92, 108, 0.65)" : "rgba(255, 92, 108, 0.32)") : "rgba(255, 92, 108, 0.25)";
-      ctx.lineWidth = active && s ? 2 : 1;
+      ctx.lineWidth = active && s ? 3 : 1.2;
       ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(hp.sx, hp.sy); ctx.stroke();
       if (s && s.k > 0 && s.k < 1 && !reduced) {
         const k = easeInOut(s.k);
@@ -561,13 +563,13 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
         const x0 = lerp(p.sx, hp.sx, k0), y0 = lerp(p.sy, hp.sy, k0);
         const tg = ctx.createLinearGradient(x0, y0, x, y);
         tg.addColorStop(0, "rgba(183, 255, 80, 0)"); tg.addColorStop(1, LIME);
-        ctx.strokeStyle = tg; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+        ctx.strokeStyle = tg; ctx.lineWidth = 4.5; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke();
         ctx.fillStyle = LIME; ctx.shadowColor = LIME; ctx.shadowBlur = 10;
-        ctx.beginPath(); ctx.arc(x, y, 4.5, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill();
         ctx.shadowBlur = 0;
       }
-      const nodeR = 6 * hp.scale + 2;
+      const nodeR = 4 * hp.scale + 3.5;
       const dark = hexRgb("#7a2e36"), ink = hexRgb("#e9e7e9");
       ctx.fillStyle = rgba(active ? mix(dark, ink, lit) : dark, 1);
       ctx.beginPath(); ctx.arc(hp.sx, hp.sy, nodeR, 0, TAU); ctx.fill();
@@ -579,8 +581,8 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
         ctx.beginPath(); ctx.arc(hp.sx, hp.sy, nodeR + 4 + k * 16, 0, TAU); ctx.stroke();
       }
       ctx.fillStyle = "rgba(233, 231, 233, 0.72)";
-      ctx.font = "10.5px JetBrains Mono, monospace";
-      ctx.fillText("Holder " + (idx + 1), hp.sx + 9, hp.sy + 3);
+      ctx.font = "12px JetBrains Mono, monospace";
+      ctx.fillText("Holder " + (idx + 1), hp.sx + nodeR + 5, hp.sy + 4);
       ctx.restore();
     });
   }

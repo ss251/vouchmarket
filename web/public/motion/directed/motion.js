@@ -1,5 +1,5 @@
 // VouchMarket · Directed. Juice's Market page with the field as the first viewport and a camera directed
-// around real events: each one plays as a 2–3 s shot, replayed from the API's records or live from its stream.
+// around real events: each one plays as a 2.4–4.8 s shot, replayed from the API's records or live from its stream.
 import { API, connect, normalize, applyNav, applyTrade, setNumber, crossfade, numberMorph, SITE, labelOf, snapshot } from "./live.js";
 import { loadMarket, buildChapters, settledShot, refusalShot, delistShot, tapeEntries, delistRecord, allTrades, agentBy, f, t, isNum, revertName, revertShort, hasRationale, fillWords, triedWords, chapterOfCode } from "./data.js";
 import { createStage, SHOT } from "./stage.js";
