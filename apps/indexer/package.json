@@ -1,0 +1,17 @@
+{
+  "name": "@agentic-markets/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun ponder dev",
+    "start": "bun --bun ponder start",
+    "codegen": "bun --bun ponder codegen"
+  },
+  "dependencies": {
+    "@agentic-markets/api": "workspace:*",
+    "hono": "4.13.23",
+    "ponder": "0.18.9",
+    "viem": "2.58.8"
+  }
+}

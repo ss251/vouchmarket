@@ -11,6 +11,8 @@ export interface ChainLog {
   transactionHash: Hex;
   eventName: string;
   args: Record<string, unknown>;
+  /** The sender of the log's transaction, when the source already holds it. */
+  transactionFrom?: Address;
 }
 
 export interface ChainReceipt {
@@ -56,6 +58,20 @@ export interface Chain {
   /** Replays a call as of the block before `blockNumber` and returns the revert data, or null when it does not revert. */
   replay(call: { from: Address; to: Address; data: Hex; blockNumber: bigint }): Promise<Hex | null>;
   records(name: string, query: RecordQuery): Promise<NameRecords>;
+  /** Hashes of the transactions sent to any of the addresses in the block range, oldest first. Without it the indexer reads every block in full. */
+  transactionsTo?(addresses: Address[], fromBlock: bigint, toBlock: bigint): Promise<Hex[]>;
+  /** Every live listing's NAV samples in the block range, oldest first: the history since listing, from a source that keeps it. Without it the indexer samples its own head each pass, in memory. */
+  navSamples?(fromBlock: bigint, toBlock: bigint): Promise<NavSample[]>;
+}
+
+/** A listing's NAV per share, its share pool's sqrt price and tSPY's feed price, read at one block; null where the read reverted. */
+export interface NavSample {
+  share: Address;
+  blockNumber: bigint;
+  blockTimestamp: number;
+  navPerShare: bigint | null;
+  sqrtPriceX96: bigint | null;
+  spyPrice: bigint | null;
 }
 
 /** Widest block range one `logs` request may span. */

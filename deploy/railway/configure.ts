@@ -1,15 +1,24 @@
-// Applies deploy/railway/service.json to the vouch-api service on Railway, after checking that the
-// project belongs to the owner's own workspace. Idempotent; prints the settings Railway holds afterwards.
+// Applies a service settings file (deploy/railway/service.json for vouch-api by default, or
+// deploy/railway/indexer/service.json for vouch-indexer) to its service on Railway, after checking that
+// the project belongs to the owner's own workspace. Idempotent; prints the settings Railway holds afterwards.
 //
-//   bun deploy/railway/configure.ts
+//   bun deploy/railway/configure.ts [deploy/railway/indexer/service.json]
 //
 // The token comes from RAILWAY_API_TOKEN, or else from the Railway CLI's login (~/.railway/config.json).
 // It is never printed.
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import settings from "./service.json";
+import { join, resolve } from "node:path";
+
+const settings = JSON.parse(readFileSync(process.argv[2] ? resolve(process.argv[2]) : join(import.meta.dir, "service.json"), "utf8")) as {
+  workspaceId: string;
+  workspaceName: string;
+  projectId: string;
+  service: string;
+  environment: string;
+  instance: Record<string, unknown>;
+};
 
 const token = process.env.RAILWAY_API_TOKEN ?? (JSON.parse(readFileSync(join(homedir(), ".railway", "config.json"), "utf8")) as { user: { token: string } }).user.token;
 

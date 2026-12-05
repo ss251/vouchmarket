@@ -37,7 +37,7 @@ import type {
   TxRef,
 } from "@agentic-markets/api-types";
 import { auctionEvents, auctionReads, feedEvents, marketEvents, poolManagerEvents, registryEvents, settlementEvents, stateViewAbi, STATE_VIEW, treasuryEvents } from "./abi.ts";
-import type { Chain, ChainLog } from "./chain.ts";
+import type { Chain, ChainLog, NavSample } from "./chain.ts";
 import { MAX_LOG_RANGE } from "./chain.ts";
 import { isoTime } from "./clock.ts";
 import type { Clock } from "./clock.ts";
@@ -117,6 +117,9 @@ export class Indexer {
   private readonly tokens = new Map<string, TokenInfo>();
   private readonly times = new Map<bigint, number>();
   private readonly samples = new Map<string, HistoryPoint[]>();
+  /** NAV samples by share, from a chain that keeps them (`navSamples`): the history since listing, across restarts. */
+  private readonly navRows = new Map<string, NavSample[]>();
+  private readonly navSeen = new Set<string>();
   private readonly seenTxs = new Set<string>();
   /** Logs already applied: a pass that fails after reading a chunk scans that chunk again, and it must not count or publish a log twice. */
   private readonly applied = new Set<string>();
@@ -229,6 +232,17 @@ export class Indexer {
       this.applied.add(logKey(log));
     }
 
+    if (this.o.chain.navSamples) {
+      for (const s of await this.o.chain.navSamples(from, to)) {
+        const key = `${lower(s.share)}:${s.blockNumber}`;
+        if (this.navSeen.has(key)) continue;
+        this.navSeen.add(key);
+        const list = this.navRows.get(lower(s.share)) ?? [];
+        list.push(s);
+        this.navRows.set(lower(s.share), list);
+      }
+    }
+
     const auctions = [...this.byAuction.keys()].map(address);
     const treasuries = [...this.byTreasury.keys()].map(address);
     const registries = [...new Set(this.o.deployments.agents.flatMap((a) => (a.registry ? [a.registry] : [])))];
@@ -244,6 +258,12 @@ export class Indexer {
 
     const all = [...marketLogs, ...settlementLogs, ...feedLogs, ...auctionLogs, ...poolLogs, ...registryLogs].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex);
     const heldApprovedIn = new Map<string, bigint>();
+    const liquidations = new Map<string, number>();
+    for (const log of all) {
+      if (log.eventName !== "Liquidated") continue;
+      const key = liquidationKey(log, address(log.args["asset"]));
+      liquidations.set(key, (liquidations.get(key) ?? 0) + 1);
+    }
     for (const log of all) {
       if (this.applied.has(logKey(log))) continue;
       const time = await this.timeOf(log.blockNumber);
@@ -270,7 +290,7 @@ export class Indexer {
           this.stale.add(lower(address(log.args["token"])));
           break;
         case "TradeSettled":
-          this.onSettled(log, time, heldApprovedIn);
+          this.onSettled(log, time, heldApprovedIn, liquidations);
           break;
         case "TradeHeld":
           this.onHeld(log, time);
@@ -310,12 +330,13 @@ export class Indexer {
     l.node = a["node"] as Hex;
     l.treasury = address(a["treasury"]);
     const sponsor = address(a["sponsor"]);
-    l.listing = { node: l.node, share: address(a["share"]), sponsor, auction: address(a["auction"]), poolId: a["poolId"] as Hex, supply: bigint(a["totalSupply"]), block: log.blockNumber, hash: log.transactionHash };
+    const time = await this.timeOf(log.blockNumber);
+    l.listing = { node: l.node, share: address(a["share"]), sponsor, auction: address(a["auction"]), poolId: a["poolId"] as Hex, supply: bigint(a["totalSupply"]), block: log.blockNumber, hash: log.transactionHash, time };
     this.byShare.set(lower(l.listing.share), l);
     this.byTreasury.set(lower(l.treasury), l);
     this.byAuction.set(lower(l.listing.auction), l);
     this.byPool.set(lower(l.listing.poolId), l);
-    this.emit("fleet", name, await this.timeOf(log.blockNumber), { kind: "spawned", name, previous: this.previousOf(l) });
+    this.emit("fleet", name, time, { kind: "spawned", name, previous: this.previousOf(l) });
   }
 
   private previousOf(l: AgentLedger): string | null {
@@ -376,9 +397,19 @@ export class Indexer {
     return found;
   }
 
-  private onSettled(log: ChainLog, time: number, approvedIn: Map<string, bigint>): void {
+  /**
+   * A liquidation's swap logs TradeSettled before the settlement logs Liquidated for the same sale; the sale is
+   * the liquidation's trade (onLiquidated), so its TradeSettled adds none.
+   */
+  private onSettled(log: ChainLog, time: number, approvedIn: Map<string, bigint>, liquidations: Map<string, number>): void {
     const l = this.byTreasury.get(lower(address(log.args["treasury"])));
     if (!l) return;
+    const sale = liquidationKey(log, address(log.args["tokenIn"]));
+    const pending = liquidations.get(sale) ?? 0;
+    if (pending > 0) {
+      liquidations.set(sale, pending - 1);
+      return;
+    }
     const quote = this.o.deployments.market!.quote;
     const tokenIn = address(log.args["tokenIn"]);
     const tokenOut = address(log.args["tokenOut"]);
@@ -550,8 +581,8 @@ export class Indexer {
     if (lower(log.address) !== lower(this.o.deployments.market!.market)) return;
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
     if (!l) return;
-    const tx = await this.o.chain.transaction(log.transactionHash);
-    l.delist = { block: log.blockNumber, hash: log.transactionHash, time, reason: Number(log.args["reason"]), navPerShare: bigint(log.args["navPerShare"]), by: tx.from };
+    const by = log.transactionFrom ?? (await this.o.chain.transaction(log.transactionHash)).from;
+    l.delist = { block: log.blockNumber, hash: log.transactionHash, time, reason: Number(log.args["reason"]), navPerShare: bigint(log.args["navPerShare"]), by };
     this.transition(l, "delisting", time);
     const approval = this.approvalFor(l, "liquidation", time, log.transactionHash, log.blockNumber, `${l.label} was delisted: the guardian approves selling its holdings.`, null);
     l.approvals.set(approval.id, approval);
@@ -576,7 +607,7 @@ export class Indexer {
   private onRedeemed(log: ChainLog, time: number): void {
     const l = [...this.agents.values()].find((a) => a.node && lower(a.node) === lower(String(log.args["node"])));
     if (!l) return;
-    l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]) });
+    l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]), time });
     const d = this.delistingObject(l, true);
     if (d) this.emit("delisting", l.name, time, d);
   }
@@ -597,7 +628,9 @@ export class Indexer {
     const candidates = new Set<Hex>();
     for (const log of logs) if (log.eventName === "TransactionEvent" && Number(log.args["status"]) === 6) candidates.add(log.transactionHash);
     const treasuries = new Set(this.byTreasury.keys());
-    if (treasuries.size > 0) {
+    if (this.o.chain.transactionsTo && treasuries.size > 0) {
+      for (const hash of await this.o.chain.transactionsTo([...treasuries].map(address), from, to)) candidates.add(hash);
+    } else if (treasuries.size > 0) {
       const numbers: bigint[] = [];
       for (let n = from; n <= to; n++) numbers.push(n);
       await mapLimit(numbers, 8, async (n) => {
@@ -789,8 +822,7 @@ export class Indexer {
 
   /** Primary names, read at most once every five minutes per address. */
   private async primaryNames(addresses: Address[]): Promise<Record<Address, string>> {
-    const out: Record<Address, string> = {};
-    await Promise.all(
+    const found = await Promise.all(
       [...new Set(addresses.filter((a) => a !== zeroAddress).map((a) => getAddress(a)))].map(async (a) => {
         const cached = this.reverse.get(a);
         let name = cached && this.o.clock.now() - cached.at < 300_000 ? cached.name : undefined;
@@ -799,9 +831,11 @@ export class Indexer {
           name = r?.[0] || null;
           this.reverse.set(a, { at: this.o.clock.now(), name });
         }
-        if (name) out[a] = name;
+        return [a, name] as const;
       }),
     );
+    const out: Record<Address, string> = {};
+    for (const [a, name] of found) if (name) out[a] = name;
     return out;
   }
 
@@ -889,17 +923,23 @@ export class Indexer {
     if (failed.length > 0) throw new Error(`${failed.length} agent(s) could not be read`);
   }
 
+  /**
+   * Events a pass derives from what it built rather than from a log. A status change carries the chain time it
+   * took effect (statusSince), never the pass's own: a restart's first pass derives every agent's and IPO's status
+   * again. NAV and price observations carry the head's time.
+   */
   private derivedEvents(built: Built[], prices: Price[]): Pending[] {
     const out: Pending[] = [];
     const now = isoTime(this.headTime * 1000);
+    const at = (since: number | null) => isoTime(Math.min(since ?? this.headTime, this.headTime) * 1000);
     for (const b of built) {
       const l = b.ledger;
       if (l.status !== b.agent.status) {
-        out.push({ type: "agent", time: now, agent: l.name, data: { agent: l.name, status: b.agent.status, previous: l.status } });
+        out.push({ type: "agent", time: at(statusSince(l, b.ipo, b.agent.status)), agent: l.name, data: { agent: l.name, status: b.agent.status, previous: l.status } });
         l.status = b.agent.status;
       }
       if (b.ipo && l.ipoStatus !== b.ipo.status) {
-        out.push({ type: "ipo", time: now, agent: l.name, data: b.ipo });
+        out.push({ type: "ipo", time: at(statusSince(l, b.ipo, b.ipo.status)), agent: l.name, data: b.ipo });
         l.ipoStatus = b.ipo.status;
       }
       if (b.agent.nav && b.navKey !== l.navKey && this.headTime - l.navEventAt >= NAV_EVENT_INTERVAL_SECONDS) {
@@ -919,30 +959,32 @@ export class Indexer {
 
   private async readLive(head: bigint): Promise<Map<string, LivePrice>> {
     const m = this.o.deployments.market;
-    const out = new Map<string, LivePrice>();
-    if (!m) return out;
-    await Promise.all(
-      Object.entries(m.stocks).map(async ([symbol, token]) => {
+    if (!m) return new Map();
+    const read = await Promise.all(
+      Object.entries(m.stocks).map(async ([symbol, token]): Promise<[string, LivePrice]> => {
         const [raw, info, slot] = await Promise.all([
           this.read<{ price: bigint; updatedAt: bigint; marketOpen: boolean; stale: boolean }>({ address: m.feed, abi: vouchPriceFeedAbi, functionName: "priceOf", args: [token] }),
           this.token(token),
           m.pools[symbol] ? this.tryRead<readonly [bigint, number, number, number]>({ address: STATE_VIEW, abi: stateViewAbi, functionName: "getSlot0", args: [m.pools[symbol]] }) : Promise.resolve(null),
         ]);
         const stockIsToken0 = lower(token) < lower(m.quote);
-        out.set(symbol, {
+        return [
           symbol,
-          token,
-          info,
-          price: raw.price,
-          updatedAt: Number(raw.updatedAt),
-          marketOpen: raw.marketOpen,
-          stale: raw.stale || this.stale.has(lower(token)),
-          spot: slot && slot[0] > 0n ? spotPrice(slot[0], stockIsToken0) : null,
-          poolId: m.pools[symbol] ?? null,
-        });
+          {
+            symbol,
+            token,
+            info,
+            price: raw.price,
+            updatedAt: Number(raw.updatedAt),
+            marketOpen: raw.marketOpen,
+            stale: raw.stale || this.stale.has(lower(token)),
+            spot: slot && slot[0] > 0n ? spotPrice(slot[0], stockIsToken0) : null,
+            poolId: m.pools[symbol] ?? null,
+          },
+        ];
       }),
     );
-    return out;
+    return new Map(read);
   }
 
   private roleOf(l: AgentLedger, signer: Address, guardian: Address | null, operator: Address | null): TreasuryRefusal["signerRole"] {
@@ -1063,7 +1105,9 @@ export class Indexer {
       delisting,
     };
 
-    if (nav && share?.navPerShare != null && spyLive && spyThen && share.ipoPrice != null) {
+    if (this.o.chain.navSamples) {
+      if (m && spyThen && share?.ipoPrice != null) this.samples.set(l.name, this.historyFrom(l, share.ipoPrice, spyThen, m.quote));
+    } else if (nav && share?.navPerShare != null && spyLive && spyThen && share.ipoPrice != null) {
       this.pushSample(l.name, { time: isoTime(this.headTime * 1000), navPerShareUsd: nav.navPerShareUsd, sharePriceUsd: agent.sharePriceUsd, spyIndex: usd((share.ipoPrice * spyLive.price) / spyThen) });
     }
     return {
@@ -1203,6 +1247,31 @@ export class Indexer {
       store.setHistory(l.name, { range, points: samples.filter((s) => Date.parse(s.time) / 1000 >= floor) } satisfies AgentHistory);
     }
     void head;
+  }
+
+  /**
+   * The history since listing from the chain's NAV samples: each point holds what a live sample at that block
+   * would (the NAV per share by the same rule as the agent's, the pool price until delisting, tSPY scaled to the
+   * IPO price), and a point equal to the one before is dropped, as pushSample drops it.
+   */
+  private historyFrom(l: AgentLedger, ipoPrice: bigint, spyThen: bigint, quote: Address): HistoryPoint[] {
+    const listing = l.listing;
+    if (!listing || !l.migration) return [];
+    const shareIsToken0 = lower(listing.share) < lower(quote);
+    const out: HistoryPoint[] = [];
+    for (const s of this.navRows.get(lower(listing.share)) ?? []) {
+      if (s.blockNumber < l.migration.block || s.spyPrice === null) continue;
+      const redemption = l.redemption && l.redemption.block <= s.blockNumber ? l.redemption : null;
+      const delist = l.delist && l.delist.block <= s.blockNumber ? l.delist : null;
+      const navPerShare = redemption ? redemption.payoutPerShare : s.navPerShare ?? delist?.navPerShare ?? null;
+      if (navPerShare === null) continue;
+      const sharePrice = !delist && s.sqrtPriceX96 !== null && s.sqrtPriceX96 > 0n ? spotPrice(s.sqrtPriceX96, shareIsToken0) : null;
+      const point: HistoryPoint = { time: isoTime(s.blockTimestamp * 1000), navPerShareUsd: usd(navPerShare), sharePriceUsd: sharePrice !== null ? usd(sharePrice) : null, spyIndex: usd((ipoPrice * s.spyPrice) / spyThen) };
+      const last = out[out.length - 1];
+      if (last && last.navPerShareUsd === point.navPerShareUsd && last.sharePriceUsd === point.sharePriceUsd && last.spyIndex === point.spyIndex) continue;
+      out.push(point);
+    }
+    return out;
   }
 
   private pushSample(name: string, point: HistoryPoint): void {
@@ -1551,6 +1620,41 @@ export function strategyOf(label: string, family: string, texts: Record<string, 
   if (known) return { id: family, summary: known.summary, rules: [...known.rules] };
   const context = (texts["agent-context"] ?? "").split("\n").find((line) => line.trim() !== "" && !line.startsWith("#")) ?? "";
   return { id: family, summary: texts["description"] ?? context, rules: [] };
+}
+
+/**
+ * The block time an agent's or its IPO's status took effect: the redemption that closed it, the redemption's
+ * opening, the delisting, the pool's initialization (listed), the auction's end (ended, failed) or start, or the
+ * listing (scheduled). Null when the ledger does not hold it.
+ */
+export function statusSince(l: AgentLedger, ipo: Ipo | null, status: AgentStatus): number | null {
+  switch (status) {
+    case "closed":
+      return l.redeems[l.redeems.length - 1]?.time ?? l.redemption?.time ?? null;
+    case "redeemable":
+      return l.redemption?.time ?? null;
+    case "delisting":
+      return l.delist?.time ?? null;
+    case "listed":
+      return l.migration?.time ?? null;
+    case "ended":
+    case "failed":
+      return seconds(ipo?.endsAt);
+    case "auction":
+      return seconds(ipo?.startsAt);
+    case "scheduled":
+      return l.listing?.time ?? null;
+  }
+}
+
+function seconds(iso: string | undefined): number | null {
+  const ms = iso === undefined ? NaN : Date.parse(iso);
+  return Number.isFinite(ms) ? ms / 1000 : null;
+}
+
+/** One sale's TradeSettled and Liquidated share the transaction, the treasury, the asset sold and the amount received. */
+function liquidationKey(log: ChainLog, asset: Address): string {
+  return `${log.transactionHash}:${lower(address(log.args["treasury"]))}:${lower(asset)}:${bigint(log.args["amountOut"])}`;
 }
 
 export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemption: { outstanding: bigint; payoutPerShare: bigint } | null; redeemed: bigint }): AgentStatus {

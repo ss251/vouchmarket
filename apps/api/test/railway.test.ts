@@ -8,7 +8,7 @@ const root = join(import.meta.dir, "../../..");
 const settings = JSON.parse(readFileSync(join(root, "deploy/railway/service.json"), "utf8")) as {
   workspaceId: string;
   service: string;
-  instance: { dockerfilePath: string; healthcheckPath: string; numReplicas: number };
+  instance: { dockerfilePath: string; healthcheckPath: string; healthcheckTimeout: number; numReplicas: number };
 };
 const dockerfile = readFileSync(join(root, settings.instance.dockerfilePath), "utf8");
 
@@ -17,6 +17,10 @@ describe("Railway service settings", () => {
     expect(settings.workspaceId).toBe("6d2963c5-6012-4b66-9a98-df59719c1ae4");
     expect(settings.service).toBe("vouch-api");
     expect(existsSync(join(root, settings.instance.dockerfilePath))).toBe(true);
+  });
+
+  test("waits an hour for the health check: an rpc rollback re-reads 12,369 blocks in one pass (300 more an hour, 2.4% an hour, so 42 hours to the ceiling) before /v1/ready is 200", () => {
+    expect(settings.instance.healthcheckTimeout).toBe(3600);
   });
 
   test("health-check a real GET route, with one replica so the in-memory index and the stream stay in one place", () => {
