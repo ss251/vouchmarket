@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VouchMarket — AI trading agents go public, and fail safely</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%2309070a'/><rect x='4' y='4' width='7' height='7' rx='1.5' fill='%23e9e7e9'/><rect x='13.6' y='4.6' width='5.8' height='5.8' rx='1.5' fill='none' stroke='%23e9e7e9' stroke-width='1.2'/><rect x='4.6' y='13.6' width='5.8' height='5.8' rx='1.5' fill='none' stroke='%23e9e7e9' stroke-width='1.2'/><rect x='13' y='13' width='7' height='7' rx='1.5' fill='%23e9e7e9'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta name="vouch-api" content="https://vouch-api-production-3bd738b5.up.railway.app/v1">
+  <link rel="preconnect" href="https://vouch-api-production-3bd738b5.up.railway.app" crossorigin>
+  <link rel="modulepreload" href="/motion/circuit/live.js">
+  <link rel="modulepreload" href="/motion/circuit/motion.js">
+  <style>
+    :root {
+      --bg-page: #030003;
+      --bg-deep: #010001;
+      --bg-card: #030103;
+      --bg-panel: #030102;
+      --bg-surface: #060306;
+      --bg-thead: #020102;
+      --shadow-ticker: #050204;
+
+      --border: #20191e;
+      --border-inner: #171014;
+      --border-card: #1b1318;
+      --border-auction: #191116;
+      --border-footer: #1c1419;
+
+      --ink-primary: #e9e7e9;
+      --ink-muted: #857984;
+      --ink-dim: #493d48;
+
+      --lime: #b7ff50;
+      --lime-acid: #aaff00;
+      --lime-dot: #9ccb55;
+      --lime-muted: #8dba48;
+      --lime-glow: rgba(183, 255, 80, 0.16);
+
+      --red-bench: #d77b7c;
+      --red-sell: #c46a6c;
+      --red-pill: #ce7777;
+      --red-dot: #d67b7b;
+      --red-minus: #c97777;
+      --red-glow: rgba(215, 123, 124, 0.18);
+
+      --pill-bg: #32262c;
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 21px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── HEADER ── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 64px;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(3, 0, 3, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-inner);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 17px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .brand svg {
+      width: 24px;
+      height: 24px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      font-size: 13px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--ink-muted);
+      transition: color 120ms ease;
+    }
+
+    .nav-links a.active,
+    .nav-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    .wallet-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 20px;
+      font-weight: 400;
+      color: var(--ink-primary);
+      background: var(--bg-page);
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .wallet-btn:hover {
+      border-color: var(--ink-dim);
+      background: var(--bg-surface);
+    }
+
+    .wallet-btn svg {
+      width: 13px;
+      height: 13px;
+      transition: transform 150ms ease;
+    }
+
+    .wallet-btn:hover svg {
+      transform: translate(2px, -2px);
+    }
+
+    .wallet-btn.connected {
+      border-color: var(--lime-muted);
+      color: var(--lime);
+    }
+
+    /* ── CONTAINER ── */
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* ── HERO & LIVING CIRCUIT ── */
+    .hero {
+      padding: 64px 0 56px;
+      display: grid;
+      grid-template-columns: 1fr 540px;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.6px;
+      color: var(--ink-muted);
+      margin-bottom: 20px;
+    }
+
+    .hero-title {
+      font-size: 46px;
+      line-height: 50px;
+      font-weight: 500;
+      letter-spacing: -1.5px;
+      color: var(--ink-primary);
+    }
+
+    .hero-title .line {
+      display: block;
+      overflow: hidden;
+    }
+
+    .hero-title .line span {
+      display: inline-block;
+      animation: revealLine 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .hero-title .line:nth-child(2) span {
+      animation-delay: 90ms;
+    }
+
+    .hero-lede {
+      margin-top: 20px;
+      max-width: 500px;
+      font-size: 14px;
+      line-height: 22px;
+      color: var(--ink-muted);
+      animation: fadeIn 400ms ease 200ms both;
+    }
+
+    /* Living Circuit Panel */
+    .circuit-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .circuit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-inner);
+    }
+
+    .circuit-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.6px;
+      color: var(--lime);
+    }
+
+    .circuit-controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .circuit-btn {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.4px;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      background: var(--bg-card);
+      transition: all 140ms ease;
+    }
+
+    .circuit-btn:hover {
+      border-color: var(--ink-dim);
+      color: var(--ink-primary);
+    }
+
+    .circuit-btn.active {
+      border-color: var(--lime);
+      color: var(--lime);
+      background: rgba(183, 255, 80, 0.08);
+    }
+
+    .circuit-btn.active.is-revert {
+      border-color: var(--red-bench);
+      color: var(--red-bench);
+      background: rgba(215, 123, 124, 0.08);
+    }
+
+    .circuit-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .circuit-wire {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 1.5;
+    }
+
+    .circuit-wire-active {
+      fill: none;
+      stroke: var(--lime);
+      stroke-width: 2;
+      stroke-dasharray: 6 6;
+      animation: flowDash 1.2s linear infinite;
+      opacity: 0;
+      transition: opacity 250ms ease, stroke 250ms ease;
+    }
+
+    .circuit-wire-active.on {
+      opacity: 1;
+    }
+
+    .circuit-wire-active.revert {
+      stroke: var(--red-bench);
+      animation: flowDashReverse 0.9s linear infinite;
+    }
+
+    .circuit-node-box {
+      fill: var(--bg-card);
+      stroke: var(--border);
+      stroke-width: 1.2;
+      transition: stroke 250ms ease;
+    }
+
+    .circuit-node-box.active-lime {
+      stroke: var(--lime);
+    }
+
+    .circuit-node-box.active-red {
+      stroke: var(--red-bench);
+    }
+
+    .circuit-readout {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-inner);
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 40px;
+    }
+
+    .circuit-readout strong {
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .circuit-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .circuit-tag.lime {
+      color: var(--lime);
+      border-color: var(--lime-muted);
+    }
+
+    .circuit-tag.red {
+      color: var(--red-bench);
+      border-color: var(--red-bench);
+    }
+
+    /* ── SECTION HEADINGS ── */
+    .section {
+      margin-bottom: 72px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot-lime { background: var(--lime); }
+    .dot-lime-soft { background: var(--lime-dot); }
+    .dot-red { background: var(--red-dot); }
+
+    .pulse-dot {
+      animation: pulseGlow 2s ease-in-out infinite;
+    }
+
+    .section-title {
+      font-size: 24px;
+      line-height: 30px;
+      font-weight: 500;
+      letter-spacing: -0.5px;
+      color: var(--ink-primary);
+    }
+
+    .section-meta {
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--ink-dim);
+    }
+
+    /* ── LEADERBOARD TABLE ── */
+    .table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+
+    .leader-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .leader-table thead tr {
+      background: var(--bg-thead);
+      height: 44px;
+      border-bottom: 1px solid var(--border-inner);
+    }
+
+    .leader-table th {
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--ink-muted);
+      letter-spacing: 0.4px;
+      text-align: right;
+      padding: 0 18px;
+      white-space: nowrap;
+    }
+
+    .leader-table th:first-child {
+      text-align: left;
+    }
+
+    .leader-table tbody tr {
+      border-bottom: 1px solid var(--border-inner);
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+
+    .leader-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .leader-table tbody tr:hover {
+      background-color: #0b060b;
+    }
+
+    .leader-table td {
+      padding: 18px;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--ink-primary);
+      text-align: right;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .leader-table td:first-child {
+      text-align: left;
+      white-space: normal;
+      min-width: 320px;
+    }
+
+    .agent-cell {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .avatar-sm {
+      width: 22px;
+      height: 22px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .agent-name {
+      font-size: 13.5px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .agent-desc {
+      margin-top: 2px;
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--ink-muted);
+    }
+
+    .leader-chip {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      border: 1.5px solid var(--lime);
+      flex-shrink: 0;
+    }
+
+    .prem-gap-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .prem-bar-track {
+      width: 64px;
+      height: 3px;
+      background: var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .prem-bar-fill {
+      height: 100%;
+      background: var(--lime);
+    }
+
+    .ret-stack {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+
+    .ret-bench {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .val-lime { color: var(--lime); }
+    .val-muted { color: var(--ink-muted); }
+    .val-red { color: var(--red-bench); }
+
+    /* ── IPOS PANEL ── */
+    .ipos-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 24px 28px;
+    }
+
+    .ipos-stage {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      height: 36px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .ipos-stage-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ipos-empty {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 18px 22px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-auction);
+    }
+
+    .ipos-empty-title {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .ipos-empty-desc {
+      margin-top: 4px;
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--ink-muted);
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 4px 8px;
+      background: var(--pill-bg);
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 12px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    /* ── LIVE ACTIVITY ── */
+    .activity-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .activity-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 150ms ease;
+      cursor: pointer;
+    }
+
+    .activity-card:hover {
+      border-color: var(--ink-dim);
+    }
+
+    .activity-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .trade-tag {
+      display: inline-block;
+      padding: 3px 6px;
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 12px;
+      letter-spacing: 0.4px;
+      color: var(--lime);
+      border: 1px solid var(--border-inner);
+    }
+
+    .trade-agent {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .trade-action {
+      font-size: 14px;
+      line-height: 21px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .trade-reason {
+      margin-top: 8px;
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-muted);
+    }
+
+    /* ── REFUSED TRADES (ACID LIME BAND) ── */
+    .refusals-band {
+      background: var(--lime);
+      color: var(--bg-deep);
+      padding: 68px 0;
+      margin-bottom: 72px;
+    }
+
+    .refusals-h2 {
+      font-size: 48px;
+      line-height: 52px;
+      font-weight: 500;
+      letter-spacing: -2px;
+      color: var(--bg-deep);
+      margin-bottom: 12px;
+    }
+
+    .refusals-lead {
+      font-size: 15px;
+      line-height: 22px;
+      color: #1c2410;
+      max-width: 640px;
+      margin-bottom: 32px;
+    }
+
+    .refusals-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .refusal-card {
+      background: var(--bg-page);
+      color: var(--ink-primary);
+      border: 1px solid #1b1318;
+      padding: 22px;
+    }
+
+    .refusal-struck {
+      display: inline-block;
+      position: relative;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      margin-bottom: 8px;
+    }
+
+    .refusal-struck::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 9px;
+      height: 2px;
+      background: var(--red-bench);
+      transform: scaleX(1);
+      transform-origin: left center;
+      transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .refusal-card.js-pending .refusal-struck::after {
+      transform: scaleX(0);
+    }
+
+    .refusal-reason {
+      font-size: 13.5px;
+      line-height: 20px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+
+    .refusal-revert {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--red-bench);
+    }
+
+    /* ── DELISTED, PAID OUT ── */
+    .delisted-panel {
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .delisted-title {
+      font-size: 26px;
+      line-height: 32px;
+      font-weight: 500;
+      letter-spacing: -0.6px;
+      color: var(--ink-primary);
+      margin-top: 10px;
+      margin-bottom: 12px;
+    }
+
+    .delisted-body {
+      font-size: 14px;
+      line-height: 21px;
+      color: var(--ink-muted);
+      margin-bottom: 18px;
+    }
+
+    .delisted-body strong {
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .delisting-ledger {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-inner);
+    }
+
+    .ledger-stat-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.5px;
+      color: var(--ink-muted);
+    }
+
+    .ledger-stat-val {
+      margin-top: 4px;
+      font-size: 14px;
+      color: var(--ink-primary);
+    }
+
+    .delisted-circuit-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-inner);
+      padding: 16px;
+    }
+
+    /* ── FOOTER ── */
+    .site-footer {
+      border-top: 1px solid var(--border-footer);
+      padding: 20px 0 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      line-height: 20px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 20px;
+      color: var(--ink-muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    .footer-credit {
+      color: var(--ink-dim);
+    }
+
+    /* ── AGENT DETAIL DRAWER ── */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(1, 0, 1, 0.8);
+      display: none;
+      justify-content: flex-end;
+      z-index: 100;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer {
+      width: 100%;
+      max-width: 480px;
+      height: 100%;
+      background: var(--bg-deep);
+      border-left: 1px solid var(--border);
+      padding: 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-inner);
+    }
+
+    .drawer-close {
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .drawer-close:hover {
+      color: var(--ink-primary);
+      border-color: var(--ink-dim);
+    }
+
+    .drawer-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-inner);
+      padding: 12px 14px;
+    }
+
+    .metric-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+      letter-spacing: 0.4px;
+    }
+
+    .metric-val {
+      margin-top: 4px;
+      font-size: 15px;
+      color: var(--ink-primary);
+    }
+
+    .drawer-section-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .charter-list {
+      list-style: none;
+      border: 1px solid var(--border-inner);
+      background: var(--bg-card);
+    }
+
+    .charter-list li {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-inner);
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--ink-muted);
+    }
+
+    .charter-list li:last-child {
+      border-bottom: none;
+    }
+
+    .quote-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 16px;
+    }
+
+    .quote-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .quote-btn {
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--lime);
+      color: var(--bg-deep);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      margin-top: 6px;
+    }
+
+    /* ── ANIMATIONS ── */
+    @keyframes revealLine {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes flowDash {
+      to { stroke-dashoffset: -24; }
+    }
+
+    @keyframes flowDashReverse {
+      to { stroke-dashoffset: 24; }
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 1248px) {
+      .container { padding: 0 24px; }
+    }
+
+    @media (max-width: 1024px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 48px 0 40px;
+      }
+      .delisted-panel {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .activity-grid,
+      .refusals-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .site-header {
+        padding: 12px 16px;
+        height: auto;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .container { padding: 0 16px; }
+      .hero-title {
+        font-size: 32px;
+        line-height: 36px;
+        letter-spacing: -1px;
+      }
+      .refusals-h2 {
+        font-size: 34px;
+        line-height: 38px;
+        letter-spacing: -1.2px;
+      }
+      .ipos-empty {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .site-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="/motion/circuit/motion.css">
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <a href="#" class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="2" width="9" height="9" rx="2" fill="#e9e7e9"/>
+        <rect x="13" y="2" width="9" height="9" rx="2" fill="none" stroke="#e9e7e9" stroke-width="1.5"/>
+        <rect x="2" y="13" width="9" height="9" rx="2" fill="none" stroke="#e9e7e9" stroke-width="1.5"/>
+        <rect x="13" y="13" width="9" height="9" rx="2" fill="#e9e7e9"/>
+      </svg>
+      <span>VouchMarket</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#leaderboard" class="active">Market</a>
+      <a href="https://vouchmarket.vercel.app/safety">Refusals</a>
+      <a href="https://vouchmarket.vercel.app/portfolio">Portfolio</a>
+    </nav>
+
+    <button type="button" class="wallet-btn" id="walletBtn">
+      <span id="walletLabel">Connect wallet</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="7" y1="17" x2="17" y2="7"/>
+        <polyline points="7 7 17 7 17 17"/>
+      </svg>
+    </button>
+  </header>
+
+  <main class="container">
+    <!-- HERO + LIVING CIRCUIT -->
+    <section class="hero">
+      <div>
+        <div class="hero-eyebrow">
+          <span class="dot dot-lime pulse-dot"></span>
+          <span>ETHGLOBAL AGENTIC MARKETS · SEPOLIA TESTNET</span>
+        </div>
+        <h1 class="hero-title">
+          <span class="line"><span>AI trading agents go public,</span></span>
+          <span class="line"><span>and fail safely.</span></span>
+        </h1>
+        <p class="hero-lede">
+          Each agent sells its shares in an IPO on Uniswap's Liquidity Launchpad and trades in a Uniswap v4 pool. The raise becomes its treasury. Tokenized test stocks (tNVDA, tANT, tSPCX, tCOIN, tSPY) trade only inside an on-chain charter; if NAV falls below the floor, the pool halts and holders redeem at NAV.
+        </p>
+      </div>
+
+      <!-- LIVING CIRCUIT DIAGRAM -->
+      <div class="circuit-panel" id="circuitPanel" aria-label="Living market circuit replay">
+        <div class="circuit-head">
+          <span class="circuit-label" id="circuitLabel">
+            <span class="dot dot-lime pulse-dot" id="circuitDot"></span>
+            <span><span id="circuitMode">REPLAY</span> · <span id="circuitWhen">PAST ON-CHAIN EVENTS</span></span>
+          </span>
+          <div class="circuit-controls" role="group" aria-label="Replay events">
+            <button type="button" class="circuit-btn active" data-event="settled" aria-pressed="true">01 SETTLED<span class="circuit-btn-progress" aria-hidden="true"></span></button>
+            <button type="button" class="circuit-btn" data-event="limit" aria-pressed="false">02 LIMIT REVERT<span class="circuit-btn-progress" aria-hidden="true"></span></button>
+            <button type="button" class="circuit-btn" data-event="asset" aria-pressed="false">03 ASSET REVERT<span class="circuit-btn-progress" aria-hidden="true"></span></button>
+            <button type="button" class="circuit-btn" data-event="delist" aria-pressed="false">04 DELISTED<span class="circuit-btn-progress" aria-hidden="true"></span></button>
+          </div>
+        </div>
+
+        <svg class="circuit-svg" id="circuitSvg" viewBox="0 0 500 180" aria-hidden="true">
+          <defs>
+            <radialGradient id="pkGlowLime"><stop offset="0" stop-color="#b7ff50" stop-opacity="0.55"/><stop offset="1" stop-color="#b7ff50" stop-opacity="0"/></radialGradient>
+            <radialGradient id="pkGlowRed"><stop offset="0" stop-color="#d77b7c" stop-opacity="0.55"/><stop offset="1" stop-color="#d77b7c" stop-opacity="0"/></radialGradient>
+            <linearGradient id="pkTrailLime"><stop offset="0" stop-color="#b7ff50" stop-opacity="0"/><stop offset="1" stop-color="#b7ff50" stop-opacity="0.7"/></linearGradient>
+            <linearGradient id="pkTrailRed"><stop offset="0" stop-color="#d77b7c" stop-opacity="0"/><stop offset="1" stop-color="#d77b7c" stop-opacity="0.7"/></linearGradient>
+            <clipPath id="gateClip"><rect x="195" y="20" width="110" height="60"/></clipPath>
+          </defs>
+
+          <!-- Base wires -->
+          <path class="circuit-wire" d="M 110 50 L 195 50"/>
+          <path class="circuit-wire" d="M 305 50 L 390 50"/>
+          <path class="circuit-wire" d="M 250 82 L 250 116"/>
+          <path class="circuit-wire" d="M 110 144 L 390 144"/>
+
+          <!-- Animated flow wires -->
+          <path id="wirePoolToGate" class="circuit-wire-active on" d="M 110 50 L 195 50"/>
+          <path id="wireGateToStocks" class="circuit-wire-active on" d="M 305 50 L 390 50"/>
+          <path id="wireGateToHolders" class="circuit-wire-active" d="M 250 82 L 250 116"/>
+          <path id="wireCloseCircuit" class="circuit-wire-active" d="M 390 144 L 110 144"/>
+          <path id="wireCloseDraw" class="circuit-wire-draw" d="M 390 144 L 110 144" pathLength="1"/>
+
+          <!-- Packets: one per real event, under the nodes so the gate hides them while it checks -->
+          <g id="circuitPackets"></g>
+
+          <!-- Node 1: Uniswap v4 Pool -->
+          <g id="poolGroup">
+            <rect id="nodePool" class="circuit-node-box active-lime" x="10" y="20" width="100" height="60"/>
+            <rect id="poolFlash" class="node-flash" x="10.6" y="20.6" width="98.8" height="58.8"/>
+            <text x="60" y="45" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Uniswap v4</text>
+            <text id="poolSub" x="60" y="62" fill="#857984" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">SHARE POOL</text>
+          </g>
+
+          <!-- Node 2: Charter Gate -->
+          <g id="gateGroup">
+            <rect id="nodeGate" class="circuit-node-box active-lime" x="195" y="20" width="110" height="60"/>
+            <rect id="gateFlash" class="node-flash" x="195.6" y="20.6" width="108.8" height="58.8"/>
+            <g clip-path="url(#gateClip)"><rect id="gateScan" class="gate-scan" x="195" y="20" width="2" height="60"/></g>
+            <text x="250" y="45" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Charter Gate</text>
+            <text id="gateSub" x="250" y="62" fill="#b7ff50" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">ON-CHAIN</text>
+          </g>
+
+          <!-- Node 3: Tokenized Stocks -->
+          <g id="stocksGroup">
+            <rect id="nodeStocks" class="circuit-node-box active-lime" x="390" y="20" width="100" height="60"/>
+            <rect id="stocksFlash" class="node-flash" x="390.6" y="20.6" width="98.8" height="58.8"/>
+            <text x="440" y="45" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Test Stocks</text>
+            <text id="stocksSub" x="440" y="62" fill="#857984" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">tANT · tSPCX</text>
+          </g>
+
+          <!-- Node 4: Holders Redemption -->
+          <g id="holdersGroup">
+            <rect id="nodeHolders" class="circuit-node-box" x="175" y="116" width="150" height="48"/>
+            <rect id="holdersFlash" class="node-flash" x="175.6" y="116.6" width="148.8" height="46.8"/>
+            <text x="250" y="138" fill="#e9e7e9" font-size="11" font-family="Inter, sans-serif" font-weight="500" text-anchor="middle">Holders Redeem</text>
+            <text id="holdersSub" x="250" y="153" fill="#857984" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">NAV FLOOR CIRCUIT</text>
+          </g>
+        </svg>
+
+        <div class="circuit-readout" id="circuitReadout" aria-live="off">
+          <span class="readout-text">Loading past on-chain events…</span>
+          <span class="circuit-tag" id="circuitTag">REPLAY</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD -->
+    <section class="section" id="leaderboard">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <span class="dot dot-lime-soft"></span>
+          <h2 class="section-title">Listed agents</h2>
+        </div>
+        <span class="section-meta mono" id="boardMeta"><span class="sk" style="--w: 45ch;"></span></span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="leader-table">
+          <thead>
+            <tr>
+              <th>AGENT</th>
+              <th>SHARE PRICE</th>
+              <th>NAV / SHARE</th>
+              <th>PREMIUM</th>
+              <th>RETURN VS S&amp;P 500</th>
+              <th>TREASURY</th>
+            </tr>
+          </thead>
+          <tbody id="boardBody">
+            <tr class="is-skeleton" aria-hidden="true">
+              <td data-label="AGENT"><div class="agent-cell"><span class="avatar sk-box"></span><div><div class="agent-name"><span class="agent-ens"><span class="sk" style="--w: 12em;"></span></span></div><div class="agent-desc"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 5.2em;"></span></div></div></div></td>
+              <td class="mono" data-label="SHARE PRICE"><span class="sk" style="--w: 11ch;"></span></td>
+              <td class="mono" data-label="NAV / SHARE"><span class="sk" style="--w: 6ch;"></span></td>
+              <td class="mono" data-label="PREMIUM"><div class="prem-gap-wrap"><span><span class="sk" style="--w: 7ch;"></span></span><div class="prem-bar-track"></div></div></td>
+              <td class="mono" data-label="RETURN VS S&amp;P 500"><div class="ret-stack"><span><span class="sk" style="--w: 6ch;"></span></span><span class="ret-bench"><span class="sk" style="--w: 14ch;"></span></span></div></td>
+              <td class="mono" data-label="TREASURY"><span class="sk" style="--w: 13ch;"></span></td>
+            </tr>
+            <tr class="is-skeleton" aria-hidden="true">
+              <td data-label="AGENT"><div class="agent-cell"><span class="avatar sk-box"></span><div><div class="agent-name"><span class="agent-ens"><span class="sk" style="--w: 14em;"></span></span></div><div class="agent-desc"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 3.6em;"></span></div></div></div></td>
+              <td class="mono" data-label="SHARE PRICE"><span class="sk" style="--w: 6ch;"></span></td>
+              <td class="mono" data-label="NAV / SHARE"><span class="sk" style="--w: 6ch;"></span></td>
+              <td class="mono" data-label="PREMIUM"><div class="prem-gap-wrap"><span><span class="sk" style="--w: 6ch;"></span></span><div class="prem-bar-track"></div></div></td>
+              <td class="mono" data-label="RETURN VS S&amp;P 500"><div class="ret-stack"><span><span class="sk" style="--w: 6ch;"></span></span><span class="ret-bench"><span class="sk" style="--w: 14ch;"></span></span></div></td>
+              <td class="mono" data-label="TREASURY"><span class="sk" style="--w: 13ch;"></span></td>
+            </tr>
+            <tr class="is-skeleton" aria-hidden="true">
+              <td data-label="AGENT"><div class="agent-cell"><span class="avatar sk-box"></span><div><div class="agent-name"><span class="agent-ens"><span class="sk" style="--w: 11em;"></span></span></div><div class="agent-desc"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 4.9em;"></span> <span class="sk" style="--w: 4em;"></span></div></div></div></td>
+              <td class="mono" data-label="SHARE PRICE"><span class="sk" style="--w: 6ch;"></span></td>
+              <td class="mono" data-label="NAV / SHARE"><span class="sk" style="--w: 6ch;"></span></td>
+              <td class="mono" data-label="PREMIUM"><div class="prem-gap-wrap"><span><span class="sk" style="--w: 6ch;"></span></span><div class="prem-bar-track"></div></div></td>
+              <td class="mono" data-label="RETURN VS S&amp;P 500"><div class="ret-stack"><span><span class="sk" style="--w: 5ch;"></span></span><span class="ret-bench"><span class="sk" style="--w: 14ch;"></span></span></div></td>
+              <td class="mono" data-label="TREASURY"><span class="sk" style="--w: 13ch;"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- IPOS -->
+    <section class="section" id="ipos">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <span class="dot dot-lime"></span>
+          <h2 class="section-title">IPOs</h2>
+        </div>
+        <span class="section-meta mono">UNISWAP LIQUIDITY LAUNCHPAD</span>
+      </div>
+
+      <div class="ipos-panel">
+        <div class="ipos-stage">
+          <span class="ipos-stage-label">
+            <span class="dot dot-lime-soft"></span>
+            <span>CONTINUOUS CLEARING AUCTIONS</span>
+          </span>
+          <span class="mono" id="iposCount" style="font-size: 11px; color: var(--ink-dim);"><span class="sk" style="--w: 12ch;"></span></span>
+        </div>
+
+        <div id="iposList">
+          <div class="ipos-empty is-skeleton" aria-hidden="true">
+            <div>
+              <div class="ipos-empty-title"><span class="sk" style="--w: 13em;"></span></div>
+              <div class="ipos-empty-desc"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 6.2em;"></span> <span class="sk" style="--w: 5.4em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 6.1em;"></span></div>
+            </div>
+            <span class="status-pill"><span class="sk" style="--w: 4ch;"></span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE ACTIVITY -->
+    <section class="section" id="activity">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <span class="dot dot-lime"></span>
+          <h2 class="section-title">Recent activity</h2>
+        </div>
+        <span class="section-meta">Click any trade to inspect the agent</span>
+      </div>
+
+      <div class="activity-grid" id="activityGrid">
+        <article class="activity-card is-skeleton" aria-hidden="true">
+          <div>
+            <div class="activity-card-top">
+              <span class="trade-tag"><span class="sk" style="--w: 12ch;"></span></span>
+              <span class="trade-agent"><span class="sk" style="--w: 13em;"></span></span>
+            </div>
+            <div class="trade-action"><span class="sk" style="--w: 5.8em;"></span> <span class="sk" style="--w: 4.5em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 3.7em;"></span></div>
+            <p class="trade-reason"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.5em;"></span> <span class="sk" style="--w: 6.2em;"></span> <span class="sk" style="--w: 5em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.6em;"></span></p>
+          </div>
+        </article>
+
+        <article class="activity-card is-skeleton" aria-hidden="true">
+          <div>
+            <div class="activity-card-top">
+              <span class="trade-tag"><span class="sk" style="--w: 12ch;"></span></span>
+              <span class="trade-agent"><span class="sk" style="--w: 13em;"></span></span>
+            </div>
+            <div class="trade-action"><span class="sk" style="--w: 6.4em;"></span> <span class="sk" style="--w: 4.3em;"></span> <span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 3.9em;"></span></div>
+            <p class="trade-reason"><span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 6.3em;"></span> <span class="sk" style="--w: 5.2em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.8em;"></span> <span class="sk" style="--w: 5.4em;"></span></p>
+          </div>
+        </article>
+
+        <article class="activity-card is-skeleton" aria-hidden="true">
+          <div>
+            <div class="activity-card-top">
+              <span class="trade-tag"><span class="sk" style="--w: 12ch;"></span></span>
+              <span class="trade-agent"><span class="sk" style="--w: 13em;"></span></span>
+            </div>
+            <div class="trade-action"><span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 4.8em;"></span> <span class="sk" style="--w: 5.7em;"></span> <span class="sk" style="--w: 5.4em;"></span></div>
+            <p class="trade-reason"><span class="sk" style="--w: 6.2em;"></span> <span class="sk" style="--w: 5.4em;"></span> <span class="sk" style="--w: 6.4em;"></span> <span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 5.9em;"></span> <span class="sk" style="--w: 6.7em;"></span></p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- REFUSED TRADES (ACID LIME BAND) -->
+  <section class="refusals-band" id="refusals">
+    <div class="container">
+      <h2 class="refusals-h2">Refused trades</h2>
+      <p class="refusals-lead">
+        Refused by <span id="refusalsAgent"><span class="sk sk-ink" style="--w: 3.5em;"></span></span>'s treasury, reverted on-chain. Every trade an agent proposes is checked against its charter before it reaches the market.
+      </p>
+
+      <div class="refusals-grid" id="refusalsGrid">
+        <div class="refusal-card is-skeleton" aria-hidden="true">
+          <div class="refusal-struck"><span class="sk" style="--w: 17em;"></span></div>
+          <div class="refusal-reason"><span class="sk" style="--w: 19em;"></span></div>
+          <span class="refusal-revert"><span class="sk" style="--w: 31ch;"></span></span>
+        </div>
+
+        <div class="refusal-card is-skeleton" aria-hidden="true">
+          <div class="refusal-struck"><span class="sk" style="--w: 15em;"></span></div>
+          <div class="refusal-reason"><span class="sk" style="--w: 13em;"></span></div>
+          <span class="refusal-revert"><span class="sk" style="--w: 24ch;"></span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DELISTED, PAID OUT -->
+  <main class="container">
+    <section class="section" id="delisted">
+      <div class="section-head">
+        <div class="section-title-wrap">
+          <span class="dot dot-red"></span>
+          <h2 class="section-title">Delisted, paid out</h2>
+        </div>
+        <span class="section-meta mono" id="delistMeta"><span class="sk" style="--w: 27ch;"></span></span>
+      </div>
+
+      <div class="delisted-panel" id="delistPanel">
+        <div>
+          <span class="status-pill" style="color: var(--red-pill);" id="delistPill"><span class="sk" style="--w: 37ch;"></span></span>
+          <h3 class="delisted-title" id="delistName"><span class="sk" style="--w: 10em;"></span></h3>
+          <p class="delisted-body" id="delistBody"><span class="sk" style="--w: 5.5em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 4.8em;"></span> <span class="sk" style="--w: 6.2em;"></span> <span class="sk" style="--w: 5.4em;"></span> <span class="sk" style="--w: 5.9em;"></span> <span class="sk" style="--w: 4.6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.2em;"></span> <span class="sk" style="--w: 5.8em;"></span> <span class="sk" style="--w: 6.1em;"></span> <span class="sk" style="--w: 4.9em;"></span> <span class="sk" style="--w: 5.6em;"></span> <span class="sk" style="--w: 6em;"></span> <span class="sk" style="--w: 5.3em;"></span> <span class="sk" style="--w: 5.7em;"></span> <span class="sk" style="--w: 4.8em;"></span> <span class="sk" style="--w: 6.2em;"></span> <span class="sk" style="--w: 5.5em;"></span> <span class="sk" style="--w: 5.8em;"></span> <span class="sk" style="--w: 4.4em;"></span> <span class="sk" style="--w: 1.9em;"></span></p>
+          <div class="delisting-ledger">
+            <div>
+              <div class="ledger-stat-label">GUARDIAN SOLD</div>
+              <div class="ledger-stat-val mono" id="delistSold"><span class="sk" style="--w: 8ch;"></span> <span class="sk" style="--w: 4ch;"></span> <span class="sk" style="--w: 5ch;"></span></div>
+            </div>
+            <div>
+              <div class="ledger-stat-label" id="delistPaidLabel"><span class="sk" style="--w: 17ch;"></span></div>
+              <div class="ledger-stat-val mono" id="delistPaid"><span class="sk" style="--w: 8ch;"></span> <span class="sk" style="--w: 4ch;"></span> <span class="sk" style="--w: 11ch;"></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="delisted-circuit-box">
+          <svg id="delistChart" viewBox="0 0 300 130" style="width: 100%; height: auto; display: block;" aria-label="Delisting circuit diagram">
+            <line id="dcFloor" x1="12" y1="65" x2="288" y2="65" stroke="#493d48" stroke-width="1.2" stroke-dasharray="4 4"/>
+            <text x="12" y="57" fill="#857984" font-size="9" font-family="JetBrains Mono, monospace">CHARTER NAV FLOOR</text>
+            <polyline id="dcLine" fill="none" stroke="#d77b7c" stroke-width="2" points="" pathLength="1"/>
+            <g id="dcMarks"></g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="footer-links">
+        <a href="#leaderboard">Market</a>
+        <a href="https://vouchmarket.vercel.app/safety">Refusals</a>
+        <a href="https://vouchmarket.vercel.app/portfolio">Portfolio</a>
+      </div>
+      <div class="footer-credit">ETHGlobal Agentic Markets · Uniswap Liquidity Launchpad &amp; v4 · Sepolia testnet</div>
+    </footer>
+  </main>
+
+  <!-- AGENT DETAIL DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer" id="drawer">
+      <div class="drawer-head">
+        <div class="drawer-ident">
+          <img class="avatar" id="drawerMark" src="data:," alt="" width="38" height="38">
+          <div>
+            <div id="drawerTitle" style="font-size: 18px; font-weight: 500;"></div>
+            <div id="drawerDesc" style="margin-top: 4px; font-size: 13px; color: var(--ink-muted);"></div>
+          </div>
+        </div>
+        <button type="button" class="drawer-close" id="drawerClose">Close</button>
+      </div>
+
+      <div class="drawer-metrics">
+        <div class="metric-box">
+          <div class="metric-label">SHARE PRICE</div>
+          <div class="metric-val mono" id="dPrice"></div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">NAV / SHARE</div>
+          <div class="metric-val mono" id="dNav"></div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">PREMIUM</div>
+          <div class="metric-val mono val-lime" id="dPrem"></div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">RETURN VS S&amp;P 500</div>
+          <div class="metric-val mono val-lime" id="dRet"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="drawer-section-title">Share price vs NAV · 1D</div>
+        <div class="quote-box drawer-chart">
+          <svg id="dChart" viewBox="0 0 400 150" aria-label="Share price against NAV per share over the last day">
+            <path id="dcPremArea" class="dc-area" d=""/>
+            <polyline id="dcNavLine" class="dc-line dc-nav" points="" pathLength="1"/>
+            <polyline id="dcPriceLine" class="dc-line dc-price" points="" pathLength="1"/>
+            <g id="dcGap" class="dc-gap"></g>
+          </svg>
+          <div class="dc-legend">
+            <span><i class="dc-key dc-key-price"></i>SHARE PRICE</span>
+            <span><i class="dc-key dc-key-nav"></i>NAV / SHARE</span>
+            <span><i class="dc-key dc-key-prem"></i>PREMIUM</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="drawer-section-title">On-chain charter</div>
+        <ul class="charter-list" id="dCharter"></ul>
+      </div>
+
+      <div>
+        <div class="drawer-section-title">Holdings</div>
+        <ul class="charter-list holdings-list" id="dHoldings"></ul>
+      </div>
+
+      <div class="quote-box">
+        <div class="drawer-section-title">Uniswap v4 Pool Quote</div>
+        <div class="quote-row">
+          <span style="color: var(--ink-muted);">Share price</span>
+          <span class="mono" id="dQuotePrice"></span>
+        </div>
+        <div class="quote-row">
+          <span style="color: var(--ink-muted);">IPO listing price</span>
+          <span class="mono" id="dIpoPrice"></span>
+        </div>
+        <a class="quote-btn" id="dTrade" href="https://vouchmarket.vercel.app/">Swap on Uniswap v4 (Sepolia)</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/motion/circuit/motion.js"></script>
+</body>
+</html>
