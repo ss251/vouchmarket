@@ -3,6 +3,10 @@ import * as L from "../lib/live.js";
 
 const { $, h, fmt, time } = L;
 const STEP_MS = 2400;
+// How long each kind of beat stays on show: a settled trade reads in 2.4 s; a refusal's trade, reason and revert
+// need about twice that; a delisting step carries the most words.
+const DWELL = { fill: STEP_MS, refusal: 4800, treasury: 4800, delist: 6000 };
+const dwellFor = (e) => DWELL[e?.kind] ?? STEP_MS;
 const TAPE_SEED = 6;
 const TAPE_MAX = 9;
 const SVG = "http://www.w3.org/2000/svg";
@@ -33,7 +37,7 @@ const ui = {
   backdrop: $("#drawerBackdrop"), panel: $("#drawerPanel"), dClose: $("#drawerClose"), dMark: $("#drawerMark"),
   dTitle: $("#drawerTitle"), dDesc: $("#drawerDesc"), dPrice: $("#dPrice"), dNav: $("#dNav"), dPrem: $("#dPrem"),
   dRet: $("#dRet"), dSpy: $("#dSpy"), dTreasury: $("#dTreasury"), dIpo: $("#dIpo"), dChart: $("#dChart"),
-  dHoldings: $("#dHoldings"), dCharter: $("#dCharterList"), dEns: $("#dEns"), dCta: $("#drawerTradeBtn"),
+  dHoldings: $("#dHoldings"), dCharter: $("#dCharterList"), dEns: $("#dEns"), dCta: $("#drawerTradeBtn"), dChartLabel: $("#dChartLabel"),
 };
 
 const S = {
@@ -60,6 +64,10 @@ const put = (el, text) => { if (!el) return; L.numberMorph(el, text, text); el.d
 const svg = (tag, attrs = {}) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
 const holdAnim = (el) => el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
 const triggerNav = (d) => /([0-9]+\.[0-9]+)\s*USDC/.exec(d?.message ?? "")?.[1] ?? null;
+// The chain's revert for a chip, said plainly where its arguments are base units or addresses (see L.revertLabel).
+const revertOf = (refusal, t) => L.revertLabel(refusal, { token: t?.token ?? null, symbol: t?.symbol ?? null });
+const holders = (n) => n + (Number(n) === 1 ? " holder" : " holders");
+const replacementListed = (d) => { const r = d?.replacement && agentByName(d.replacement); return r?.listedAt ? ", listing at " + time.clock(r.listedAt) + " IST" : ""; };
 const liquidationSymbol = (agent) => {
   const t = agent?.lastTrade, d = agent?.delisting;
   return t && d?.liquidation?.proceedsUsd && Number(t.notionalUsd) === Number(d.liquidation.proceedsUsd) ? t.symbol : null;
@@ -71,6 +79,7 @@ boot();
 
 async function boot() {
   wireControls();
+  if ("IntersectionObserver" in window) new IntersectionObserver(([en]) => ui.livePill.classList.toggle("is-offscreen", !en.isIntersecting)).observe(ui.livePill);
   S.stack = L.createStack(ui.spine, { gap: 14, max: TAPE_MAX });
   document.fonts?.ready.then(fixBadgeWidth);
   const snap = L.snapshot.read("tape");
@@ -81,10 +90,11 @@ async function boot() {
   adopt(data, shelfCharters);
   renderPage();
   reveal();
-  S.replay = L.createReplay({ events: S.timeline, interval: STEP_MS, onPlay: (e, info) => play(e, info), onMode: setMode });
+  // Reduced motion keeps the story: the replay still steps, each beat a short opacity change instead of movement.
+  S.replay = L.createReplay({ events: S.timeline, interval: dwellFor, onPlay: (e, info) => play(e, info), onMode: setMode, onHold: syncPlayButton, autoplay: true });
   syncPlayButton();
   S.live = L.connect({ after: data.last, onEvent: onStreamEvent, onStatus: setLiveStatus });
-  setTimeout(() => { if (S.replay.playing && !S.started && S.replay.mode === "replay") { S.started = true; S.replay.start(0); } }, STEP_MS);
+  setTimeout(() => { if (S.replay.playing && !S.started && S.replay.mode === "replay") { S.started = true; S.replay.start(0); } }, dwellFor(S.timeline.at(-1)));
   idle(() => L.prefetchDetails(data.listed.map((a) => a.name)));
   window.__tape = { state: S, L, play };
 }
@@ -101,7 +111,7 @@ function renderPage() {
   renderIpos();
   renderDelisted();
   sizeCharterPanel();
-  S.timeline = L.buildTimeline(S.data);
+  S.timeline = L.buildTimeline(S.data, { redemptions: true });
   seedTape();
 }
 
@@ -152,6 +162,13 @@ function wireControls() {
     syncPlayButton();
   });
   ui.next.addEventListener("click", () => { if (!S.replay) return; S.started = true; S.replay.next(); });
+  // The beat on show holds while a mouse rests on the rail or focus is in it, and says so; it resumes from what was left.
+  ui.rail.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") S.replay?.hold("hover", true); });
+  ui.rail.addEventListener("pointerleave", () => S.replay?.hold("hover", false));
+  ui.rail.addEventListener("focusin", (ev) => { if (ev.target.matches?.(":focus-visible")) S.replay?.hold("focus", true); });
+  ui.rail.addEventListener("focusout", (ev) => { if (!ui.rail.contains(ev.relatedTarget)) S.replay?.hold("focus", false); });
+  ui.spine.addEventListener("focusin", (ev) => { if (ev.target.matches?.(":focus-visible")) S.replay?.hold("tape", true); });
+  ui.spine.addEventListener("focusout", (ev) => { if (!ui.spine.contains(ev.relatedTarget)) S.replay?.hold("tape", false); });
   const openFrom = (el) => { if (el?.dataset.agent) L.openAgent(el.dataset.agent, el); };
   for (const [root, sel] of [[ui.grid, ".agent-node"], [ui.rows, "tr"]]) {
     root.addEventListener("click", (ev) => openFrom(ev.target.closest(sel)));
@@ -177,27 +194,28 @@ function wireControls() {
   });
   L.registerDrawer(L.createDrawer({
     backdrop: ui.backdrop, panel: ui.panel, openClass: "open", closeButtons: [ui.dClose],
-    render: renderDrawer, afterOpen: (name) => drawDrawer(name), onClose: () => { S.drawerAgent = null; },
+    render: (name) => { S.replay?.hold("drawer", true); renderDrawer(name); }, afterOpen: (name) => drawDrawer(name),
+    onClose: () => { S.drawerAgent = null; S.replay?.hold("drawer", false); },
   }));
 }
 
 function syncPlayButton() {
-  const playing = S.replay?.playing;
+  const playing = S.replay?.playing, live = S.replay?.mode === "live", held = playing && !live && S.replay?.held;
   ui.playPause.textContent = playing ? "Pause replay" : "Resume replay";
-  ui.badge.classList.toggle("is-paused", !playing && S.replay?.mode !== "live");
+  ui.badge.classList.toggle("is-paused", (!playing || held) && !live);
+  ui.badgeText.textContent = live ? "LIVE EVENT" : held ? "REPLAY HELD" : "EVENT REPLAY";
+  ui.rail.classList.toggle("is-held", Boolean(held));
   setTapeMeta();
 }
 
-function setMode(mode) {
-  const live = mode === "live";
-  ui.badge.classList.toggle("is-live", live);
-  ui.badgeText.textContent = live ? "LIVE EVENT" : "EVENT REPLAY";
+function setMode() {
+  ui.badge.classList.toggle("is-live", S.replay?.mode === "live");
   syncPlayButton();
 }
 
 function setTapeMeta() {
   const mode = S.replay?.mode;
-  ui.tapeMeta.textContent = mode === "live" ? "LIVE · NEW ON-CHAIN EVENT" : S.replay && !S.replay.playing ? "REPLAY PAUSED · PAST ON-CHAIN EVENTS" : "REPLAY OF RECENT ON-CHAIN EVENTS";
+  ui.tapeMeta.textContent = mode === "live" ? "LIVE · NEW ON-CHAIN EVENT" : S.replay && !S.replay.playing ? "REPLAY PAUSED · PAST ON-CHAIN EVENTS" : S.replay?.held ? "REPLAY HELD · PAST ON-CHAIN EVENTS" : "REPLAY OF RECENT ON-CHAIN EVENTS";
 }
 
 function setLiveStatus(s) {
@@ -278,7 +296,13 @@ function fillCard(card, a) {
   const src = L.markSrc(a);
   if (img.getAttribute("src") !== src) img.src = src;
   img.alt = a.label + " agent mark";
-  card.querySelector(".node-name").textContent = a.name;
+  const nm = card.querySelector(".node-name");
+  if (nm.dataset.name !== a.name) {
+    nm.dataset.name = a.name;
+    nm.title = a.name;
+    nm.replaceChildren(h("span", { class: "nn-full", text: a.name }), h("span", { class: "nn-short", text: a.label }));
+  }
+  if (!card.querySelector(".node-event").dataset.event) restEvent(card, a, false);
   card.querySelector('[data-k="assets"]').textContent = (S.data.charters[a.name]?.assets ?? []).map((x) => x.symbol).join(" · ") || "—";
   if (!card.querySelector('[data-k="status"]').dataset.event) setStatus(card, "ACTIVE", null, false);
   num(card, "price", fmt.price(a.sharePriceUsd));
@@ -371,21 +395,103 @@ function setStatus(card, text, eventId, animate) {
 }
 
 function fieldState(e, animate) {
-  for (const c of cards()) {
-    c.classList.remove("state-trade", "state-revert", "state-delist");
-    setStatus(c, "ACTIVE", null, animate);
-  }
   let card = null, cls = "", status = "";
   if (e.kind === "fill") { card = cardFor(e.agent); cls = "state-trade"; status = e.trade.side + " " + e.trade.symbol; }
   else if (e.kind === "refusal" || e.kind === "treasury") { card = cardFor(e.agent); cls = "state-revert"; status = "REVERTED"; }
-  else if (e.kind === "delist" && e.step === "removed") { card = cardFor(e.delisting?.replacement); cls = "state-delist"; status = "REPLACED"; }
+  else if (e.kind === "delist" && e.step === "removed") { card = cardFor(e.delisting?.replacement); cls = "state-delist"; status = "REPLACEMENT"; }
+  for (const c of cards()) {
+    c.classList.remove("state-trade", "state-revert", "state-delist");
+    if (c !== card) {
+      c.classList.remove("is-acting");
+      setStatus(c, "ACTIVE", null, animate);
+      if (c.querySelector(".node-event").dataset.event !== "rest") restEvent(c, agentByName(c.dataset.agent), animate);
+    }
+  }
   if (!card) return;
   void card.offsetWidth;
-  card.classList.add(cls);
+  card.classList.add(cls, "is-acting");
   setStatus(card, status, e.id, animate);
+  cardBeat(card, e, animate);
   if (!animate) return;
   if (cls === "state-trade") L.ringOut(card, { color: "var(--lime)" });
   if (cls === "state-revert") L.shake(card);
+}
+
+// The acting card is the stage: the event types into it. A fill shows its amount and fill price; a refusal types
+// the attempted trade, strikes it, then draws the charter line it broke across the card.
+function cardCopy(e) {
+  const t = e.trade;
+  if (e.kind === "fill") {
+    return { tone: "ok", act: t.side.toUpperCase() + " " + fmt.amount(t.notionalUsd) + " USDC OF " + t.symbol + " @ " + fmt.usd(t.fillPriceUsd, 2), note: fmt.qty(t.quantity) + " " + t.symbol + " · SETTLED " + time.short(e.time) };
+  }
+  if (e.kind === "refusal") {
+    const re = RULE_FOR[t.refusal?.code];
+    const rule = re && (charterOf(e.agent)?.plain ?? []).find((line) => re.test(line));
+    return { tone: "revert", act: t.side.toUpperCase() + " " + fmt.amount(t.notionalUsd) + " USDC OF " + t.symbol, note: rule ? "Breaks: " + rule : t.refusal?.message ?? "" };
+  }
+  if (e.kind === "treasury") {
+    const r = e.refusal;
+    return { tone: "revert", act: (r.call + " call by its " + r.signerRole).toUpperCase(), note: r.refusal?.message ?? "" };
+  }
+  const r = agentByName(e.delisting?.replacement);
+  return { tone: "delist", act: "REPLACES " + e.label.toUpperCase(), note: e.label + "'s ENS name removed " + time.short(e.time) + (r?.listedAt ? "; listed " + time.short(r.listedAt) : "") };
+}
+
+function restCopy(a) {
+  const t = a?.lastTrade;
+  if (t) return { act: "LAST FILL · " + t.side.toUpperCase() + " " + fmt.amount(t.notionalUsd) + " USDC OF " + t.symbol, note: time.short(t.time) };
+  return { act: "NO FILLED TRADE YET", note: a?.listedAt ? "LISTED " + time.short(a.listedAt) : "" };
+}
+
+function eventParts(card) {
+  const box = card.querySelector(".node-event"), act = box.querySelector(".ne-act"), note = box.querySelector(".ne-note");
+  L.stopTyping(act);
+  for (const el of [act, note]) el.getAnimations().forEach((x) => x.cancel());
+  act.querySelector(":scope > .vm-strike")?.remove();
+  act.classList.remove("vm-struck");
+  return { box, act, note };
+}
+
+// A card no beat is on shows its agent's last fill (AgentSummary.lastTrade), crossfaded back within 200 ms.
+function restEvent(card, a, animate) {
+  if (!card || !a) return;
+  const { box, act, note } = eventParts(card);
+  const c = restCopy(a);
+  box.dataset.event = "rest";
+  box.classList.remove("is-revert", "is-delist", "is-ok");
+  act.textContent = c.act;
+  note.textContent = c.note;
+  act.title = note.title = "";
+  if (animate) box.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+}
+
+async function cardBeat(card, e, animate) {
+  const { box, act, note } = eventParts(card);
+  const c = cardCopy(e);
+  box.dataset.event = e.id ?? "beat";
+  box.classList.toggle("is-ok", c.tone === "ok");
+  box.classList.toggle("is-revert", c.tone === "revert");
+  box.classList.toggle("is-delist", c.tone === "delist");
+  note.textContent = c.note;
+  act.title = c.act;
+  note.title = c.note;
+  if (!animate) {
+    act.textContent = c.act;
+    if (c.tone === "revert") L.strikeThrough(act, { animate: false });
+    if (!L.reducedMotion()) return;
+    box.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+    return;
+  }
+  const token = (card._beat = (card._beat ?? 0) + 1);
+  const typeMs = (c.act.length / 170) * 1000;
+  if (c.tone !== "revert") note.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: typeMs, easing: "ease-out", fill: "backwards" });
+  else note.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 100% 0 0)" }], { duration: 60000, fill: "forwards" });
+  await L.typeText(act, c.act, { cps: 170 });
+  if (token !== card._beat || c.tone !== "revert") return;
+  await L.strikeThrough(act, { duration: 260 })?.finished.catch(() => {});
+  if (token !== card._beat) return;
+  note.getAnimations().forEach((x) => x.cancel());
+  note.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: 420, easing: L.EASE_IN_OUT });
 }
 
 function railCopy(e) {
@@ -398,16 +504,17 @@ function railCopy(e) {
     };
   }
   if (e.kind === "refusal") {
+    const rv = revertOf(t.refusal, t);
     return {
       tone: "revert", label: "TREASURY REFUSED", main: e.label + " " + lcFirst(L.tradeAction(t)),
-      sub: quote(t.refusal?.message ?? ""), code: "revert " + L.revertCode(t.refusal), href: t.tx?.url, title: t.refusal?.revert,
+      sub: quote(t.refusal?.message ?? ""), code: rv.text, plain: !rv.verbatim, href: t.tx?.url, title: rv.raw,
     };
   }
   if (e.kind === "treasury") {
-    const r = e.refusal;
+    const r = e.refusal, rv = revertOf(r.refusal, r);
     return {
       tone: "revert", label: "TREASURY REFUSED", main: e.label + "'s treasury refused a " + r.call + " call from its " + r.signerRole + ".",
-      sub: quote(r.refusal?.message ?? ""), code: "revert " + L.revertCode(r.refusal), href: r.tx?.url, title: r.refusal?.revert,
+      sub: quote(r.refusal?.message ?? ""), code: rv.text, plain: !rv.verbatim, href: r.tx?.url, title: rv.raw,
     };
   }
   const d = e.delisting, a = agentByName(e.agent), sym = liquidationSymbol(a);
@@ -418,8 +525,14 @@ function railCopy(e) {
   if (e.step === "settled") {
     return { tone: "delist", label: "LIQUIDATION SETTLED", main: "The guardian sold " + fmt.amount(d.liquidation?.proceedsUsd) + " USDC" + (sym ? " of " + sym : "") + " for " + e.label + ".", sub: "Holders redeem at " + payout + " USDC a share.", code: "GUARDIAN SOLD", href: null, title: null };
   }
-  const paid = d.redemption ? (d.redemption.holdersPaid ?? "—") + " holders were paid " + fmt.amount(d.redemption.paidUsd) + " USDC at " + payout + " a share." : "";
-  return { tone: "delist", label: "DELISTED · PAID OUT", main: e.agent + "'s ENS name was removed.", sub: (paid + (d.replacement ? " " + L.labelOf(d.replacement) + " replaced it." : "")).trim(), code: "POOL HALTED · PAID OUT", href: null, title: null };
+  if (e.step === "redeemed") {
+    const r = d.redemption;
+    return { tone: "delist", label: "HOLDERS PAID", main: "A holder redeemed " + e.label + " shares at " + payout + " USDC each.", sub: "Running total: " + holders(r.holdersPaid) + " paid " + fmt.amount(r.paidUsd) + " USDC.", code: "REDEEMED AT NAV", href: null, title: null };
+  }
+  if (e.step === "removed") {
+    return { tone: "delist", label: "ENS NAME REMOVED", main: e.agent + "'s ENS name was removed.", sub: "The registry gave up the name" + (d.replacement ? "; " + L.labelOf(d.replacement) + " replaced it" + replacementListed(d) : "") + ".", code: "ENS REMOVED", href: null, title: null };
+  }
+  return { tone: "delist", label: "DELISTING UPDATED", main: e.agent + ": " + (d.message ?? ""), sub: "", code: "POOL HALTED", href: null, title: null };
 }
 
 async function renderRail(e, { animate, live, seed = false }) {
@@ -433,6 +546,7 @@ async function renderRail(e, { animate, live, seed = false }) {
   ui.railLabel.textContent = c.label;
   ui.railWhen.textContent = time.short(e.time);
   const chip = ui.railCode.cloneNode(false);
+  chip.classList.toggle("mono", !c.plain);
   chip.textContent = c.code;
   if (c.href) chip.href = c.href; else chip.removeAttribute("href");
   if (c.title) chip.title = c.title; else chip.removeAttribute("title");
@@ -509,24 +623,27 @@ function tapeCopy(e) {
     return { tone: "ok", tag: "TRADE · SETTLED", who: e.agent, meta: fmt.amount(t.notionalUsd) + " USDC · " + time.short(e.time), action: L.tradeAction(t), reason: L.hasRationale(t) ? quote(t.reason.trim()) : L.tradeWhy(t, { charter: charterOf(e.agent) }) };
   }
   if (e.kind === "refusal") {
-    return { tone: "revert", tag: "REFUSED · REVERTED", who: e.agent, meta: "ON-CHAIN REVERT · " + time.short(e.time), action: L.tradeAction(t), reason: "Reason: " + quote(t.refusal?.message ?? ""), code: "revert " + L.revertCode(t.refusal), codeTitle: t.refusal?.revert };
+    const rv = revertOf(t.refusal, t);
+    return { tone: "revert", tag: "REFUSED · REVERTED", who: e.agent, meta: "ON-CHAIN REVERT · " + time.short(e.time), action: L.tradeAction(t), reason: "Reason: " + quote(t.refusal?.message ?? ""), code: rv.text, codePlain: !rv.verbatim, codeTitle: rv.raw };
   }
   if (e.kind === "treasury") {
-    const r = e.refusal;
-    return { tone: "revert", tag: "REFUSED · REVERTED", who: e.agent, meta: "ON-CHAIN REVERT · " + time.short(e.time), action: "The treasury refused a " + r.call + " call from its " + r.signerRole + ".", reason: "Reason: " + quote(r.refusal?.message ?? ""), code: "revert " + L.revertCode(r.refusal), codeTitle: r.refusal?.revert };
+    const r = e.refusal, rv = revertOf(r.refusal, r);
+    return { tone: "revert", tag: "REFUSED · REVERTED", who: e.agent, meta: "ON-CHAIN REVERT · " + time.short(e.time), action: "The treasury refused a " + r.call + " call from its " + r.signerRole + ".", reason: "Reason: " + quote(r.refusal?.message ?? ""), code: rv.text, codePlain: !rv.verbatim, codeTitle: rv.raw };
   }
   const d = e.delisting, a = agentByName(e.agent), sym = liquidationSymbol(a);
   const payout = fmt.price(d.redemption?.payoutPerShareUsd);
   const base = { tone: "delist", who: e.agent, meta: time.short(e.time) };
   if (e.step === "triggered") return { ...base, tag: "DELISTING · POOL HALTED", action: d.message, reason: "The pool halted. Triggered on-chain in block " + (d.trigger?.block ?? "—") + "." };
   if (e.step === "settled") return { ...base, tag: "LIQUIDATION · SETTLED", action: "The guardian sold " + fmt.amount(d.liquidation?.proceedsUsd) + " USDC" + (sym ? " of " + sym : "") + ".", reason: "Holders redeem at " + payout + " USDC a share." };
-  const nav = triggerNav(d);
-  const r = d.redemption;
-  return {
-    ...base, tag: "DELISTED · PAID OUT",
-    action: (nav ? "NAV fell to " + nav + " USDC — pool halted" : "Pool halted") + (r ? ", " + r.holdersPaid + " holders paid " + fmt.amount(r.paidUsd) + " USDC" : ""),
-    reason: "The guardian sold " + fmt.amount(d.liquidation?.proceedsUsd) + " USDC" + (sym ? " of " + sym : "") + " and redeemed holders at " + payout + " a share." + (d.nameRemovedAt ? " ENS removed" + (d.replacement ? "; " + L.labelOf(d.replacement) + " replaced it." : ".") : ""),
-  };
+  // Each redemption is its own row at its own time, with the running total the API stated after it.
+  if (e.step === "redeemed") {
+    const r = d.redemption;
+    return { ...base, tag: "REDEMPTION · HOLDERS PAID", action: holders(r.holdersPaid) + " paid · " + fmt.amount(r.paidUsd) + " USDC in total", reason: "A holder redeemed at " + payout + " USDC a share." };
+  }
+  if (e.step === "removed") {
+    return { ...base, tag: "DELISTED · ENS REMOVED", action: "ENS removed · " + time.clock(e.time) + " IST", reason: "The registry gave up " + e.agent + (d.replacement ? "; " + L.labelOf(d.replacement) + " replaced it" + replacementListed(d) : "") + "." };
+  }
+  return { ...base, tag: "DELISTING · UPDATED", action: d.message ?? "", reason: "" };
 }
 
 function tapeItem(e, { live = false } = {}) {
@@ -543,7 +660,7 @@ function tapeItem(e, { live = false } = {}) {
         : h("span", { class: "mono val-muted", style: "font-size:12px;", text: c.meta })),
     h("div", { class: "tape-action", text: c.action }),
     h("p", { class: "tape-reason", text: c.reason }),
-    c.code ? h("div", { class: "tape-code mono", title: c.codeTitle ?? null, text: c.code }) : null);
+    c.code ? h("div", { class: "tape-code" + (c.codePlain ? "" : " mono"), title: c.codeTitle ?? null, text: c.code }) : null);
   item._event = e;
   if (c.tone === "revert") {
     item._strikeEl = item.querySelector(".tape-action");
@@ -569,7 +686,8 @@ function seedTape() {
 /* ─────────── refusals, IPOs, the delisting ─────────── */
 
 function renderRefusals() {
-  const all = Object.values(S.data.trades).flat().filter((t) => t.status === "refused" && t.refusal).sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+  const listedAt = (t) => Date.parse(agentByName(t.agent)?.listedAt ?? "") || 0;
+  const all = Object.values(S.data.trades).flat().filter((t) => t.status === "refused" && t.refusal && Date.parse(t.time) >= listedAt(t)).sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
   const picked = [], codes = new Set();
   for (const t of all) {
     if (codes.has(t.refusal.code)) continue;
@@ -582,7 +700,8 @@ function renderRefusals() {
   S.refusalKey = key;
   const cardsEls = picked.map((t) => {
     const struck = h("div", { class: "refusal-struck", text: t.reason || L.tradeAction(t) });
-    const revert = h("a", { class: "refusal-revert mono", href: t.tx?.url ?? null, target: "_blank", rel: "noopener", title: t.refusal.revert, text: "revert " + L.revertCode(t.refusal) });
+    const rv = revertOf(t.refusal, t);
+    const revert = h("a", { class: "refusal-revert" + (rv.verbatim ? " mono" : ""), href: t.tx?.url ?? null, target: "_blank", rel: "noopener", title: rv.raw, text: rv.text });
     const card = h("div", { class: "refusal-card" },
       h("div", { class: "refusal-inner" }, struck, h("div", { class: "refusal-reason", text: "Refused by " + L.labelOf(t.agent) + "'s treasury: " + quote(t.refusal.message) })),
       revert);
@@ -645,8 +764,8 @@ function renderDelisted() {
   ui.delistMark.src = L.markSrc(a);
   ui.delistMark.alt = a.label + " delisted mark";
   ui.delistName.textContent = a.name;
-  const state = a.status === "closed" ? "DELISTED · PAID OUT" : a.status === "redeemable" ? "DELISTED · REDEEMING" : "DELISTING · POOL HALTED";
-  ui.delistSub.textContent = state + " · " + time.day(d.triggeredAt);
+  const day = time.day(d.triggeredAt);
+  ui.delistSub.textContent = a.status === "closed" ? "DELISTED " + day + " · PAID OUT" : a.status === "redeemable" ? "DELISTED " + day + " · REDEEMING" : "DELISTING · POOL HALTED · " + day;
   const s = (t) => h("strong", { text: t });
   const parts = [s(a.name), " fell to a NAV per share of ", s((nav ?? "—") + " USDC"), ", below its charter's floor, on " + time.prose(d.triggeredAt) + ". Its pool halted"];
   if (d.liquidation?.proceedsUsd) parts.push(", the guardian sold ", s(fmt.amount(d.liquidation.proceedsUsd) + " USDC"), sym ? " of " + sym : "");
@@ -756,7 +875,7 @@ async function reload() {
     renderRefusals();
     renderIpos();
     renderDelisted();
-    S.timeline = L.buildTimeline(data);
+    S.timeline = L.buildTimeline(data, { redemptions: true });
     S.replay.setEvents(S.timeline);
   } catch (err) { console.warn("[tape] reload failed", err); }
 }
@@ -795,21 +914,21 @@ function renderDrawer(name) {
   renderCharterList(d?.charter ?? charterOf(a.name));
   renderHoldings(d?.holdings ?? null, d ? "none" : "loading");
   renderEns(d?.ens ?? null, d ? "none" : "loading");
-  renderChart(a, d?.history?.points ?? null, d ? "none" : "loading");
+  renderChart(a, d?.history ?? null, d ? "none" : "loading");
   if (!d) {
     L.loadDetail(a.name).then((x) => {
       if (S.drawerAgent !== a.name) return;
       renderCharterList(x.charter ?? charterOf(a.name));
       renderHoldings(x.holdings, "fade");
       renderEns(x.ens, "fade");
-      renderChart(a, x.history?.points ?? null, "draw");
+      renderChart(a, x.history ?? null, "draw");
     });
   }
 }
 
 function drawDrawer(name) {
   const a = agentByName(name);
-  if (a && L.cachedDetail(a.name)) renderChart(a, L.cachedDetail(a.name).history?.points ?? null, "draw");
+  if (a && L.cachedDetail(a.name)) renderChart(a, L.cachedDetail(a.name).history ?? null, "draw");
 }
 
 function renderCharterList(charter) {
@@ -847,13 +966,17 @@ function renderEns(ens, mode) {
   if (mode === "fade") ui.dEns.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
 }
 
-function renderChart(a, points, mode) {
+// The chart's label says what the points cover: "1D" only for a full day, else "since 18:26 IST" (the API's history
+// restarted at its 5 Dec 12:56:48Z re-index, so its 1d range can hold minutes).
+function renderChart(a, history, mode) {
   const box = ui.dChart;
-  if (mode === "loading") { box.replaceChildren(h("div", { class: "vm-chart-empty", text: "Reading the last day…" })); return; }
+  const span = mode === "loading" ? null : L.historySpan(history, { listedAt: a.listedAt });
+  ui.dChartLabel.textContent = "Share price vs NAV" + (span?.label ? " · " + span.label : "");
+  if (mode === "loading") { box.replaceChildren(h("div", { class: "vm-chart-empty", text: "Reading the share price history…" })); return; }
   const w = Math.max(200, Math.round(box.clientWidth - 26)) || 380, ht = 120;
-  const p = L.premiumPaths(points ?? [], { width: w, height: ht, pad: 5 });
-  if (!p) { box.replaceChildren(h("div", { class: "vm-chart-empty", text: "No share price history for the last day." })); return; }
-  const s = svg("svg", { viewBox: "0 0 " + w + " " + ht, role: "img", "aria-label": a.label + ": share price against NAV per share over the last day" });
+  const p = L.premiumPaths(history?.points ?? [], { width: w, height: ht, pad: 5 });
+  if (!p) { box.replaceChildren(h("div", { class: "vm-chart-empty", text: "No share price history yet." })); return; }
+  const s = svg("svg", { viewBox: "0 0 " + w + " " + ht, role: "img", "aria-label": a.label + ": share price against NAV per share, " + time.clock(p.first.time) + " to " + time.clock(p.last.time) + " IST" + (span?.full ? "" : ", " + span.label) });
   const gap = p.area ? svg("path", { class: "c-gap", d: p.area }) : null;
   const navLine = svg("path", { class: "c-nav", d: p.nav });
   const priceLine = p.price ? svg("path", { class: "c-price", d: p.price }) : null;
