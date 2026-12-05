@@ -52,6 +52,14 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
     get("/events?limit=1").catch(() => null),
   ]);
   const agents = listed.data;
+  // Each delisted agent's own delisting events: the Delisting object as it stood at every step, so a redemption
+  // keeps the time it happened and the running totals of that moment (the agent object carries only the latest).
+  const delistingEvents = Object.fromEntries(await Promise.all(
+    (shelf.data ?? []).filter((a) => a.delisting).map(async (a) => [
+      a.name,
+      await get("/events?types=delisting&agent=" + encodeURIComponent(a.name) + "&limit=200").then((r) => r.data.events ?? [], () => []),
+    ]),
+  ));
   const rows = await Promise.all(
     agents.map(async (a) => {
       const [tr, ch] = await Promise.all([
@@ -68,6 +76,7 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
     ipos: ipos ? ipos.data : null,
     trades: Object.fromEntries(rows.map(([n, t]) => [n, t])),
     charters: Object.fromEntries(rows.map(([n, , c]) => [n, c])),
+    delistingEvents,
     last: events?.data?.last ?? null,
   };
 }
@@ -189,26 +198,38 @@ export const time = {
 
 /* ─────────────────────── Trades and refusals ─────────────────────── */
 
-const USDC_ARGS = new Set(["over_limit", "daily_limit"]);
+// 1500000000 → "1,500", 1000800282 → "1,000.800282": base units of 6-decimal USDC, exact, never rounded.
 const usdcUnits = (s) => {
   const n = BigInt(s);
   const frac = (n % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-  return (n / 1000000n).toString() + (frac ? "." + frac : "");
+  return (n / 1000000n).toLocaleString("en-US") + (frac ? "." + frac : "");
 };
-// "OverTradeLimit(1500000000, 1000000000)" → "OverTradeLimit(1500, 1000)" (USDC has 6 decimals); addresses shortened.
-export function revertCode(refusal) {
-  const raw = refusal?.revert?.trim();
-  if (!raw) return refusal?.code ?? "";
+const isAddress = (a) => /^0x[0-9a-fA-F]{40}$/.test(a);
+const shortAddress = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+
+// The chain's revert, for a chip. A revert whose arguments read as they are stays verbatim, in code form
+// ("revert InvalidNonce(3, 4)"). One whose arguments are base units or addresses is said in words instead,
+// never as a rescaled copy dressed as code: OverTradeLimit(1500000000, 1000000000) is the trade's notional
+// against the charter's automatic limit, so "OverTradeLimit · 1,500 > 1,000 USDC"; an address that is the
+// trade's own token is named by its symbol ("AssetNotInCharter · tCOIN"), any other is shortened.
+// raw is always the chain's own string, for a title or a screen reader.
+export function revertLabel(refusal, { token = null, symbol = null } = {}) {
+  const raw = refusal?.revert?.trim() ?? "";
   const m = /^([A-Za-z_]\w*)\((.*)\)$/.exec(raw);
-  if (!m) return raw.length > 48 ? raw.slice(0, 22) + "…" + raw.slice(-8) : raw;
-  const args = m[2] ? m[2].split(",").map((a) => a.trim()) : [];
-  const out = args.map((a) => {
-    if (/^0x[0-9a-fA-F]{40}$/.test(a)) return a.slice(0, 6) + "…" + a.slice(-4);
-    if (USDC_ARGS.has(refusal.code) && /^\d+$/.test(a)) return usdcUnits(a);
-    return a;
-  });
-  return m[1] + "(" + out.join(", ") + ")";
+  if (!m) return { text: raw ? "revert " + raw : refusal?.code ?? "", raw, verbatim: true };
+  const [, name, body] = m;
+  const args = body ? body.split(",").map((a) => a.trim()) : [];
+  if (refusal.code === "over_limit" && args.length === 2 && args.every((a) => /^\d+$/.test(a))) {
+    return { text: name + " · " + usdcUnits(args[0]) + " > " + usdcUnits(args[1]) + " USDC", raw, verbatim: false };
+  }
+  if (args.some(isAddress)) {
+    const words = args.map((a) => (!isAddress(a) ? a : token && symbol && a.toLowerCase() === String(token).toLowerCase() ? symbol : shortAddress(a)));
+    return { text: name + " · " + words.join(", "), raw, verbatim: false };
+  }
+  return { text: "revert " + raw, raw, verbatim: true };
 }
+// Kept for callers that prefix "revert " themselves: the label above without its own "revert ".
+export const revertCode = (refusal, ctx) => revertLabel(refusal, ctx).text.replace(/^revert /, "");
 
 const verbs = { buy: ["Bought", "buy"], sell: ["Sold", "sell"] };
 export function tradeAction(t) {
@@ -237,25 +258,49 @@ export function fromTrade(t, { live = false, seq = null } = {}) {
   const kind = t.status === "refused" ? "refusal" : t.status === "filled" || t.status === "approved" ? "fill" : t.status;
   return { id: t.id, kind, agent: t.agent, label: labelOf(t.agent), time: t.time, trade: t, live, seq };
 }
-export function delistingMilestones(agent, { live = false } = {}) {
+// The holder redemptions in an agent's delisting events: one step wherever holdersPaid rose, at that event's
+// time, carrying the Delisting object as it stood then (so paidUsd is the running total after that redemption).
+export function redemptionSteps(events) {
+  const out = [];
+  let paid = 0;
+  for (const ev of [...(events ?? [])].sort((a, b) => a.seq - b.seq)) {
+    const r = ev?.data?.redemption;
+    if (!r || !(Number(r.holdersPaid) > paid)) continue;
+    paid = Number(r.holdersPaid);
+    out.push({ time: ev.time, seq: ev.seq, holdersPaid: paid, paidUsd: r.paidUsd, payoutPerShareUsd: r.payoutPerShareUsd, delisting: ev.data });
+  }
+  return out;
+}
+// A delisting's milestones, each at the time it happened: triggered, liquidation settled, then (with its delisting
+// events) every holder redemption, and the ENS name's removal. "removed" carries only what was true then, so a
+// page never pins the final payout total to the removal time.
+export function delistingMilestones(agent, { live = false, events = null } = {}) {
   const d = agent?.delisting;
   if (!d) return [];
   const base = { kind: "delist", agent: agent.name, label: labelOf(agent), delisting: d, summary: agent, live };
   const out = [];
   if (d.triggeredAt) out.push({ ...base, id: agent.name + ":triggered", step: "triggered", time: d.triggeredAt });
   if (d.liquidation?.settledAt) out.push({ ...base, id: agent.name + ":settled", step: "settled", time: d.liquidation.settledAt });
-  if (d.nameRemovedAt) out.push({ ...base, id: agent.name + ":removed", step: "removed", time: d.nameRemovedAt });
+  const paid = events ? redemptionSteps(events) : [];
+  for (const r of paid) out.push({ ...base, id: agent.name + ":redeemed:" + r.holdersPaid, step: "redeemed", time: r.time, delisting: r.delisting, redemption: r });
+  if (d.nameRemovedAt) {
+    const then = paid.filter((r) => Date.parse(r.time) <= Date.parse(d.nameRemovedAt)).at(-1);
+    out.push({ ...base, id: agent.name + ":removed", step: "removed", time: d.nameRemovedAt, redemption: then ?? null });
+  }
   return out;
 }
 // The replay: listed agents' recent filled and refused trades plus every delisting milestone, oldest first.
-export function buildTimeline(state, { maxTrades = 40 } = {}) {
+// Trades from before an agent listed (its tests, with quantity 0) are left out: they would read as a listed
+// agent being refused. With redemptions, each holder payout is its own milestone (needs load()'s delistingEvents).
+export function buildTimeline(state, { maxTrades = 40, redemptions = false } = {}) {
+  const listedAt = new Map((state.listed ?? []).map((a) => [a.name, Date.parse(a.listedAt)]));
   const trades = Object.values(state.trades ?? {})
     .flat()
     .map((t) => fromTrade(t))
-    .filter((e) => e.kind === "fill" || e.kind === "refusal")
+    .filter((e) => (e.kind === "fill" || e.kind === "refusal") && !(listedAt.get(e.agent) > Date.parse(e.time)))
     .sort(byTime)
     .slice(-maxTrades);
-  const milestones = (state.shelf ?? []).flatMap((a) => delistingMilestones(a));
+  const milestones = (state.shelf ?? []).flatMap((a) => delistingMilestones(a, { events: redemptions ? state.delistingEvents?.[a.name] ?? null : null }));
   return [...trades, ...milestones].sort(byTime);
 }
 
@@ -384,14 +429,30 @@ export function connect({ types = STREAM_TYPES, after = null, onEvent, onStatus 
 }
 
 // Plays timeline events one at a time. A live event interrupts it; after liveHoldMs of quiet it resumes.
-export function createReplay({ events = [], interval = 2400, onPlay, onMode = () => {}, liveHoldMs = 15000, autoplay = !reducedMotion() } = {}) {
-  let list = events, index = -1, playing = autoplay, mode = "replay", timer = 0, liveTimer = 0;
+// interval is a number of ms or a function of the event on show, so each kind can hold as long as it takes to
+// read. hold(reason, on) holds the event on show (hover, focus, a drawer); several reasons can overlap, and the
+// countdown resumes from what was left when the last one lets go, as it does when a hidden tab comes back.
+export function createReplay({ events = [], interval = 2400, onPlay, onMode = () => {}, onHold = () => {}, liveHoldMs = 15000, autoplay = !reducedMotion() } = {}) {
+  let list = events, index = -1, playing = autoplay, mode = "replay", timer = 0, liveTimer = 0, dueAt = 0, left = null;
+  const holds = new Set();
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const setMode = (m) => { if (m !== mode) { mode = m; onMode(m); } };
-  const schedule = () => {
+  const dwell = () => Math.max(0, Number(typeof interval === "function" ? interval(list[index] ?? null) : interval) || 0);
+  const blocked = () => !playing || mode !== "replay" || holds.size > 0 || (hasDOM && document.hidden) || list.length === 0;
+  const stopTimer = (keepLeft) => {
+    if (timer && keepLeft) left = Math.max(0, dueAt - now());
     clearTimeout(timer);
-    if (!playing || mode !== "replay" || (hasDOM && document.hidden) || list.length === 0) return;
-    timer = setTimeout(() => { step(1); schedule(); }, interval);
+    timer = 0;
   };
+  const schedule = () => {
+    if (blocked()) { stopTimer(true); return; }
+    if (timer) return;
+    const ms = left ?? dwell();
+    left = null;
+    dueAt = now() + ms;
+    timer = setTimeout(() => { timer = 0; step(1); restart(); }, ms);
+  };
+  const restart = () => { stopTimer(false); left = null; schedule(); };
   const play = (i) => {
     if (!list.length) return;
     index = ((i % list.length) + list.length) % list.length;
@@ -401,24 +462,32 @@ export function createReplay({ events = [], interval = 2400, onPlay, onMode = ()
   const leaveLive = () => { clearTimeout(liveTimer); setMode("replay"); };
   if (hasDOM) document.addEventListener("visibilitychange", schedule);
   return {
-    start(i = 0) { play(i); schedule(); },
-    next() { leaveLive(); step(1); schedule(); },
-    prev() { leaveLive(); step(-1); schedule(); },
-    playIndex(i) { leaveLive(); play(i); schedule(); },
-    // Moves the cursor to i without playing it; the next step comes a full interval later.
-    seek(i) { leaveLive(); if (i >= 0 && i < list.length) index = i; schedule(); },
-    pause() { playing = false; clearTimeout(timer); },
-    resume() { playing = true; if (mode === "replay") { step(1); schedule(); } },
+    start(i = 0) { play(i); restart(); },
+    next() { leaveLive(); step(1); restart(); },
+    prev() { leaveLive(); step(-1); restart(); },
+    playIndex(i) { leaveLive(); play(i); restart(); },
+    // Moves the cursor to i without playing it; the next step comes a full dwell later.
+    seek(i) { leaveLive(); if (i >= 0 && i < list.length) index = i; restart(); },
+    pause() { playing = false; stopTimer(false); left = null; },
+    resume() { playing = true; if (mode === "replay") { step(1); restart(); } },
     toggle() { this.playing ? this.pause() : this.resume(); return playing; },
+    hold(reason, on) {
+      const was = holds.size > 0;
+      if (on) holds.add(reason); else holds.delete(reason);
+      schedule();
+      if (was !== holds.size > 0) onHold(holds.size > 0);
+    },
     live(ev) {
-      clearTimeout(timer);
+      stopTimer(false);
+      left = null;
       clearTimeout(liveTimer);
       setMode("live");
       onPlay(ev, { index: -1, total: list.length, mode: "live" });
-      liveTimer = setTimeout(() => { setMode("replay"); schedule(); }, liveHoldMs);
+      liveTimer = setTimeout(() => { setMode("replay"); restart(); }, liveHoldMs);
     },
     setEvents(next) { list = next; if (index >= list.length) index = list.length - 1; },
     get playing() { return playing; },
+    get held() { return holds.size > 0; },
     get mode() { return mode; },
     get index() { return index; },
     get events() { return list; },
@@ -796,27 +865,67 @@ export function premiumPaths(points, { width = 400, height = 120, pad = 4 } = {}
   return { price: line("sharePriceUsd"), nav: line("navPerShareUsd"), area, lo, hi, first: pts[0], last: pts[pts.length - 1] };
 }
 
+// What a history series really covers, for its label. The API's ranges reach back 1 hour, 1 day, 7 days or to
+// listing, but its store begins at its last re-index (5 Dec 12:56:48Z), so a "1D" chart can hold minutes. The range
+// keeps its own name ("1D") only when the first point is at least 5/6 of the range old (20 h of a day); "ALL" only
+// when it starts at listing. Otherwise the label is the real start: "since 18:26 IST", or "since 4 DEC 18:26 IST"
+// when that was another day.
+const RANGE_MS = { "1h": 3600e3, "1d": 86400e3, "7d": 7 * 86400e3 };
+export function historySpan(history, { listedAt = null, now = Date.now() } = {}) {
+  const range = String(history?.range ?? "1d").toLowerCase();
+  const pts = (history?.points ?? []).filter((p) => p.navPerShareUsd != null);
+  if (!pts.length) return { range, full: false, first: null, last: null, label: null };
+  const first = pts[0].time, last = pts[pts.length - 1].time;
+  const t0 = Date.parse(first);
+  let full;
+  if (RANGE_MS[range]) full = now - t0 >= RANGE_MS[range] * (5 / 6);
+  else if (range === "all" && listedAt) full = t0 - Date.parse(listedAt) <= Math.max(15 * 60e3, (now - Date.parse(listedAt)) / 50);
+  else full = false;
+  const sameDay = time.day(first) === time.day(new Date(now).toISOString());
+  return { range, full, first, last, label: full ? range.toUpperCase() : "since " + (sameDay ? time.clock(first) + " IST" : time.short(first)) };
+}
+
 /* ─────────────────────── Agent drawer ─────────────────────── */
 
 const canVT = () => hasDOM && typeof document.startViewTransition === "function" && !reducedMotion();
 const vtParts = (root) => (root ? [...root.querySelectorAll('[data-vt="mark"], [data-vt="name"]')] : []);
 const nameParts = (els, on) => els.forEach((e) => { e.style.viewTransitionName = on ? "vm-" + e.dataset.vt : ""; });
 
+// Makes everything outside root inert (the siblings of root and of each of its ancestors) and returns the undo.
+// Elements that were inert already are left as they were.
+function inertOutside(root) {
+  const made = [];
+  for (let n = root; n?.parentElement && n !== document.body; n = n.parentElement) {
+    for (const sib of n.parentElement.children) {
+      if (sib === n || sib.inert || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(sib.tagName)) continue;
+      sib.inert = true;
+      made.push(sib);
+    }
+  }
+  return () => made.splice(0).forEach((el) => { el.inert = false; });
+}
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 // The agent drawer, opened with a shared-element View Transition from the clicked row's mark and
 // name ([data-vt="mark"], [data-vt="name"]) to the drawer's own; a plain fade without View
 // Transitions or with reduced motion. render(name) fills the drawer synchronously.
+// It is modal: while open, the page behind it is inert and Tab cycles inside the panel; Escape closes it and
+// focus returns to the element that opened it. Every open starts at the drawer's header, so a drawer read
+// to the bottom for one agent never opens mid-content for the next (and the morph always lands on the header).
 export function createDrawer({ backdrop, panel, openClass = "open", closeButtons = [], render, afterOpen = () => {}, onClose = () => {} }) {
-  let current = null, source = null, busy = Promise.resolve();
-  const show = () => backdrop.classList.add(openClass);
-  const hide = () => backdrop.classList.remove(openClass);
+  let current = null, source = null, busy = Promise.resolve(), release = () => {};
+  const isOpen = () => backdrop.classList.contains(openClass);
+  const show = () => { backdrop.classList.add(openClass); release(); release = inertOutside(backdrop); };
+  const hide = () => { backdrop.classList.remove(openClass); release(); release = () => {}; };
+  const toTop = () => { for (const el of [backdrop, panel, ...panel.querySelectorAll("*")]) if (el.scrollTop) el.scrollTop = 0; };
   const run = (fn) => (busy = busy.then(fn, fn));
   function open(name, sourceEl) {
     return run(async () => {
-      if (current === name && backdrop.classList.contains(openClass)) return;
+      if (current === name && isOpen()) return;
       const was = current;
       current = name;
       source = sourceEl ?? null;
-      if (was && backdrop.classList.contains(openClass)) { render(name); afterOpen(name); return; }
+      if (was && isOpen()) { render(name); toTop(); afterOpen(name); return; }
       const from = vtParts(source);
       if (canVT() && from.length) {
         nameParts(from, true);
@@ -826,6 +935,7 @@ export function createDrawer({ backdrop, panel, openClass = "open", closeButtons
           nameParts(from, false);
           show();
           render(name);
+          toTop();
           nameParts(vtParts(panel), true);
         });
         vt.updateCallbackDone.then(() => afterOpen(name, vt), () => {});
@@ -835,16 +945,18 @@ export function createDrawer({ backdrop, panel, openClass = "open", closeButtons
       } else {
         show();
         render(name);
+        toTop();
         afterOpen(name, null);
         backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
         if (!reducedMotion()) panel.animate([{ transform: "translateX(24px)" }, { transform: "none" }], { duration: 260, easing: EASE_OUT });
       }
+      toTop();
       panel.querySelector("[data-drawer-focus]")?.focus({ preventScroll: true });
     });
   }
   function close() {
     return run(async () => {
-      if (!backdrop.classList.contains(openClass)) return;
+      if (!isOpen()) return;
       const to = vtParts(source).filter((e) => e.isConnected);
       const was = current;
       current = null;
@@ -870,9 +982,21 @@ export function createDrawer({ backdrop, panel, openClass = "open", closeButtons
       source?.focus?.({ preventScroll: true });
     });
   }
+  // Tab and Shift+Tab wrap inside the panel; a page that already handled the key is left alone.
+  function trap(e) {
+    if (e.key !== "Tab" || e.defaultPrevented || !isOpen()) return;
+    const f = [...panel.querySelectorAll(FOCUSABLE)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1], at = document.activeElement;
+    if (e.shiftKey && (at === first || !panel.contains(at))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || !panel.contains(at))) { e.preventDefault(); first.focus(); }
+  }
   closeButtons.forEach((b) => b?.addEventListener("click", () => close()));
   backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && backdrop.classList.contains(openClass)) close(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isOpen()) close();
+    else trap(e);
+  });
   return { open, close, get current() { return current; } };
 }
 
