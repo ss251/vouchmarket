@@ -70,11 +70,15 @@ export async function load() {
       .filter((a) => a.delisting)
       .sort((a, b) => Date.parse(b.delisting.triggeredAt) - Date.parse(a.delisting.triggeredAt))[0] || null;
   const last = head.data.last ?? 0;
-  const [tradeLists, charter, delistedCharter, recent] = await Promise.all([
+  const [tradeLists, charter, delistedCharter, recent, delistingEvents] = await Promise.all([
     Promise.all(everyone.map((a) => get("/agents/" + a.label + "/trades?limit=50").then((r) => [a.name, dedupeFills(r.data)]))),
     lead ? get("/agents/" + lead.label + "/charter") : null,
     latestDelisted ? get("/agents/" + latestDelisted.label + "/charter") : null,
     last > 0 ? get("/events?after=" + Math.max(0, last - 160) + "&limit=200") : null,
+    // Every delisting event of that agent, oldest first: when it was sold, each holder's redemption, the name's removal.
+    latestDelisted
+      ? get("/events?after=0&types=delisting&agent=" + encodeURIComponent(latestDelisted.name) + "&limit=200").catch(() => null)
+      : null,
   ]);
   return {
     listed: listed.data,
@@ -88,6 +92,7 @@ export async function load() {
     charter: charter?.data || null,
     delistedCharter: delistedCharter?.data || null,
     recentEvents: recent?.data?.events || [],
+    delistingEvents: delistingEvents?.data?.events || [],
     last,
     asOf: listed.asOf,
   };
