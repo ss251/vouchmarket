@@ -6,6 +6,10 @@ const config: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: path.resolve(import.meta.dirname, "..") },
   outputFileTracingRoot: path.resolve(import.meta.dirname, ".."),
+  // The motion-direction pages are static files under public/motion/<dir>/.
+  async rewrites() {
+    return [{ source: "/motion/:dir", destination: "/motion/:dir/index.html" }];
+  },
 };
 
 export default config;
