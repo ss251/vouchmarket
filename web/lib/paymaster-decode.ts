@@ -75,7 +75,7 @@ export const SAFE_141_SINGLETONS = new Set(["0x41675C099F32341bf84BFc5382aF534df
  * Decodes calldata against one function and accepts it only if re-encoding the decoded arguments
  * gives back the same bytes, so a non-canonical or padded payload is refused rather than guessed at.
  */
-function exact(abi: Abi, data: Hex): readonly unknown[] | null {
+export function decodeStrict(abi: Abi, data: Hex): readonly unknown[] | null {
   try {
     const { args } = decodeFunctionData({ abi, data });
     const again = encodeFunctionData({ abi, args } as Parameters<typeof encodeFunctionData>[0]);
@@ -156,7 +156,7 @@ function decodeSafe(args: readonly unknown[], format: "safe4337.call"): Decoded 
   if (operation !== 1) return { ok: false, reason: `Safe operation ${operation} is not supported.` };
   if (!SAFE_MULTISEND.has(lower(to))) return { ok: false, reason: "Safe delegatecall is sponsored only into Safe's MultiSend." };
   if (value !== 0n) return { ok: false, reason: "Safe delegatecall into MultiSend carries ETH." };
-  const inner = exact(abis.multiSend, data);
+  const inner = decodeStrict(abis.multiSend, data);
   if (!inner) return { ok: false, reason: "Safe MultiSend payload does not decode." };
   const calls = decodeMultiSendTransactions(inner[0] as Hex);
   if (typeof calls === "string") return { ok: false, reason: calls };
@@ -173,7 +173,7 @@ function decodeSafe7579Setup(args: readonly unknown[]): Decoded {
   if (!SAFE_141_SINGLETONS.has(lower(init.singleton))) return { ok: false, reason: "Safe7579 setupSafe names a singleton other than Safe 1.4.1." };
   if (lower(init.safe7579) !== lower(SAFE7579_ADAPTER)) return { ok: false, reason: "Safe7579 setupSafe names an adapter other than Safe7579 v1." };
   if (lower(init.setupTo) !== lower(SAFE7579_LAUNCHPAD)) return { ok: false, reason: "Safe7579 setupSafe delegates its setup somewhere other than the launchpad." };
-  const setup = exact(abis.initSafe7579, init.setupData);
+  const setup = decodeStrict(abis.initSafe7579, init.setupData);
   if (!setup) return { ok: false, reason: "Safe7579 setup data is not the launchpad's initSafe7579." };
   const [adapter, executors, fallbacks, hooks] = setup as [Address, readonly unknown[], readonly unknown[], readonly unknown[]];
   if (lower(adapter) !== lower(SAFE7579_ADAPTER)) return { ok: false, reason: "Safe7579 setup names an adapter other than Safe7579 v1." };
@@ -199,43 +199,43 @@ export function decodeAccountCalls(callData: Hex, allowAccountExecutePrefix = tr
   }
   switch (selector) {
     case selectors.execute: {
-      const args = exact(abis.execute, callData);
+      const args = decodeStrict(abis.execute, callData);
       if (!args) break;
       const [to, value, data] = args as [Address, bigint, Hex];
       return { ok: true, format: "execute(address,uint256,bytes)", calls: [{ to: getAddress(to), value, data }] };
     }
     case selectors.executeBatchTuple: {
-      const args = exact(abis.executeBatchTuple, callData);
+      const args = decodeStrict(abis.executeBatchTuple, callData);
       if (!args) break;
       return { ok: true, format: "executeBatch((address,uint256,bytes)[])", calls: (args[0] as readonly Tuple[]).map(fromTuple) };
     }
     case selectors.executeBatchPairs: {
-      const args = exact(abis.executeBatchPairs, callData);
+      const args = decodeStrict(abis.executeBatchPairs, callData);
       if (!args) break;
       const [dest, func] = args as [readonly Address[], readonly Hex[]];
       if (dest.length !== func.length) return { ok: false, reason: "executeBatch arrays differ in length." };
       return { ok: true, format: "executeBatch(address[],bytes[])", calls: dest.map((to, i) => ({ to: getAddress(to), value: 0n, data: func[i]! })) };
     }
     case selectors.executeBatchTriples: {
-      const args = exact(abis.executeBatchTriples, callData);
+      const args = decodeStrict(abis.executeBatchTriples, callData);
       if (!args) break;
       const [dest, value, func] = args as [readonly Address[], readonly bigint[], readonly Hex[]];
       if (dest.length !== func.length || (value.length !== 0 && value.length !== dest.length)) return { ok: false, reason: "executeBatch arrays differ in length." };
       return { ok: true, format: "executeBatch(address[],uint256[],bytes[])", calls: dest.map((to, i) => ({ to: getAddress(to), value: value[i] ?? 0n, data: func[i]! })) };
     }
     case selectors.execute7579: {
-      const args = exact(abis.execute7579, callData);
+      const args = decodeStrict(abis.execute7579, callData);
       if (!args) break;
       return decode7579(args[0] as Hex, args[1] as Hex);
     }
     case selectors.setupSafe: {
-      const args = exact(abis.setupSafe, callData);
+      const args = decodeStrict(abis.setupSafe, callData);
       if (!args) break;
       return decodeSafe7579Setup(args);
     }
     case selectors.safeExecute:
     case selectors.safeExecuteWithError: {
-      const args = exact(selector === selectors.safeExecute ? abis.safeExecute : abis.safeExecuteWithError, callData);
+      const args = decodeStrict(selector === selectors.safeExecute ? abis.safeExecute : abis.safeExecuteWithError, callData);
       if (!args) break;
       return decodeSafe(args, "safe4337.call");
     }

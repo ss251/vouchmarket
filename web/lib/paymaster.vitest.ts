@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { concat, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, maxUint256, pad, parseAbi, parseAbiParameters, size, type Address, type Hex } from "viem";
+import { concat, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, getAddress, maxUint256, pad, parseAbi, parseAbiParameters, size, type Address, type Hex } from "viem";
 import deployments from "../../deployments/sepolia.json";
-import { createPaymaster, ENTRY_POINTS, ERRORS, PERMIT2, refusalReason, scrub, STATIC_ALLOWLIST } from "./paymaster";
+import { COINBASE_FACTORIES, createPaymaster, ENTRY_POINTS, ERRORS, PERMIT2, creation, refusalReason, SAFE_PROXY_FACTORY, scrub, STATIC_CALLS, UNIVERSAL_ROUTER, type AccountKind, type CallRules } from "./paymaster";
 import { decodeAccountCalls, decodeMultiSendTransactions, type Call } from "./paymaster-decode";
 
 const TUSDC = deployments.market.tUSDC as Address;
@@ -15,7 +15,10 @@ const BIDDER = "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4" as Address;
 const SENDER = "0x5e0de00000000000000000000000000000000001" as Address;
 const MULTISEND_141 = "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526" as Address;
 const MULTISEND_CALL_ONLY_141 = "0x9641d764fc13c8B624c04430C7356C1C7C8102e2" as Address;
-const [EP7, EP8, EP6] = ENTRY_POINTS;
+const [EP7, EP6] = ENTRY_POINTS;
+const EP8 = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108" as const;
+const EVIL_TOKEN = "0xeeee000000000000000000000000000000000001" as Address;
+const EVIL_SPENDER = "0xeeee000000000000000000000000000000000002" as Address;
 
 const KEY = "alch-SECRET_key-0123456789";
 const POLICY = "f1e2d3c4-0000-4000-8000-policy000001";
@@ -105,6 +108,8 @@ const enc = {
       ],
     }),
 };
+
+const hexToStringZero = (a: Address) => getAddress(a);
 
 const norm = (cs: readonly Call[]) => cs.map((c) => ({ to: c.to.toLowerCase(), value: c.value, data: c.data.toLowerCase() }));
 
@@ -202,17 +207,60 @@ describe("decodeAccountCalls", () => {
 });
 
 describe("refusalReason", () => {
-  const allowed = new Set([...STATIC_ALLOWLIST, LIVE_AUCTION.toLowerCase()]);
-  it("allows our contracts and refuses anything else", () => {
-    expect(refusalReason(bidCalls(), allowed)).toBeNull();
-    expect(refusalReason([{ to: FOREIGN, value: 0n, data: "0x" }], allowed)).toMatch(/not a VouchMarket contract/);
-    expect(refusalReason([{ to: TUSDC, value: 1n, data: "0x" }], allowed)).toMatch(/moves ETH/);
-    expect(refusalReason([], allowed)).toMatch(/no calls/);
+  const rules = (): CallRules => ({
+    ...STATIC_CALLS,
+    auctions: new Set([...STATIC_CALLS.auctions, LIVE_AUCTION.toLowerCase()]),
+    tokens: new Set([...STATIC_CALLS.tokens, SHARE.toLowerCase()]),
+  });
+  const permit2Approve = (token: Address, spender: Address): Call => ({ to: PERMIT2 as Address, value: 0n, data: encodeFunctionData({ abi: permit2Abi, functionName: "approve", args: [token, spender, 2n ** 160n - 1n, 2 ** 48 - 1] }) });
+
+  it("allows the calls the API prepares and refuses anything else", () => {
+    expect(refusalReason(bidCalls(), rules())).toBeNull();
+    expect(refusalReason(redeemCalls(), rules())).toBeNull();
+    expect(refusalReason([{ to: FOREIGN, value: 0n, data: "0x" }], rules())).toMatch(/not a VouchMarket contract/);
+    expect(refusalReason([{ to: TUSDC, value: 1n, data: "0x" }], rules())).toMatch(/moves ETH/);
+    expect(refusalReason([], rules())).toMatch(/no calls/);
+  });
+
+  it("refuses a Permit2 approval of a token or to a spender the API never prepares", () => {
+    expect(refusalReason([permit2Approve(EVIL_TOKEN, LIVE_AUCTION)], rules())).toMatch(/not tUSDC or a listed share/);
+    expect(refusalReason([permit2Approve(TUSDC, EVIL_SPENDER)], rules())).toMatch(/not a listed auction, the market or the router/);
+    expect(refusalReason([permit2Approve(TUSDC, MARKET)], rules())).toBeNull();
+    expect(refusalReason([permit2Approve(TUSDC, UNIVERSAL_ROUTER)], rules())).toBeNull();
+  });
+
+  it("refuses Permit2 being asked to move anything itself", () => {
+    const data = encodeFunctionData({ abi: parseAbi(["function transferFrom(address from, address to, uint160 amount, address token)"]), functionName: "transferFrom", args: [BIDDER, FOREIGN, 1n, EVIL_TOKEN] });
+    expect(refusalReason([{ to: PERMIT2, value: 0n, data }], rules())).toMatch(/approve\(token, spender, amount, expiration\)/);
+  });
+
+  it("refuses a token approval to anyone but Permit2, an auction, the market or the router", () => {
+    const approve = (spender: Address) => ({ to: TUSDC, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] }) });
+    expect(refusalReason([approve(PERMIT2)], rules())).toBeNull();
+    expect(refusalReason([approve(LIVE_AUCTION)], rules())).toBeNull();
+    expect(refusalReason([approve(UNIVERSAL_ROUTER)], rules())).toBeNull();
+    expect(refusalReason([approve(EVIL_SPENDER)], rules())).toMatch(/not Permit2, a listed auction, the market or the router/);
+  });
+
+  it("refuses an auction selector the API never sends, and a market call that is not redeem", () => {
+    const exit = { to: LIVE_AUCTION, value: 0n, data: encodeFunctionData({ abi: auctionAbi, functionName: "exitBid", args: [1n] }) };
+    expect(refusalReason([exit], rules())).toBeNull();
+    expect(refusalReason([{ ...exit, data: encodeFunctionData({ abi: parseAbi(["function sweep(address to)"]), functionName: "sweep", args: [FOREIGN] }) }], rules())).toMatch(/submitBid, exitBid or claimTokens/);
+    expect(refusalReason([{ to: MARKET, value: 0n, data: encodeFunctionData({ abi: parseAbi(["function setKeeper(address)"]), functionName: "setKeeper", args: [FOREIGN] }) }], rules())).toMatch(/only be asked to redeem/);
+  });
+
+  it("refuses a router call that is not one swap", () => {
+    const swap = encodeFunctionData({ abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline)"]), functionName: "execute", args: ["0x0a", [], 1n] });
+    expect(refusalReason([{ to: UNIVERSAL_ROUTER, value: 0n, data: swap }], rules())).toBeNull();
+    expect(refusalReason([{ to: UNIVERSAL_ROUTER, value: 0n, data: "0xdeadbeef" }], rules())).toMatch(/only run one swap/);
   });
 
   it("lists Permit2, tUSDC, the redeem market and the deployments' auctions", () => {
-    for (const a of [PERMIT2, TUSDC, MARKET, RETIRED_AUCTION, "0xb887E5cC74185D76c772E3A727c43a83F9B164CF"]) expect(STATIC_ALLOWLIST.has(a.toLowerCase())).toBe(true);
-    expect(STATIC_ALLOWLIST.has(FOREIGN.toLowerCase())).toBe(false);
+    for (const a of [TUSDC, RETIRED_AUCTION, "0xb887E5cC74185D76c772E3A727c43a83F9B164CF"]) expect([STATIC_CALLS.tokens, STATIC_CALLS.auctions].some((set) => set.has(a.toLowerCase()))).toBe(true);
+    expect(STATIC_CALLS.market).toBe(MARKET.toLowerCase());
+    expect(STATIC_CALLS.tokens.has(FOREIGN.toLowerCase())).toBe(false);
+    expect(STATIC_CALLS.auctions.has(FOREIGN.toLowerCase())).toBe(false);
+    expect(STATIC_CALLS.router).toBe(UNIVERSAL_ROUTER.toLowerCase());
   });
 });
 
@@ -231,6 +279,7 @@ interface HarnessOptions {
   alchemy?: Responder;
   ipos?: (url: URL) => Response | Promise<Response>;
   perMinute?: number;
+  kinds?: Record<string, AccountKind | null>;
 }
 
 const ok = (result: unknown): Responder => (b) => Response.json({ jsonrpc: "2.0", id: b.id, result });
@@ -256,7 +305,16 @@ function harness(o: HarnessOptions = {}) {
     }
     throw new Error(`unexpected fetch ${url}`);
   });
-  const pm = createPaymaster({ env: () => env, apiBase: API, fetch: fetchMock as unknown as typeof fetch, now: () => clock, log: (l) => logs.push(l), perMinute: o.perMinute });
+  const kinds: Record<string, AccountKind | null> = { [SENDER.toLowerCase()]: "safe7579", ...Object.fromEntries(Object.entries(o.kinds ?? {}).map(([k, v]) => [k.toLowerCase(), v])) };
+  const pm = createPaymaster({
+    env: () => env,
+    apiBase: API,
+    fetch: fetchMock as unknown as typeof fetch,
+    now: () => clock,
+    log: (l) => logs.push(l),
+    perMinute: o.perMinute,
+    state: { kind: async (a) => (a.toLowerCase() in kinds ? kinds[a.toLowerCase()]! : "safe7579") },
+  });
   const post = async (body: unknown, headers: Record<string, string> = {}) => {
     const res = await pm.post(new Request("https://vouch.test/api/paymaster", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7, 10.0.0.1", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
     const text = await res.text();
@@ -287,7 +345,7 @@ describe("POST /api/paymaster forwarding", () => {
 
   it("adds the policy when the wallet sends no context at all", async () => {
     const h = harness();
-    await h.post(rpc("pm_getPaymasterData", [userOp(enc.erc7579Batch(bidCalls())), EP8, "0xaa36a7"]));
+    await h.post(rpc("pm_getPaymasterData", [userOp(enc.erc7579Batch(bidCalls())), EP7, "0xaa36a7"]));
     expect(h.upstream[0]!.body.params[3]).toEqual({ policyId: POLICY });
   });
 
@@ -382,7 +440,7 @@ describe("POST /api/paymaster refusals", () => {
     const h = harness();
     const { json } = await h.post(stub(enc.execute({ to: FOREIGN, value: 0n, data: "0x" })));
     expect(json.error).toEqual({ ...ERRORS.refused, data: { reason: `${FOREIGN} is not a VouchMarket contract.` } });
-    expect(json.error.message).toBe("VouchMarket sponsors only calls to its own contracts on Sepolia.");
+    expect(json.error.message).toBe("VouchMarket sponsors only the calls its own contracts prepare.");
   });
 
   it("refuses an estimate for a foreign target too", async () => {
@@ -437,8 +495,8 @@ describe("allowlist from the API's IPO list", () => {
     });
     expect((await h.post(stub(enc.executeBatchTuple(bidCalls(PAGE2_AUCTION))))).json.result).toEqual(STUB);
     expect(h.apiCalls).toHaveLength(2);
-    const list = await h.pm.allowlist();
-    expect(list.has(LIVE_AUCTION.toLowerCase()) && list.has(PAGE2_AUCTION.toLowerCase()) && list.has(SHARE.toLowerCase())).toBe(true);
+    const live = await h.pm.rules();
+    expect(live.auctions.has(LIVE_AUCTION.toLowerCase()) && live.auctions.has(PAGE2_AUCTION.toLowerCase()) && live.tokens.has(SHARE.toLowerCase())).toBe(true);
   });
 
   it("falls back to the deployments file when the API is down, and keeps the last good list", async () => {
@@ -459,8 +517,9 @@ describe("allowlist from the API's IPO list", () => {
 
   it("never treats the demo fixtures as live auctions", async () => {
     const h = harness({ ipos: () => Promise.reject(new Error("offline")) });
-    const list = await h.pm.allowlist();
-    expect([...list].sort()).toEqual([...STATIC_ALLOWLIST].sort());
+    const rules = await h.pm.rules();
+    expect([...rules.auctions].sort()).toEqual([...STATIC_CALLS.auctions].sort());
+    expect([...rules.tokens].sort()).toEqual([...STATIC_CALLS.tokens].sort());
   });
 });
 
@@ -468,7 +527,7 @@ describe("GET, OPTIONS, batches, disabled mode and rate limits", () => {
   it("GET reports enabled with the chain and entry points, and carries no secret", async () => {
     const res = harness().pm.get();
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ enabled: true, chainId: 11155111, entryPoints: [EP7, EP8, EP6] });
+    expect(JSON.parse(text)).toEqual({ enabled: true, chainId: 11155111, entryPoints: [EP7, EP6] });
     expect(text).not.toContain(KEY);
     expect(text).not.toContain(POLICY);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
@@ -571,5 +630,102 @@ describe("app/api/paymaster/route.ts", () => {
     const enabled = await route.GET().text();
     expect(JSON.parse(enabled).enabled).toBe(true);
     expect(enabled).not.toContain(KEY);
+  });
+});
+
+describe("the accounts VouchMarket sponsors", () => {
+  const approvePermit2 = { to: TUSDC, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] }) };
+  const permit2ApproveCall = (token: Address, spender: Address, amount = 2n ** 160n - 1n): Call => ({ to: PERMIT2 as Address, value: 0n, data: encodeFunctionData({ abi: permit2Abi, functionName: "approve", args: [token, spender, amount, 2 ** 48 - 1] }) });
+  const factoryCreate = (factory: string, factoryData: Hex, sender: Address = FOREIGN) => ({ ...userOp(enc.executeBatchTuple(bidCalls()), sender), factory, factoryData });
+  const createProxyWithNonce = parseAbi(["function createProxyWithNonce(address singleton, bytes initializer, uint256 saltNonce)"]);
+  const createAccount = parseAbi(["function createAccount(bytes[] owners, uint256 nonce)"]);
+  const safeFactoryData = encodeFunctionData({ abi: createProxyWithNonce, args: [SAFE_141, REOWN_V7_FIRST_USEROP.slice(0, 10) as Hex, 1n] });
+  const coinbaseFactoryData = encodeFunctionData({ abi: createAccount, args: [["0x1234"], 0n] });
+
+  it("refuses FIR-160's first proof: an account of the attacker's own that our decoder reads as a tUSDC approval", async () => {
+    const attacker = hexToStringZero("0xf1a38678e30ffb4990ee31b522ab145711390e0c");
+    const h = harness({ kinds: { [attacker]: null } });
+    const { json } = await h.post(stub(enc.execute(approvePermit2), { sender: attacker }));
+    expect(json.error.code).toBe(ERRORS.refused.code);
+    expect(json.error.data).toEqual({ reason: `${attacker} is not a Reown Safe7579 account or a Coinbase Smart Wallet.` });
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("refuses FIR-160's first proof whatever factory it names", async () => {
+    const h = harness();
+    const op = { ...userOp(enc.execute(approvePermit2), FOREIGN), factory: "0x000000000000000000000000000000000000dEaD", factoryData: "0x" };
+    const { json } = await h.post(rpc("pm_getPaymasterStubData", [op, EP7, "0xaa36a7", {}]));
+    expect(json.error.data.reason).toBe("0x000000000000000000000000000000000000dEaD is not a wallet factory VouchMarket sponsors.");
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("refuses FIR-160's second proof: a sponsored sender asking Permit2 to move a token it brought", async () => {
+    const h = harness();
+    const transferFrom = encodeFunctionData({ abi: parseAbi(["function transferFrom(address from, address to, uint160 amount, address token)"]), functionName: "transferFrom", args: [SENDER, FOREIGN, 1n, EVIL_TOKEN] });
+    const { json } = await h.post(stub(enc.executeBatchTriples([permit2ApproveCall(EVIL_TOKEN, SENDER), { to: PERMIT2 as Address, value: 0n, data: transferFrom }])));
+    expect(json.error.code).toBe(ERRORS.refused.code);
+    expect(json.error.data.reason).toMatch(/not tUSDC or a listed share/);
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("refuses FIR-160's second proof's own account: a SimpleAccount its factory makes mid-op", async () => {
+    const h = harness();
+    const data = encodeFunctionData({ abi: parseAbi(["function execute(address dest, uint256 value, bytes func)"]), functionName: "execute", args: [PERMIT2, 0n, permit2ApproveCall(EVIL_TOKEN, SENDER).data] });
+    const simpleAccountFactory = "0x9406Cc6185a346906296840746125a0E44976454";
+    const initCode = `${simpleAccountFactory}${encodeFunctionData({ abi: parseAbi(["function createAccount(address owner, uint256 salt)"]), functionName: "createAccount", args: [BIDDER, 0n] }).slice(2)}` as Hex;
+    const { json } = await h.post(rpc("pm_getPaymasterStubData", [{ ...userOp(data, FOREIGN), initCode }, EP6, "0xaa36a7", {}]));
+    expect(json.error).toMatchObject({ code: ERRORS.refused.code });
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("sponsors Reown's v7 account being created by Safe's own factory with its real setupSafe", async () => {
+    const h = harness();
+    const op = { ...userOp(REOWN_V7_FIRST_USEROP, FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: safeFactoryData };
+    const { json } = await h.post(rpc("pm_getPaymasterStubData", [op, EP7, "0xaa36a7", {}]));
+    expect(json.result).toEqual(STUB);
+    expect(h.upstream).toHaveLength(1);
+  });
+
+  it("refuses a Safe from Safe's factory that does not start with setupSafe", async () => {
+    const h = harness();
+    const plain = { ...userOp(enc.executeBatchTuple(bidCalls()), FOREIGN), factory: SAFE_PROXY_FACTORY, factoryData: safeFactoryData };
+    const again = await h.post(rpc("pm_getPaymasterStubData", [plain, EP7, "0xaa36a7", {}]));
+    expect(again.json.error.data.reason).toBe("A new Safe may only start by installing Safe7579 through setupSafe.");
+  });
+
+  it("refuses factory calldata that is not the factory's own function", async () => {
+    const h = harness();
+    const wrong = "0xdeadbeef" as Hex;
+    expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(SAFE_PROXY_FACTORY, wrong), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("Safe's factory may only be given createProxyWithNonce.");
+    const coinbase = COINBASE_FACTORIES[0]!;
+    expect((await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(coinbase, wrong), EP7, "0xaa36a7", {}]))).json.error.data.reason).toBe("Coinbase's factory may only be given createAccount.");
+    expect(h.upstream).toHaveLength(0);
+  });
+
+  it("sponsors a Coinbase Smart Wallet's first userOp on EntryPoint v0.6 and v0.7", async () => {
+    const h = harness();
+    const v7 = await h.post(rpc("pm_getPaymasterStubData", [factoryCreate(COINBASE_FACTORIES[0]!, coinbaseFactoryData), EP7, "0xaa36a7", {}]));
+    expect(v7.json.result).toEqual(STUB);
+    const op6 = { ...userOp(enc.executeBatchPairs(bidCalls()), FOREIGN), initCode: `${COINBASE_FACTORIES[0]}${coinbaseFactoryData.slice(2)}` as Hex };
+    const v6 = await h.post(rpc("pm_getPaymasterStubData", [op6, EP6, "0xaa36a7", {}]));
+    expect(v6.json.result).toEqual(STUB);
+  });
+
+  it("reads a creating userOp's factory and factoryData from either EntryPoint", () => {
+    expect(creation({ factory: SAFE_PROXY_FACTORY, factoryData: "0x1234" }, EP7)).toEqual({ factory: SAFE_PROXY_FACTORY, factoryData: "0x1234" });
+    expect(creation({ initCode: `${SAFE_PROXY_FACTORY}1234` }, EP6)).toEqual({ factory: SAFE_PROXY_FACTORY, factoryData: "0x1234" });
+    expect(creation({}, EP7)).toBeNull();
+    expect(creation({ initCode: "0x1234" }, EP6)).toBeNull();
+  });
+
+  it("refuses an EIP-7702 authorization, and no longer advertises EntryPoint v0.8", async () => {
+    const h = harness();
+    const op = { ...userOp(enc.executeBatchTuple(bidCalls())), eip7702Auth: { chainId: "0xaa36a7", address: FOREIGN, nonce: "0x0", yParity: "0x0", r: "0x0", s: "0x0" } };
+    const { json } = await h.post(rpc("pm_getPaymasterStubData", [op, EP7, "0xaa36a7", {}]));
+    expect(json.error).toMatchObject({ code: ERRORS.refused.code, data: { reason: "EIP-7702 authorizations are not sponsored." } });
+    const onV8 = await h.post(stub(enc.executeBatchTuple(bidCalls()), { entryPoint: EP8 }));
+    expect(onV8.json.error).toEqual(ERRORS.wrongEntryPoint);
+    expect(JSON.parse(await harness().pm.get().text()).entryPoints).toEqual([EP7, EP6]);
+    expect(h.upstream).toHaveLength(0);
   });
 });
