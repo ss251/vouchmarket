@@ -5,10 +5,10 @@ import { dedupeFills } from "./records.js";
 const DEFAULT_API = "https://vouch-api-production-3bd738b5.up.railway.app/v1";
 const hasDOM = typeof document !== "undefined";
 
-export const API = (
-  (hasDOM && document.querySelector('meta[name="vouch-api"]')?.getAttribute("content")?.trim()) ||
-  DEFAULT_API
-).replace(/\/+$/, "");
+const meta = (name) => (hasDOM && document.querySelector('meta[name="' + name + '"]')?.getAttribute("content")?.trim()) || "";
+export const API = (meta("vouch-api") || DEFAULT_API).replace(/\/+$/, "");
+// The stream stays a direct connection from each visitor to the API; only the reads may go through a same-origin proxy.
+export const STREAM = (meta("vouch-stream") || DEFAULT_API).replace(/\/+$/, "");
 export const SITE = "https://vouchmarket.vercel.app";
 export const STREAM_TYPES = "nav,trade,treasury_refused,delisting,agent,price";
 export const TZ = "Asia/Kolkata";
@@ -353,7 +353,7 @@ export function connect({ types = STREAM_TYPES, after = null, onEvent, onStatus 
     es?.close();
     failures = 0;
     if (!polling) setStatus("connecting");
-    const src = new EventSource(API + "/stream?types=" + types);
+    const src = new EventSource(STREAM + "/stream?types=" + types);
     es = src;
     let opened = false;
     src.onopen = () => {
