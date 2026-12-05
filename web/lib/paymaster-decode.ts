@@ -16,7 +16,8 @@ export type AccountFormat =
   | "erc7579.batch"
   | "erc7821.batchWithOpData"
   | "safe4337.call"
-  | "safe4337.multiSend";
+  | "safe4337.multiSend"
+  | "safe7579.setupSafe";
 
 export type Decoded = { ok: true; format: AccountFormat; calls: Call[] } | { ok: false; reason: string };
 
@@ -41,6 +42,12 @@ const abis = {
   safeExecute: parseAbi(["function executeUserOp(address to, uint256 value, bytes data, uint8 operation)"]),
   safeExecuteWithError: parseAbi(["function executeUserOpWithErrorString(address to, uint256 value, bytes data, uint8 operation)"]),
   multiSend: parseAbi(["function multiSend(bytes transactions)"]),
+  setupSafe: parseAbi([
+    "function setupSafe((address singleton, address[] owners, uint256 threshold, address setupTo, bytes setupData, address safe7579, (address module, bytes initData)[] validators, bytes callData) initData)",
+  ]),
+  initSafe7579: parseAbi([
+    "function initSafe7579(address safe7579, (address module, bytes initData)[] executors, (address module, bytes initData)[] fallbacks, (address module, bytes initData)[] hooks, address[] attesters, uint8 threshold)",
+  ]),
 };
 
 /** EntryPoint v0.7's IAccountExecute.executeUserOp(PackedUserOperation,bytes32): the account runs callData[4:] on itself (Kernel v3 with hooks). */
@@ -53,6 +60,16 @@ const executionsParams = parseAbiParameters("(address target, uint256 value, byt
 const executionsWithOpDataParams = parseAbiParameters("(address to, uint256 value, bytes data)[], bytes");
 
 const lower = (hex: string) => hex.toLowerCase();
+
+/**
+ * Rhinestone's Safe7579 v1, which Reown's v7 email and social accounts run on. A new account's proxy starts on the
+ * launchpad, and its first userOp calls setupSafe: that moves it to Safe 1.4.1 with the adapter as its 7579 layer,
+ * then runs initData.callData, the ERC-7579 execute carrying the user's calls.
+ */
+export const SAFE7579_LAUNCHPAD = "0x7579011aB74c46090561ea277Ba79D510c6C00ff";
+export const SAFE7579_ADAPTER = "0x7579EE8307284F293B1927136486880611F20002";
+/** Safe v1.4.1's singleton and its L2 variant. */
+export const SAFE_141_SINGLETONS = new Set(["0x41675C099F32341bf84BFc5382aF534df5C7461a", "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"].map(lower));
 
 /**
  * Decodes calldata against one function and accepts it only if re-encoding the decoded arguments
@@ -147,9 +164,31 @@ function decodeSafe(args: readonly unknown[], format: "safe4337.call"): Decoded 
 }
 
 /**
+ * A new Safe7579 account's setupSafe, accepted only on Safe 1.4.1 with Safe7579 v1's adapter and launchpad, no modules
+ * to install (installing one calls into it), and an ERC-7579 execute as the call it runs. Reown's v7 accounts install
+ * none: the Safe's own owner signs through the adapter.
+ */
+function decodeSafe7579Setup(args: readonly unknown[]): Decoded {
+  const init = args[0] as { singleton: Address; setupTo: Address; setupData: Hex; safe7579: Address; validators: readonly unknown[]; callData: Hex };
+  if (!SAFE_141_SINGLETONS.has(lower(init.singleton))) return { ok: false, reason: "Safe7579 setupSafe names a singleton other than Safe 1.4.1." };
+  if (lower(init.safe7579) !== lower(SAFE7579_ADAPTER)) return { ok: false, reason: "Safe7579 setupSafe names an adapter other than Safe7579 v1." };
+  if (lower(init.setupTo) !== lower(SAFE7579_LAUNCHPAD)) return { ok: false, reason: "Safe7579 setupSafe delegates its setup somewhere other than the launchpad." };
+  const setup = exact(abis.initSafe7579, init.setupData);
+  if (!setup) return { ok: false, reason: "Safe7579 setup data is not the launchpad's initSafe7579." };
+  const [adapter, executors, fallbacks, hooks] = setup as [Address, readonly unknown[], readonly unknown[], readonly unknown[]];
+  if (lower(adapter) !== lower(SAFE7579_ADAPTER)) return { ok: false, reason: "Safe7579 setup names an adapter other than Safe7579 v1." };
+  if (init.validators.length + executors.length + fallbacks.length + hooks.length > 0) return { ok: false, reason: "Safe7579 setup installs modules, which VouchMarket does not sponsor." };
+  const inner = decodeAccountCalls(init.callData, false);
+  if (!inner.ok) return inner;
+  if (inner.format !== "erc7579.single" && inner.format !== "erc7579.batch") return { ok: false, reason: "Safe7579 setupSafe runs something other than an ERC-7579 execute." };
+  return { ok: true, format: "safe7579.setupSafe", calls: inner.calls };
+}
+
+/**
  * Decodes a userOp's callData into the calls the account will make, for the account formats VouchMarket's
  * wallets use: Coinbase Smart Wallet and Base Account, SimpleAccount and LightAccount, ERC-7579 and ERC-7821
- * accounts (MetaMask's 7702 delegator, Kernel v3, Nexus, Safe7579), and Safe with the Safe4337Module.
+ * accounts (MetaMask's 7702 delegator, Kernel v3, Nexus, Safe7579, including a new Safe7579's setupSafe), and Safe
+ * with the Safe4337Module.
  */
 export function decodeAccountCalls(callData: Hex, allowAccountExecutePrefix = true): Decoded {
   if (size(callData) < 4) return { ok: false, reason: "callData is shorter than a function selector." };
@@ -188,6 +227,11 @@ export function decodeAccountCalls(callData: Hex, allowAccountExecutePrefix = tr
       const args = exact(abis.execute7579, callData);
       if (!args) break;
       return decode7579(args[0] as Hex, args[1] as Hex);
+    }
+    case selectors.setupSafe: {
+      const args = exact(abis.setupSafe, callData);
+      if (!args) break;
+      return decodeSafe7579Setup(args);
     }
     case selectors.safeExecute:
     case selectors.safeExecuteWithError: {

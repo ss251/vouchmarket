@@ -34,7 +34,24 @@ const account = {
   execute7579: parseAbi(["function execute(bytes32 mode, bytes executionData)"]),
   safe: parseAbi(["function executeUserOp(address to, uint256 value, bytes data, uint8 operation)", "function executeUserOpWithErrorString(address to, uint256 value, bytes data, uint8 operation)"]),
   multiSend: parseAbi(["function multiSend(bytes transactions)"]),
+  setupSafe: parseAbi([
+    "function setupSafe((address singleton, address[] owners, uint256 threshold, address setupTo, bytes setupData, address safe7579, (address module, bytes initData)[] validators, bytes callData) initData)",
+  ]),
+  initSafe7579: parseAbi([
+    "function initSafe7579(address safe7579, (address module, bytes initData)[] executors, (address module, bytes initData)[] fallbacks, (address module, bytes initData)[] hooks, address[] attesters, uint8 threshold)",
+  ]),
 };
+
+/** What Reown's v7 email account sent as its first userOp on Sepolia (5 Dec 2026), with the calls swapped in. */
+const SAFE_141 = "0x41675C099F32341bf84BFc5382aF534df5C7461a" as Address;
+const LAUNCHPAD = "0x7579011aB74c46090561ea277Ba79D510c6C00ff" as Address;
+const ADAPTER = "0x7579EE8307284F293B1927136486880611F20002" as Address;
+const MAGIC_SIGNER = "0x9e77a8b1dbbac348174ef998b0f3b960cb3748f6" as Address;
+const RHINESTONE_ATTESTER = "0x000000333034E9f539ce08819E12c1b8Cb29084d" as Address;
+type Module = { module: Address; initData: Hex };
+type SetupParts = { singleton?: Address; adapter?: Address; setupTo?: Address; setupAdapter?: Address; validators?: Module[]; executors?: Module[]; fallbacks?: Module[]; hooks?: Module[]; setupData?: Hex; callData?: Hex };
+/** The callData of that first userOp, as the wallet sent it to /api/paymaster (Sepolia tx 0x3d89bf8c…e03928): tUSDC and Permit2 approvals. */
+const REOWN_V7_FIRST_USEROP: Hex = "0xd9ed0e8f000000000000000000000000000000000000000000000000000000000000002000000000000000000000000041675c099f32341bf84bfc5382af534df5c7461a000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000010000000000000000000000007579011ab74c46090561ea277ba79d510c6c00ff00000000000000000000000000000000000000000000000000000000000001400000000000000000000000007579ee8307284f293b1927136486880611f2000200000000000000000000000000000000000000000000000000000000000002e0000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000000010000000000000000000000009e77a8b1dbbac348174ef998b0f3b960cb3748f6000000000000000000000000000000000000000000000000000000000000016415cca6380000000000000000000000007579ee8307284f293b1927136486880611f2000200000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000000e00000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000012000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000333034e9f539ce08819e12c1b8cb29084d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002e4e9ae5c530100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000002800000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000120000000000000000000000000e9a5187feb5c50ea57c0cd22b8bb1c44ac08a71a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000044095ea7b3000000000000000000000000000000000022d473030f116ddee9f6b43ac78ba3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000022d473030f116ddee9f6b43ac78ba300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000008487517c45000000000000000000000000e9a5187feb5c50ea57c0cd22b8bb1c44ac08a71a000000000000000000000000b887e5cc74185d76c772e3a727c43a83f9b164cf000000000000000000000000ffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000ffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
 /** The dashboard's real bid batch, as apps/api/src/chainPreparer.ts prepares it. */
 function bidCalls(auction: Address = LIVE_AUCTION): Call[] {
@@ -69,6 +86,24 @@ const enc = {
   multiSendPacked: (cs: (Call & { operation?: number })[]) => concat(cs.map((c) => encodePacked(["uint8", "address", "uint256", "uint256", "bytes"], [c.operation ?? 0, c.to, c.value, BigInt(size(c.data)), c.data]))),
   safeMultiSend: (cs: (Call & { operation?: number })[], multiSend: Address = MULTISEND_141, fn: "executeUserOp" | "executeUserOpWithErrorString" = "executeUserOpWithErrorString") =>
     encodeFunctionData({ abi: account.safe, functionName: fn, args: [multiSend, 0n, encodeFunctionData({ abi: account.multiSend, args: [enc.multiSendPacked(cs)] }), 1] }),
+  safe7579Setup: (cs: Call[], p: SetupParts = {}) =>
+    encodeFunctionData({
+      abi: account.setupSafe,
+      args: [
+        {
+          singleton: p.singleton ?? SAFE_141,
+          owners: [MAGIC_SIGNER],
+          threshold: 1n,
+          setupTo: p.setupTo ?? LAUNCHPAD,
+          setupData:
+            p.setupData ??
+            encodeFunctionData({ abi: account.initSafe7579, args: [p.setupAdapter ?? ADAPTER, p.executors ?? [], p.fallbacks ?? [], p.hooks ?? [], [RHINESTONE_ATTESTER], 1] }),
+          safe7579: p.adapter ?? ADAPTER,
+          validators: p.validators ?? [],
+          callData: p.callData ?? enc.erc7579Batch(cs),
+        },
+      ],
+    }),
 };
 
 const norm = (cs: readonly Call[]) => cs.map((c) => ({ to: c.to.toLowerCase(), value: c.value, data: c.data.toLowerCase() }));
@@ -89,12 +124,23 @@ describe("decodeAccountCalls", () => {
     ["Safe4337Module executeUserOp call", enc.safeCall(bid[0]!), [bid[0]!], "safe4337.call"],
     ["Safe4337Module executeUserOpWithErrorString into MultiSend 1.4.1", enc.safeMultiSend(bid), bid, "safe4337.multiSend"],
     ["Safe4337Module executeUserOp into MultiSendCallOnly 1.4.1", enc.safeMultiSend(bid, MULTISEND_CALL_ONLY_141, "executeUserOp"), bid, "safe4337.multiSend"],
+    ["a new Safe7579's setupSafe around an ERC-7579 batch (Reown v7's first userOp)", enc.safe7579Setup(bid), bid, "safe7579.setupSafe"],
+    ["a new Safe7579's setupSafe around an ERC-7579 single call", enc.safe7579Setup([], { callData: enc.erc7579Single(bid[2]!) }), [bid[2]!], "safe7579.setupSafe"],
+    ["a new Safe7579's setupSafe on the Safe 1.4.1 L2 singleton", enc.safe7579Setup(bid, { singleton: "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762" }), bid, "safe7579.setupSafe"],
   ];
 
   it.each(formats)("decodes %s exactly", (_name, data, calls, format) => {
     const d = decodeAccountCalls(data);
     expect(d.ok && d.format).toBe(format);
     if (d.ok) expect(norm(d.calls)).toEqual(norm(calls));
+  });
+
+  it("decodes the first userOp Reown's v7 email account really sent, and our synthetic one matches its shape", () => {
+    const d = decodeAccountCalls(REOWN_V7_FIRST_USEROP);
+    expect(d.ok && d.format).toBe("safe7579.setupSafe");
+    const approvals = bidCalls("0xb887E5cC74185D76c772E3A727c43a83F9B164CF").slice(0, 2);
+    if (d.ok) expect(norm(d.calls)).toEqual(norm(approvals));
+    expect(enc.safe7579Setup(approvals).toLowerCase()).toBe(REOWN_V7_FIRST_USEROP.toLowerCase());
   });
 
   it("uses the selectors each account family really calls", () => {
@@ -105,6 +151,8 @@ describe("decodeAccountCalls", () => {
     expect(enc.erc7579Batch(bid).slice(0, 10)).toBe("0xe9ae5c53");
     expect(enc.safeCall(bid[0]!).slice(0, 10)).toBe("0x7bb37428");
     expect(enc.safeMultiSend(bid).slice(0, 10)).toBe("0x541d63c8");
+    expect(enc.safe7579Setup(bid).slice(0, 10)).toBe("0xd9ed0e8f");
+    expect(encodeFunctionData({ abi: account.initSafe7579, args: [ADAPTER, [], [], [], [], 0] }).slice(0, 10)).toBe("0x15cca638");
   });
 
   const refused: [string, Hex][] = [
@@ -125,6 +173,20 @@ describe("decodeAccountCalls", () => {
     ["a Safe delegatecall of a valid multiSend payload into a look-alike contract", enc.safeMultiSend(bid, FOREIGN)],
     ["a Safe MultiSend with an inner delegatecall", enc.safeMultiSend([{ ...bid[0]!, operation: 1 }])],
     ["a Safe operation other than call or delegatecall", encodeFunctionData({ abi: account.safe, functionName: "executeUserOp", args: [TUSDC, 0n, "0x", 2] })],
+    ["a setupSafe onto a singleton other than Safe 1.4.1", enc.safe7579Setup(bid, { singleton: FOREIGN })],
+    ["a setupSafe naming another 7579 adapter", enc.safe7579Setup(bid, { adapter: FOREIGN })],
+    ["a setupSafe whose setup delegatecalls somewhere other than the launchpad", enc.safe7579Setup(bid, { setupTo: FOREIGN })],
+    ["a setupSafe whose setup data is not initSafe7579", enc.safe7579Setup(bid, { setupData: enc.execute(bid[0]!) })],
+    ["a setupSafe whose initSafe7579 names another adapter", enc.safe7579Setup(bid, { setupAdapter: FOREIGN })],
+    ["a setupSafe that installs a validator", enc.safe7579Setup(bid, { validators: [{ module: FOREIGN, initData: "0x" }] })],
+    ["a setupSafe that installs an executor", enc.safe7579Setup(bid, { executors: [{ module: FOREIGN, initData: "0x" }] })],
+    ["a setupSafe that installs a fallback", enc.safe7579Setup(bid, { fallbacks: [{ module: FOREIGN, initData: "0x" }] })],
+    ["a setupSafe that installs a hook", enc.safe7579Setup(bid, { hooks: [{ module: FOREIGN, initData: "0x" }] })],
+    ["a setupSafe that runs a non-7579 execute", enc.safe7579Setup(bid, { callData: enc.executeBatchTuple(bid) })],
+    ["a setupSafe that runs nothing", enc.safe7579Setup(bid, { callData: "0x" })],
+    ["a setupSafe inside a setupSafe", enc.safe7579Setup(bid, { callData: enc.safe7579Setup(bid) })],
+    ["a setupSafe that runs an ERC-7579 delegatecall", enc.safe7579Setup(bid, { callData: enc.erc7579Single(bid[0]!, mode("0xff")) })],
+    ["a setupSafe that runs a Kernel executeUserOp prefix", enc.safe7579Setup(bid, { callData: concat(["0x8dd7712f", enc.erc7579Batch(bid)]) })],
   ];
 
   it.each(refused)("refuses %s", (_name, data) => {
@@ -237,6 +299,8 @@ describe("POST /api/paymaster forwarding", () => {
 
     const safe7579 = enc.erc7579Batch(bidCalls());
     expect((await h.post(stub(safe7579))).json.result).toEqual(STUB);
+    expect((await h.post(stub(enc.safe7579Setup(bidCalls())))).json.result).toEqual(STUB);
+    h.upstream.splice(1, 1);
     const estimate = await h.post(rpc("eth_estimateUserOperationGas", [{ ...userOp(safe7579), ...STUB }, EP7]));
     expect(estimate.json.result).toEqual(STUB);
     expect(h.upstream[2]!.body).toMatchObject({ method: "eth_estimateUserOperationGas", params: [{ ...userOp(safe7579), ...STUB }, EP7] });
@@ -293,6 +357,7 @@ describe("POST /api/paymaster refusals", () => {
     ["an auction the API does not list", stub(enc.executeBatchTuple(bidCalls(FOREIGN))), ERRORS.refused],
     ["a value transfer to our own contract", stub(enc.execute({ to: TUSDC, value: 1n, data: "0x" })), ERRORS.refused],
     ["a value transfer inside a Safe MultiSend", stub(enc.safeMultiSend([{ to: TUSDC, value: 5n, data: "0x" }])), ERRORS.refused],
+    ["a foreign target inside a new Safe7579's setupSafe", stub(enc.safe7579Setup([...bidCalls(), { to: FOREIGN, value: 0n, data: "0x" }])), ERRORS.refused],
     ["undecodable callData", stub("0xdeadbeefcafe"), ERRORS.refused],
     ["empty callData", stub("0x"), ERRORS.refused],
     ["the wrong chain", stub(enc.executeBatchTuple(bidCalls()), { chainId: "0x1" }), ERRORS.wrongChain],
