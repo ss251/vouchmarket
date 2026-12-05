@@ -18,6 +18,8 @@ import {
   requireHex,
   requireString,
 } from "./http.ts";
+import { permissionHandlers } from "./permissionRoutes.ts";
+import type { PermissionService } from "./permissions.ts";
 import type { Preparer } from "./preparer.ts";
 import { matches, parseEventFilter } from "./stream.ts";
 import type { MarketStore } from "./store.ts";
@@ -26,6 +28,8 @@ export interface Deps {
   store: MarketStore;
   bus: EventBus;
   preparer: Preparer | undefined;
+  /** Principal-granted agent permissions; absent without a chain. */
+  permissions?: PermissionService | undefined;
   clock: Clock;
   scheduler: Scheduler;
   /** The parent name of the fleet, such as `vouchmarket.eth`. */
@@ -421,7 +425,7 @@ export interface Route {
   handle: Handler;
 }
 
-export const routes: Route[] = handlers.map((h) => ({ method: h.method, segments: h.path.split("/").filter(Boolean), handle: h.handle }));
+export const routes: Route[] = [...handlers, ...permissionHandlers].map((h) => ({ method: h.method, segments: h.path.split("/").filter(Boolean), handle: h.handle }));
 
 export type Match = { kind: "route"; route: Route; params: Record<string, string> } | { kind: "none" };
 

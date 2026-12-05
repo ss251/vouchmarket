@@ -6,6 +6,7 @@ import { LOCALHOST_ORIGINS } from "./config.ts";
 import type { EventBus } from "./events.ts";
 import { json, normalizeAgentName } from "./http.ts";
 import { handleMcp, type Dispatch } from "./mcp.ts";
+import type { PermissionService } from "./permissions.ts";
 import type { Preparer } from "./preparer.ts";
 import { RateLimiter } from "./ratelimit.ts";
 import { matchRoute, pathMethods } from "./routes.ts";
@@ -18,6 +19,7 @@ export interface ServerOptions {
   bus: EventBus;
   /** Without one, the prepare and submit routes answer 503 unavailable. */
   preparer?: Preparer;
+  permissions?: PermissionService;
   clock?: Clock;
   scheduler?: Scheduler;
   /** 0 picks a free port. */
@@ -64,7 +66,7 @@ const SWEEP_INTERVAL_MS = 60_000;
 export function createHandler(options: ServerOptions): { handle(req: Request, clientIp: string): Promise<Response>; stop(): void } {
   const clock = options.clock ?? systemClock;
   const scheduler = options.scheduler ?? intervalScheduler;
-  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
+  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, permissions: options.permissions, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
   const limiter = new RateLimiter(clock, options.rateLimit?.ratePerSecond, options.rateLimit?.burst);
   const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));

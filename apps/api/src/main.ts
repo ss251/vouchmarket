@@ -9,6 +9,7 @@ import { loadConfig } from "./config.ts";
 import { loadDeployments } from "./deployments.ts";
 import { RingEventBus } from "./events.ts";
 import { Indexer } from "./indexer.ts";
+import { permissionServiceFromEnv } from "./permissions.ts";
 import { IndexerRunner } from "./runner.ts";
 import { SignalPoller } from "./signals.ts";
 import { startServer } from "./server.ts";
@@ -39,6 +40,7 @@ const server = startServer({
   redact: hide,
   ...(config.clientIpHeader ? { clientIpHeader: config.clientIpHeader } : {}),
   ...(chain && deployments ? { preparer: new ChainPreparer({ chain, store, deployments, clock: systemClock }) } : {}),
+  ...(chain && deployments ? { permissions: permissionServiceFromEnv(process.env, { rpcUrls: config.rpcUrls, store, market: deployments.market, clock: systemClock }) } : {}),
 });
 log(`VouchMarket API listening on ${config.host}:${server.port}`);
 

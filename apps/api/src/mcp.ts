@@ -9,11 +9,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { PERMISSION_TOOLS, registerPermissionTools } from "./permissionTools.ts";
 
 /** Answers one API request in-process: a GET or POST to a /v1 route, as JSON. */
 export type Dispatch = (method: "GET" | "POST", path: string, body?: unknown) => Promise<{ status: number; body: unknown }>;
 
-export const MCP_TOOLS = ["describe", "nav", "holdings", "trades", "refusals", "quote_buy", "quote_sell", "prepare_buy", "prepare_sell"] as const;
+export const MCP_TOOLS = ["describe", "nav", "holdings", "trades", "refusals", "quote_buy", "quote_sell", "prepare_buy", "prepare_sell", ...PERMISSION_TOOLS] as const;
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "an Ethereum address");
@@ -131,6 +132,7 @@ export function mcpServer(label: string, name: string, dispatch: Dispatch): McpS
       },
     );
   }
+  registerPermissionTools(server, label, name, dispatch, answer);
   return server;
 }
 
