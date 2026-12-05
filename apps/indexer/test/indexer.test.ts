@@ -6,8 +6,8 @@ import { alchemySepolia, indexerPollingInterval, indexerRpc, indexerRpcEndpoints
 import { loadDeployments, registriesOf } from "../src/deployments.ts";
 import { readNav, swapEvent } from "../src/nav.ts";
 import { replayRevert } from "../src/replay.ts";
-import { isTransient, RollingLimit, spillover } from "../src/rpc.ts";
-import { createTransport, http, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
+import { endpoint, isTransient, RollingLimit, spillover } from "../src/rpc.ts";
+import { createPublicClient, createTransport, http, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
 
 const root = join(import.meta.dir, "../../..");
 const deployments = loadDeployments({});
@@ -357,5 +357,50 @@ describe("vouch-indexer on Railway", () => {
   test("holds no keys", () => {
     expect(dockerfile).not.toMatch(/KEY|SECRET|TOKEN|\.env|RPC_URL=|postgres:\/\//);
     expect(JSON.stringify(settings)).not.toMatch(/KEY|SECRET|TOKEN|RPC_URL/i);
+  });
+});
+
+describe("an endpoint's key never reaches an error the indexer logs", () => {
+  const KEY = "k3yInThePath0123456789";
+  const answers: Record<string, () => Response> = {
+    "/revert": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: 3, message: "execution reverted", data: "0xdeadbeef" } }),
+    "/429": () => new Response("Too Many Requests", { status: 429 }),
+    "/range": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32600, message: "eth_getLogs is limited to a 10 block range" } }),
+  };
+  const everything = (error: unknown) => {
+    const parts: string[] = [Bun.inspect(error), String(error)];
+    for (let e = error as Record<string, unknown> | undefined, depth = 0; e && depth < 8; e = e["cause"] as typeof e, depth++) parts.push(...["message", "shortMessage", "details", "url", "stack"].map((k) => String(e![k] ?? "")), JSON.stringify(e["metaMessages"] ?? []));
+    return parts.join("\n");
+  };
+  const failure = async (answer: string, method: string) => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => answers[answer]!() });
+    try {
+      const url = `http://127.0.0.1:${server.port}/v2/${KEY}`;
+      await spillover([endpoint(url, 10)], { retries: 0, delayMs: 0 })({ retryCount: 0 } as never).request({ method, params: [] });
+      throw new Error("no error");
+    } catch (error) {
+      return { error, origin: `http://127.0.0.1:${server.port}` };
+    } finally {
+      server.stop(true);
+    }
+  };
+
+  test("a revert, a throttle and a refused span name the endpoint's origin, never the key in its path", async () => {
+    for (const [answer, method] of [["/revert", "eth_call"], ["/429", "eth_blockNumber"], ["/range", "eth_getLogs"]] as const) {
+      const { error, origin } = await failure(answer, method);
+      const text = everything(error);
+      expect([answer, text.includes(KEY)]).toEqual([answer, false]);
+      expect([answer, text.includes(`${origin}/[hidden]`)]).toEqual([answer, true]);
+    }
+  });
+
+  test("the revert keeps its class and data, so a replay still reads the refusal", async () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => answers["/revert"]!() });
+    try {
+      const client = createPublicClient({ transport: indexerRpc({ PONDER_RPC_URLS: `http://127.0.0.1:${server.port}/v2/${KEY}` }) });
+      expect(await replayRevert(client as never, { from: "0x00000000000000000000000000000000000000a1", to: "0x00000000000000000000000000000000000000b2", data: "0x1234", blockNumber: 100n })).toBe("0xdeadbeef");
+    } finally {
+      server.stop(true);
+    }
   });
 });

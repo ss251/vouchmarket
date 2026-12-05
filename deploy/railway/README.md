@@ -56,7 +56,7 @@ railway up --service vouch-indexer --detach --message "indexer main $(git -C <ch
 
 1. Deploy `vouch-api` from a main that has the Ponder source (an older API ignores `INDEXER_SOURCE`), and wait for `vouch-indexer` to report ready (its deployment turns healthy once Ponder's `/ready` answers 200).
 2. Run the parity proof against it (`apps/api/scripts/ponder-parity.ts`, see `apps/indexer/README.md`): every endpoint identical at one pinned block, and `apps/api/scripts/history-check.ts --against <the public API>`: every history point the running API holds equals the indexer's.
-3. `railway variables --service vouch-api --set INDEXER_SOURCE=ponder --set 'PONDER_DATABASE_URL=${{Postgres.DATABASE_URL}}' --set PONDER_SCHEMA=vouch`. Railway redeploys the API; `/v1/ready` stays 503 until its first pass over Ponder's tables ends (seconds), so the previous deployment serves until then.
+3. `railway variables --service vouch-api --set INDEXER_SOURCE=ponder --set 'PONDER_DATABASE_URL=${{Postgres.DATABASE_URL}}' --set PONDER_SCHEMA=vouch`, then `bun deploy/railway/configure.ts` so the service's settings (the 60-minute health-check wait) land with the same deployment. Railway redeploys the API; `/v1/ready` stays 503 until its first pass over Ponder's tables ends (seconds), so the previous deployment serves until then.
 4. Check `/v1/ready`, `/v1/health` and `/v1/market` on the public API, and that the API's log says "Reading chain history from the Ponder indexer's tables".
 
 ### Rollback: one step
@@ -65,7 +65,9 @@ railway up --service vouch-indexer --detach --message "indexer main $(git -C <ch
 railway variables --service vouch-api --set INDEXER_SOURCE=rpc
 ```
 
-Railway redeploys the API with the eth_getLogs indexer it ran before; the previous deployment serves until the new one is ready. Nothing else changes: the indexer and Postgres can keep running, and flipping the variable back to `ponder` cuts over again. The one thing the rollback gives up is history since listing: `/v1/agents/:name/history` comes from the API's own head samples again, which start empty at each deployment, while `nav_sample` keeps every point for the next cut-over.
+Railway redeploys the API with the eth_getLogs indexer it ran before; the previous deployment serves until the new one is ready. The indexer and Postgres keep running, and flipping the variable back to `ponder` cuts over again.
+
+That deployment re-reads the chain from the first block: the rpc indexer keeps its ledger in memory and has no checkpoint to resume from. It takes about 20 minutes for the ~123,000 blocks from 12264397 to today, growing about 1% an hour. The service's health check waits 60 minutes for it (`healthcheckTimeout`: 3600, applied by `bun deploy/railway/configure.ts`), because the API answers `/v1/ready` 200 only when its first pass ends and Railway keeps the previous deployment in front until then. If a rollback misses even that window, the previous deployment stays; re-running the same command tries again. The one thing the rollback gives up is history since listing: `/v1/agents/:name/history` comes from the API's own head samples again, which start empty at each deployment, while `nav_sample` keeps every point for the next cut-over.
 
 ## Live stream
 

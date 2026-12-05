@@ -272,6 +272,25 @@ describe("NAV history from the indexer's samples", () => {
     ]);
   });
 
+  test("a pass serves the history built from the chain's samples, point for point from the pool's block, not one head sample", async () => {
+    const store = new MemoryMarketStore();
+    /** The reads a build makes of the auction and the treasury's cash, on top of readsOnly's: enough for an IPO price and a tSPY baseline. */
+    const auctionReads: Record<string, unknown> = { startBlock: 100n, endBlock: 105n, floorPrice: 1n, tickSpacing: 200n, totalSupply: 10_000n * 10n ** 18n, totalCleared: 400n * 10n ** 18n, currencyRaised: 500_000_000n, clearingPrice: 2n ** 96n, isGraduated: true, requiredCurrencyRaised: 0n, balanceOf: 0n };
+    const rpc = { ...readsOnly(), receipt: async (h: Hex) => RECEIPTS[h] ?? { status: "success" as const, blockNumber: 107n, logs: [] }, read: async (call: { functionName: string }) => (call.functionName in auctionReads ? auctionReads[call.functionName] : reads(call as never)) };
+    const rows = memoryRows();
+    const samples = [nav(109n, 1_000_000n, 500_000_000n), nav(110n, 1_020_000n, 505_000_000n)];
+    rows.navSamples = async (q: { fromBlock: bigint; toBlock: bigint }) => samples.filter((n) => inRange(n.blockNumber, q.fromBlock, q.toBlock));
+    const chain = ponderChain({ rpc: rpc as never, rows, chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT });
+    const withSpy = parseDeployments({ market: { VouchMarket: MARKET, CharterSettlement: SETTLEMENT, VouchPriceFeed: FEED, PoolManager: POOLS, tUSDC: USDC, tNVDA: NVDA, tSPY: NVDA }, ens: { contracts: { "AgentResolver:momentum": "0x00000000000000000000000000000000000000b7" }, names: { [NAME]: { node: NODE, registry: "0x00000000000000000000000000000000000000b8", tokenId: "1" } }, transactions: [{ block: "100" }] } });
+    const indexer = new Indexer({ chain, deployments: withSpy, store, bus: new RingEventBus(), clock: new ManualClock() });
+    await indexer.tick().catch(() => undefined);
+    const history = await store.history(NAME as never, "all");
+    expect(history.points).toEqual([
+      { time: at(109), navPerShareUsd: usd(1_000_000n), sharePriceUsd: null, spyIndex: usd((1_250_000n * 500_000_000n) / 180_000_000n) },
+      { time: at(110), navPerShareUsd: usd(1_020_000n), sharePriceUsd: null, spyIndex: usd((1_250_000n * 505_000_000n) / 180_000_000n) },
+    ]);
+  });
+
   test("is empty until the listing's pool opens, and the same from a fresh indexer over the same samples, as after a restart", async () => {
     const fresh = () => new Indexer({ chain: ponderChain({ rpc: readsOnly(), rows: memoryRows(), chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT }), deployments, store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() }) as unknown as Internals;
     const a = fresh();

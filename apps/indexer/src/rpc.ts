@@ -44,6 +44,32 @@ export class RollingLimit {
 export interface Endpoint {
   transport: Transport;
   limit: RollingLimit;
+  /** The endpoint's URL, hidden from every error the transport throws: a provider key can sit in its path. */
+  url?: string;
+}
+
+/** An endpoint URL as errors may show it: its origin, with the path and query that can carry a key hidden. */
+export const shownUrl = (url: string): string => {
+  try {
+    const u = new URL(url);
+    return u.pathname === "/" && !u.search ? u.origin : `${u.origin}/[hidden]`;
+  } catch {
+    return "[hidden]";
+  }
+};
+
+/**
+ * Replaces each URL in an error and its causes with `shownUrl`, in place, so the error keeps its class, code and
+ * revert data. viem writes the request URL into an error's message ("URL: ..."), and Ponder logs that message.
+ */
+export function hideUrls<T>(error: T, urls: readonly string[]): T {
+  if (urls.length === 0) return error;
+  const hide = (text: string) => urls.reduce((t, u) => t.split(u).join(shownUrl(u)), text);
+  for (let e = error as Record<string, unknown> | null | undefined, depth = 0; e && typeof e === "object" && depth < 8; e = e["cause"] as typeof e, depth++) {
+    for (const key of ["message", "shortMessage", "details", "url", "stack"]) if (typeof e[key] === "string") e[key] = hide(e[key] as string);
+    if (Array.isArray(e["metaMessages"])) e["metaMessages"] = (e["metaMessages"] as unknown[]).map((m) => (typeof m === "string" ? hide(m) : m));
+  }
+  return error;
 }
 
 /**
@@ -57,6 +83,7 @@ export interface Endpoint {
  */
 export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: number; sleep?: (ms: number) => Promise<void> }): Transport {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const urls = endpoints.flatMap((e) => (e.url ? [e.url] : []));
   return ({ chain, timeout }) => {
     const live = endpoints.map((e) => ({ limit: e.limit, request: e.transport({ chain, retryCount: 0, timeout }).request }));
     return createTransport({
@@ -79,6 +106,7 @@ export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: 
             try {
               return await live[i]!.request(args);
             } catch (error) {
+              hideUrls(error, urls);
               if (isTransient(error)) last = error;
               else if (args.method === "eth_getLogs") (refused = error), refusedBy.add(i);
               else throw error;
@@ -94,4 +122,4 @@ export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: 
 }
 
 /** An HTTP endpoint behind its own rate limit. */
-export const endpoint = (url: string, perSecond: number): Endpoint => ({ transport: http(url, { retryCount: 0, timeout: 30_000 }), limit: new RollingLimit(perSecond) });
+export const endpoint = (url: string, perSecond: number): Endpoint => ({ transport: http(url, { retryCount: 0, timeout: 30_000 }), limit: new RollingLimit(perSecond), url });
