@@ -1,14 +1,15 @@
 import { createServer, type ServerResponse } from "node:http";
 import { ApiError, fixtureGet } from "../lib/api";
 import type { Bid, Ipo, MarketEvent, Portfolio, Price, Trade } from "../lib/api-types";
-import { DEMO_HOLDER, fxApprovals, fxIpos, fxTrades } from "../lib/fixtures";
+import { DEMO_HOLDER, fxAgents, fxApprovals, fxIpos, fxTrades } from "../lib/fixtures";
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, hexToBytes, namehash, parseAbi, zeroAddress, type Address, type Hex } from "viem";
 import { UNIVERSAL_RESOLVER, registrationKey } from "../lib/ens-live";
 import type { Agent } from "../lib/api-types";
 
 // A stand-in for the VouchMarket API on :18791: GETs answer from the fixtures, prepare routes return
 // canned transactions, so the dashboard's write flows run end to end against a stub wallet. The /__ routes
-// let a test push a trade onto the stream, refuse the stream, or make the demo holder's bids claimable.
+// let a test push a trade onto the stream, send one record several times, refuse the stream, or make the demo
+// holder's bids claimable.
 const port = Number(process.env.MOCK_API_PORT ?? 18791);
 const USDC = "0x240b0316Df57887DBBE58b586508b19e633a14aa";
 const tx = (step: string, description: string) => ({ step, description, to: USDC, data: "0x095ea7b3", value: "0" });
@@ -39,8 +40,8 @@ function registerGrant(b: Record<string, string>): MockGrant {
 
 const state = { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [] as MarketEvent[], trades: [] as Trade[], clients: new Set<ServerResponse>() };
 
-function push(type: MarketEvent["type"], agent: string, data: unknown): MarketEvent {
-  const event = { seq: 4200 + state.emitted.length, type, time: asOf().time, agent, data } as MarketEvent;
+function push(type: MarketEvent["type"], agent: string, data: unknown, time = asOf().time): MarketEvent {
+  const event = { seq: 4200 + state.emitted.length, type, time, agent, data } as MarketEvent;
   state.emitted.push(event);
   for (const c of state.clients) c.write(`id: ${event.seq}\nevent: ${type}\ndata: ${JSON.stringify(event)}\n\n`);
   return event;
@@ -57,6 +58,33 @@ function emitIpo(status: Ipo["status"]): MarketEvent {
   const base = fxIpos(Date.now())[0];
   const ended = status === "ended";
   return push("ipo", "ai-bull.vouchmarket.eth", { ...base, agent: "ai-bull.vouchmarket.eth", status, clearingPriceUsd: ended ? "1.139800" : base.floorPriceUsd, soldShares: ended ? base.sharesForSale : "0", soldPct: ended ? 100 : 0, raisedUsd: ended ? "9000.000000" : "0.000000", bidders: ended ? 3 : 0 });
+}
+
+// What production sent on 5 Dec 2026: a delisting again as holders redeem, one liquidation sale from two logs of
+// one transaction, and a listing from both the fleet and a re-index that stamped the IPO with the time it ran.
+function emitRepeats(): MarketEvent[] {
+  const now = Date.now();
+  const at = (min: number) => new Date(now - min * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const momentum = "momentum.vouchmarket.eth";
+  const delisting = fxAgents(now).find((a) => a.name === momentum)!.delisting!;
+  const redeemed = (holdersPaid: number, paidUsd: string) => push("delisting", momentum, { ...delisting, redemption: { ...delisting.redemption!, holdersPaid, paidUsd } }, at(20 - holdersPaid));
+  const hash = "0xf7e05313c13e86332ea17ee119efeaf914f812b7617a3cc9f5fa1dae00bcc663";
+  const base = fxTrades(now).find((t) => t.agent === momentum && t.status === "filled") as Trade;
+  const sale = (log: number, path: Trade["path"], reason: string): Trade => ({
+    ...base, id: `${hash}:${log}`, side: "sell", symbol: "tCOIN", quantity: "21.348257702297573035", notionalUsd: "1980.581282", fillPriceUsd: "92.774844",
+    path, status: "filled", reason, realMarket: null, tx: { hash, block: 12270845, url: `https://sepolia.etherscan.io/tx/${hash}` }, time: at(120),
+  });
+  const sales = [sale(299, "auto", "Sold 21.3483 tCOIN for 1,980.58 USDC at 92.77."), sale(300, "liquidation", "The guardian sold the whole tCOIN balance after delisting.")];
+  state.trades.unshift(...sales);
+  const fedwatch = "fedwatch.vouchmarket.eth";
+  const ipo = fxIpos(now)[0];
+  return [
+    redeemed(13, "7016.000000"),
+    redeemed(14, "7400.000000"),
+    ...sales.map((t) => push("trade", momentum, t, t.time)),
+    push("fleet", fedwatch, { kind: "listed", name: fedwatch, previous: null }, at(300)),
+    push("ipo", fedwatch, { ...ipo, agent: fedwatch, status: "listed", soldShares: ipo.sharesForSale, soldPct: 100 }),
+  ];
 }
 
 function stream(res: ServerResponse, after: number) {
@@ -87,7 +115,8 @@ function withState(path: string, body: { data: unknown }): unknown {
   if (state.erc8004Inactive && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, erc8004: { ...(data.erc8004 as object), active: false, url: "https://8004scan.io/agents/sepolia/11530" } } };
   if (state.noErc8004 && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, erc8004: null } };
   if (state.noSharePrice && url.pathname === "/v1/agents/ai-bull") return { ...body, data: { ...data, sharePriceUsd: null, premiumPct: null } };
-  if (url.pathname === "/v1/agents/ai-bull/trades") return { ...body, data: [...state.trades, ...(body.data as Trade[])] };
+  const trades = url.pathname.match(/^\/v1\/agents\/([^/]+)\/trades$/);
+  if (trades) return { ...body, data: [...state.trades.filter((t) => t.agent === `${trades[1]}.vouchmarket.eth`), ...(body.data as Trade[])] };
   if (url.pathname === "/v1/events") {
     const types = url.searchParams.get("types")?.split(",");
     const after = Number(url.searchParams.get("after") ?? 0);
@@ -125,6 +154,7 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
   "/__state": (b) => Object.assign(state, b) && {},
   "/__emit": () => emitTrade(),
   "/__emit-ipo": (b) => emitIpo(b.status as Ipo["status"]),
+  "/__emit-repeats": () => emitRepeats(),
   "/v1/ipos/momentum-v2/bids/prepare": (b) => ({ chainId: 11155111, transactions: [tx("approve", "Let the auction take your USDC."), tx("bid", `Bid ${b.budgetUsd} USDC.`)], quote: { clearingPriceUsd: "1.020000", estimatedShares: "490.19", estimatedSpendUsd: "500.000000", fillsAtCurrentPrice: true } }),
   "/v1/agents/ai-bull/quote": (b) => ({ quoteId: "q_test", agent: "ai-bull.vouchmarket.eth", side: b.side, inUsd: "250.000000", outShares: "196.62", priceUsd: "1.271500", navPerShareUsd: "1.244000", premiumPct: 2.21, priceImpactPct: 0.08, minOut: b.side === "sell" ? "126.48" : "195.64", route: "Uniswap v4 AI-BULL/USDC", expiresAt: new Date(Date.now() + 30_000).toISOString().replace(/\.\d{3}Z$/, "Z"), permit: { domain: { name: "Permit2" }, types: { PermitSingle: [{ name: "spender", type: "address" }] }, primaryType: "PermitSingle", message: { spender: USDC } }, approval: null }),
   "/v1/swaps/prepare": () => ({ chainId: 11155111, transactions: [tx("swap", "Swap AI-BULL on its v4 pool.")], quote: {} }),

@@ -16,6 +16,7 @@ import { TradeRow } from "@/components/TradeRow";
 import { AgentMark, Card, Change, DemoNote, ExtLink, Pill, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase, getOrNull } from "@/lib/api";
 import { primaryNames } from "@/lib/ens-live";
+import { dedupeFills } from "@/lib/feed";
 import type { Agent, AgentStatus, Ipo } from "@/lib/api-types";
 import { fmtCompactUsd, fmtDate, fmtNum, fmtSharePrice, fmtUsd } from "@/lib/format";
 import { n, ticker } from "@/lib/num";
@@ -165,7 +166,8 @@ export default async function AgentPage({ params }: Props) {
 
   const [h1d, h7d, hall, trades] = await Promise.all([api.history(a.label, "1d"), api.history(a.label, "7d"), api.history(a.label, "all"), api.trades(a.label)]);
   const delisted = a.delisting;
-  const refusedCount = trades.data.filter((t) => t.status === "refused" || t.status === "denied").length;
+  const tradeList = dedupeFills(trades.data);
+  const refusedCount = tradeList.filter((t) => t.status === "refused" || t.status === "denied").length;
 
   return (
     <>
@@ -215,7 +217,7 @@ export default async function AgentPage({ params }: Props) {
           <section>
             <SectionTitle aside={refusedCount ? <span className="text-guard">{refusedCount} refused on-chain</span> : undefined}>Trades and refusals</SectionTitle>
             <Card className="px-4 sm:px-5">
-              {trades.data.length ? <ul className="divide-y divide-line">{trades.data.map((t) => <TradeRow key={t.id + t.status} t={t} showAgent={false} />)}</ul> : <p className="py-5 text-[14px] text-muted">No trades yet.</p>}
+              {tradeList.length ? <ul className="divide-y divide-line">{tradeList.map((t) => <TradeRow key={t.id + t.status} t={t} showAgent={false} />)}</ul> : <p className="py-5 text-[14px] text-muted">No trades yet.</p>}
             </Card>
           </section>
           <Strategy a={a} />
