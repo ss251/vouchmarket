@@ -143,28 +143,23 @@ export class Faucet {
     const last = this.byAddress.get(to);
     if (last !== undefined && t - last < DAY) return { status: 429, body: { error: "This wallet already got test USDC today. Try again tomorrow." } };
     const network = networkOf(ip);
-    let allowed: boolean;
-    try {
-      allowed = await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t);
-    } catch {
-      return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
-    }
-    if (!allowed) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
     const amount = parseUnits(DRIP, DECIMALS);
     try {
       const held = await this.chain.balanceOf(to);
       if (held >= amount) return { status: 409, body: { error: `This wallet already holds ${Number(formatUnits(held, DECIMALS)).toLocaleString("en-US")} test USDC.` } };
       const [cost, eth] = await Promise.all([this.chain.estimateCost(to, amount), this.chain.ethBalance()]);
       if (eth < cost + ETH_FLOOR) return { status: 503, body: { error: "The faucet is out of Sepolia ETH for gas. Tell the VouchMarket team." } };
-      // The hourly cap counts drips, so it is spent only once there is a drip to send: a request for a wallet that
-      // already holds test USDC, or one that arrives while the faucet is out of gas, leaves the hour alone.
-      let withinHour: boolean;
+      // Both windows count drips, so each is spent only once there is a drip to send: a request for a wallet that
+      // already holds test USDC, or one that arrives while the faucet is out of gas, leaves them alone. Counting
+      // attempts here instead would let three cheap requests lock out every real visitor behind one NAT or carrier.
+      let windows: [boolean, boolean];
       try {
-        withinHour = await this.counters.take("faucet:hour", this.cap, HOUR, t);
+        windows = [await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t), await this.counters.take("faucet:hour", this.cap, HOUR, t)];
       } catch {
         return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
       }
-      if (!withinHour) return { status: 429, body: { error: "The faucet has given out its test USDC for this hour. Try again later." } };
+      if (!windows[0]) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
+      if (!windows[1]) return { status: 429, body: { error: "The faucet has given out its test USDC for this hour. Try again later." } };
       const hash = await this.chain.transfer(to, amount);
       this.byAddress.set(to, t);
       return { status: 200, body: { hash, amount: Number(DRIP).toLocaleString("en-US"), token: TUSDC } };

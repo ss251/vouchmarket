@@ -236,3 +236,85 @@ describe("finding 12: the hourly cap counts drips, not requests", () => {
     expect((await f.drip(addr(PER_HOUR + 1), v6(PER_HOUR + 1))).status).toBe(429);
   });
 });
+
+describe("finding 13: the per-network window counts drips, not attempts", () => {
+  const addr = (i: number) => getAddress(`0x${i.toString(16).padStart(40, "0")}`);
+  const NAT = "203.0.113.44";
+
+  it("FIR-139's repro: 25 requests for funded wallets from one IP do not lock out the real visitor behind it", async () => {
+    const funded = new Set<number>();
+    for (let i = 1; i <= 25; i++) funded.add(i);
+    const c = chain({ balanceOf: vi.fn(async (a: string) => (funded.has(Number(BigInt(a))) ? 1_000_000_000n : 0n)) });
+    const f = new Faucet(c);
+    const codes = [];
+    for (let i = 1; i <= 25; i++) codes.push((await f.drip(addr(i), NAT)).status);
+    expect(codes).toEqual(Array(25).fill(409));
+    expect((await f.drip(addr(99), NAT)).status).toBe(200);
+    expect(c.transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it("still stops a fourth real drip from one network in the hour", async () => {
+    const f = new Faucet(chain());
+    const codes = [];
+    for (let i = 1; i <= 4; i++) codes.push((await f.drip(addr(i), NAT)).status);
+    expect(codes).toEqual([200, 200, 200, 429]);
+    expect((await f.drip(addr(50), NAT)).body.error).toMatch(/Three wallets funded from here/);
+  });
+
+  it("spends neither window when the faucet is out of gas", async () => {
+    const c = chain({ ethBalance: vi.fn(async () => 1000n) });
+    const f = new Faucet(c);
+    for (let i = 1; i <= 5; i++) expect((await f.drip(addr(i), NAT)).status).toBe(503);
+    c.ethBalance = vi.fn(async () => 10n ** 18n);
+    expect((await f.drip(addr(9), NAT)).status).toBe(200);
+  });
+});
+
+describe("finding 13: one hourly cap across instances", () => {
+  const addr = (i: number) => getAddress(`0x${i.toString(16).padStart(40, "0")}`);
+  /** The two commands RedisCounters sends, with Upstash's semantics: INCR counts, PEXPIRE NX sets the TTL once. */
+  const upstash = () => {
+    const store = new Map<string, { n: number; expires: number | null }>();
+    const fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const [incr, expire] = JSON.parse(String(init?.body)) as [["INCR", string], ["PEXPIRE", string, string, "NX"]];
+      const key = incr[1];
+      const entry = store.get(key) ?? { n: 0, expires: null };
+      entry.n += 1;
+      if (entry.expires === null) entry.expires = Date.now() + Number(expire[2]);
+      store.set(key, entry);
+      return Response.json([{ result: entry.n }, { result: 1 }]);
+    }) as unknown as typeof globalThis.fetch;
+    return { fetch, store };
+  };
+
+  it("holds the cap when two serverless instances share the store", async () => {
+    const store = upstash();
+    const env = { KV_REST_API_URL: "https://kv.test", KV_REST_API_TOKEN: "tok" };
+    const a = new Faucet(chain(), () => Date.parse("2026-12-05T12:00:00Z"), countersFrom(env, store.fetch), 4);
+    const b = new Faucet(chain(), () => Date.parse("2026-12-05T12:00:00Z"), countersFrom(env, store.fetch), 4);
+    const codes = [];
+    for (let i = 1; i <= 3; i++) codes.push((await a.drip(addr(i), `2001:dba:${i}:1::1`)).status);
+    codes.push((await b.drip(addr(4), "2001:dba:4:1::1")).status);
+    codes.push((await b.drip(addr(5), "2001:dba:5:1::1")).status);
+    expect(codes).toEqual([200, 200, 200, 200, 429]);
+    expect((await b.drip(addr(7), "2001:dba:7:1::1")).body.error).toMatch(/given out its test USDC for this hour/);
+  });
+
+  it("holds the per-network window across instances too", async () => {
+    const store = upstash();
+    const env = { UPSTASH_REDIS_REST_URL: "https://kv.test", UPSTASH_REDIS_REST_TOKEN: "tok" };
+    const a = new Faucet(chain(), () => Date.parse("2026-12-05T12:00:00Z"), countersFrom(env, store.fetch));
+    const b = new Faucet(chain(), () => Date.parse("2026-12-05T12:00:00Z"), countersFrom(env, store.fetch));
+    expect((await a.drip(addr(1), "2001:dbb:1:1::1")).status).toBe(200);
+    expect((await b.drip(addr(2), "2001:dbb:1:1::9")).status).toBe(200);
+    expect((await a.drip(addr(3), "2001:dbb:1:1::a")).status).toBe(200);
+    expect((await b.drip(addr(4), "2001:dbb:1:1::b")).status).toBe(429);
+  });
+
+  it("falls back to this instance's own memory when no store is configured", async () => {
+    const f = new Faucet(chain(), Date.now, countersFrom({}), 2);
+    expect((await f.drip(addr(1), "2001:dbc:1:1::1")).status).toBe(200);
+    expect((await f.drip(addr(2), "2001:dbc:2:1::1")).status).toBe(200);
+    expect((await f.drip(addr(3), "2001:dbc:3:1::1")).status).toBe(429);
+  });
+});
