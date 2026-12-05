@@ -1,7 +1,7 @@
 // ERC-7579 execution encodings, the ERC-7710 redemption, and the one transaction a session account
 // sends to buy shares with a principal's permission.
 
-import { concatHex, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, type Address, type Hex } from "viem";
+import { concatHex, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodePacked, erc20Abi, getAddress, hexToBigInt, size, slice, type Address, type Hex } from "viem";
 import { delegationManagerAbi } from "./delegation.ts";
 
 export interface Execution {
@@ -28,6 +28,19 @@ export function encodeBatchExecution(es: readonly Execution[]): Hex {
 /** `redeemDelegations` for one permission and one call made from the principal's account. */
 export function redeemCalldata(context: Hex, call: Execution): Hex {
   return encodeFunctionData({ abi: delegationManagerAbi, functionName: "redeemDelegations", args: [[context], [SINGLE_DEFAULT_MODE], [encodeSingleExecution(call)]] });
+}
+
+/**
+ * Reads back a `redeemCalldata` call: which permission it redeems and the one call the principal's account
+ * will make under it, so an agent can check what it is about to let the DelegationManager do.
+ */
+export function readRedemption(data: Hex): { contexts: readonly Hex[]; execution: Execution } {
+  const [contexts, modes, executions] = decodeFunctionData({ abi: delegationManagerAbi, data }).args as [readonly Hex[], readonly Hex[], readonly Hex[]];
+  if (contexts.length !== 1 || executions.length !== 1) throw new Error("The redemption is not one permission and one call.");
+  if (modes[0] !== SINGLE_DEFAULT_MODE) throw new Error("The redemption is not a single default-mode call.");
+  const packed = executions[0]!;
+  if (size(packed) < 52) throw new Error("The redemption's call is too short to hold a target and a value.");
+  return { contexts, execution: { target: getAddress(slice(packed, 0, 20)), value: hexToBigInt(slice(packed, 20, 52)), callData: slice(packed, 52) } };
 }
 
 /** The call the principal's account makes under an ERC-20 permission: a plain `transfer`. */

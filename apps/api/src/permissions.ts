@@ -176,6 +176,8 @@ export interface PermissionRecords {
   list(): PermissionRecord[];
   get(id: Hex): PermissionRecord | undefined;
   put(record: PermissionRecord): void;
+  /** Drops a record the chain can no longer redeem, so dead grants never crowd out live ones. */
+  delete(id: Hex): void;
 }
 
 export class MemoryPermissionRecords implements PermissionRecords {
@@ -188,6 +190,9 @@ export class MemoryPermissionRecords implements PermissionRecords {
   }
   put(record: PermissionRecord) {
     this.byId.set(record.id.toLowerCase(), record);
+  }
+  delete(id: Hex) {
+    this.byId.delete(id.toLowerCase());
   }
 }
 
@@ -231,6 +236,8 @@ export interface PermissionServiceOptions {
   agents?: PermissionAgent[];
   /** How long a grant's on-chain state is reused before it is read again. */
   statusTtlMs?: number;
+  /** How many grants the store holds; the default is the production cap. */
+  maxRecords?: number;
 }
 
 interface LiveState {
@@ -336,13 +343,16 @@ export class PermissionService {
       throw badRequest("context", "MetaMask's own caveats must not carry arguments: its enforcers ignore them.");
     }
     if (terms.redeemers && !terms.redeemers.some((r) => same(r, delegation.delegate))) throw badRequest("context", "The session account is not among the permission's redeemers.");
-    if (this.records.list().length >= MAX_RECORDS) throw new ApiException("unavailable", "This API holds no room for more permissions.");
-    const stored = this.records.list();
+    // Dead grants never crowd out live ones: the store drops what the chain can no longer redeem first, and
+    // the per-principal and per-session limits count only grants that are still live.
+    if (this.records.list().length >= (this.o.maxRecords ?? MAX_RECORDS)) this.evictDead();
+    if (this.records.list().length >= (this.o.maxRecords ?? MAX_RECORDS)) throw new ApiException("unavailable", "This API holds no room for more permissions.");
+    const stored = this.records.list().filter((r) => !this.dead(r));
     if (stored.filter((r) => this.named(r, "principal") && same(this.named(r, "principal")!, delegation.delegator)).length >= MAX_GRANTS_PER_PRINCIPAL) {
-      throw badRequest("context", `A principal may register at most ${MAX_GRANTS_PER_PRINCIPAL} permissions.`);
+      throw badRequest("context", `A principal may register at most ${MAX_GRANTS_PER_PRINCIPAL} live permissions.`);
     }
     if (stored.filter((r) => this.named(r, "session") && same(this.named(r, "session")!, delegation.delegate)).length >= MAX_GRANTS_PER_SESSION) {
-      throw badRequest("context", `A session account may hold at most ${MAX_GRANTS_PER_SESSION} permissions.`);
+      throw badRequest("context", `A session account may hold at most ${MAX_GRANTS_PER_SESSION} live permissions.`);
     }
     if (agentName !== null) await this.agentNamed(agentName);
     await this.verifySignature(delegation);
@@ -352,6 +362,35 @@ export class PermissionService {
     const grant = await this.view(record);
     this.records.put(record);
     return grant;
+  }
+
+  /**
+   * Whether the chain can no longer redeem a record: its own expiry has passed, or the revocation it was
+   * read with. A revocation never reverses and an expiry never moves, so a stale read is still true.
+   */
+  private dead(record: PermissionRecord): boolean {
+    const live = this.live.get(record.id);
+    if (live?.revoked) return true;
+    try {
+      const { terms } = this.parse(record);
+      return terms.expiry !== null && this.nowSeconds() >= terms.expiry;
+    } catch {
+      // A context this code cannot read can never be spent through this API either.
+      return true;
+    }
+  }
+
+  /** Drops every dead record, so a full store still takes a live principal's grant. Returns how many went. */
+  private evictDead(): number {
+    let dropped = 0;
+    for (const record of this.records.list()) {
+      if (!this.dead(record)) continue;
+      this.records.delete(record.id);
+      this.live.delete(record.id);
+      dropped++;
+    }
+    if (dropped > 0) console.error(`permissions: dropped ${dropped} expired or revoked record(s) to make room`);
+    return dropped;
   }
 
   /** One of a record's stored fields, decoding the context for a record written before they were stored. */
@@ -535,7 +574,7 @@ export class PermissionService {
       if (e instanceof ApiException && REFUSALS_KEPT.has(e.code)) {
         const latest = this.records.get(record.id) ?? record;
         // Re-read above: a trade synced while the buy was prepared must not be overwritten by this refusal.
-        const refusal: PermissionRefusal = { at: new Date(this.o.clock.now()).toISOString(), agent: agentName, amountUsd: request.amountUsd, code: e.code, reason: e.message };
+        const refusal: PermissionRefusal = { at: new Date(this.o.clock.now()).toISOString(), source: "request", agent: agentName, amountUsd: request.amountUsd, code: e.code, reason: e.message };
         this.records.put({ ...latest, refusals: [refusal, ...(latest.refusals ?? [])].slice(0, 10) });
       }
       throw e;
