@@ -28,8 +28,8 @@ export function WalletButton() {
   }, [account]);
   if (account) {
     return (
-      <Link href={`/portfolio?address=${account}`} title={account} className="inline-flex h-9 items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
-        {name ?? shortHex(account)}
+      <Link href={`/portfolio?address=${account}`} title={account} className="inline-flex h-9 min-w-0 max-w-[16rem] items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
+        <span className="truncate">{name ?? shortHex(account)}</span>
       </Link>
     );
   }

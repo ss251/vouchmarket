@@ -117,6 +117,7 @@ test("phone width keeps the nav and the refusals readable", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/agents/ai-bull");
   await expect(page.getByRole("navigation", { name: "Main" }).last()).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "principal.vouchmarket.eth" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.getByText("Price outside the band")).toBeVisible();
@@ -226,7 +227,8 @@ test("an agent with no ERC-8004 entry shows no registry link", async ({ page, re
 
 test("primary names stand in for addresses in Who can do what, the portfolio and the wallet chip", async ({ page }) => {
   await page.goto("/agents/ai-bull");
-  await expect(page.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  await expect(page.getByRole("complementary").getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  await expect(page.getByRole("banner").getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `/portfolio?address=${SPONSOR}`);
   await expect(page.getByRole("link", { name: "ai-bull.vouchmarket.eth" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "sentinel.vouchmarket.eth" })).toHaveAttribute("title", "0xB431A71E6a7BE8eCF537C9c45d185fedeae48Bcf");
   await expect(page.getByText("Treasury", { exact: true }).locator("..").getByRole("link")).toHaveText(/^0x/);
