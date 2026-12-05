@@ -1067,7 +1067,7 @@ function renderPlot(a, dl, nav, floorStr, { steps = [], sale = null } = {}) {
     const payout = !!p.payout;
     svgEl.appendChild(L.svg("circle", { class: "plot-dot plot-dot-" + i, cx: p.x, cy: p.y, r: i === 0 ? 3.2 : 4.2, fill: payout ? "#2f7fe0" : "#6e5cd0" }));
   });
-  const ipo = L.h("span", { class: "plot-label plot-label-ipo", text: "IPO " + L.fixed(pts[0].v, 4) });
+  const ipo = L.h("span", { class: "plot-label plot-label-ipo", text: "LISTING NAV " + L.fixed(pts[0].v, 4) });
   ipo.style.left = "calc(" + pctX(pts[0].x) + " + 12px)";
   ipo.style.top = "calc(" + pctY(pts[0].y) + " - 7px)";
   box.appendChild(ipo);
@@ -1276,7 +1276,7 @@ function renderLeaderboard() {
 function ipoSentence(agents) {
   const text = ipoPriceText(agents);
   if (text === "—") return "";
-  return (text.includes("–") ? "Listed at IPO prices of " : "Each listed at an IPO price of ") + text + ".";
+  return (text.includes("–") ? "Listed at NAVs per share of " : "Each listed at a NAV per share of ") + text + ".";
 }
 
 // The API's leaderboard order: return since listing, highest first, agents with no value last.

@@ -1238,7 +1238,7 @@ function renderBoardMeta(iso, stale) {
   const el = $("boardMeta");
   if (!iso) return;
   const prices = [...new Set([...state.agents.values()].map((a) => (a.ipoPriceUsd == null ? "" : fixed(a.ipoPriceUsd, 3))))];
-  const ipo = prices.length === 1 && prices[0] ? " · IPO PRICE " + prices[0] + " USDC" : "";
+  const ipo = prices.length === 1 && prices[0] ? " · LISTING NAV " + prices[0] + " USDC" : "";
   const time = el.querySelector('[data-f="time"]');
   if (!time) {
     el.innerHTML = '<span data-f="time">' + ist(iso).hm + '</span> IST · <span data-f="date">' + istDate(iso) + "</span>" +
@@ -1496,7 +1496,7 @@ function drawDelistChart(animate) {
   const mark = (p, [x, y]) => {
     if (p.kind === "ipo") {
       return '<g class="dc-mark"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.5" fill="#857984"/>' +
-        '<text x="' + (x + 6).toFixed(1) + '" y="' + (y - 7).toFixed(1) + '" fill="#857984" font-size="9" font-family="JetBrains Mono, monospace">IPO ' + fixed(p.v, 4) + "</text></g>";
+        '<text x="' + (x + 6).toFixed(1) + '" y="' + (y - 7).toFixed(1) + '" fill="#857984" font-size="9" font-family="JetBrains Mono, monospace">LISTING NAV ' + fixed(p.v, 4) + "</text></g>";
     }
     if (p.kind === "trigger") {
       return '<g class="dc-mark"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3" fill="#d77b7c"/>' +
