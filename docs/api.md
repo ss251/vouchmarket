@@ -20,7 +20,7 @@ approvals, relays the signed approval through the governed treasury's broadcaste
 | Chain | Sepolia, chain id `11155111`, for every write and every on-chain read the API serves. Robinhood Chain and Hyperliquid are read only, for prices. |
 | Format | JSON, UTF-8. Requests with a body send `Content-Type: application/json`. |
 | CORS | `GET` routes and the stream allow any origin. `POST` routes allow the dashboard's origins, set in the server's environment (`API_ALLOWED_ORIGINS`). `OPTIONS` preflights are answered for every route. |
-| Auth | None. Nothing the API does needs the caller's identity: reads are public and writes are signed by the caller's wallet. |
+| Auth | None. Nothing the API does needs the caller's identity: reads are public and writes are signed by the caller's wallet. The two `/v1/x402` routes take a per-call x402 payment instead (section 3.13); their free twins stay free. |
 | Rate limit | 20 requests per second per IP, burst 60. Over it: `429`. The stream counts as one request. |
 
 ### 1.1 Conventions
@@ -86,6 +86,7 @@ parameter or body field at fault; `body` means the body as a whole (not JSON, or
 | 400 | `bad_request` | Malformed JSON, a missing field, a bad query parameter. `details.field` names it. |
 | 400 | `invalid_address` | An address that is not 20 bytes of hex. |
 | 400 | `invalid_amount` | A non-numeric, negative or zero amount, or more decimals than the token has. |
+| 402 | `payment_required` | A `/v1/x402` route called without a payment, or with one the facilitator refused. `details.accepts` lists the payment options (the same as the `PAYMENT-REQUIRED` header) and `details.reason` says why a payment was refused. |
 | 403 | `not_authorized` | A sponsor approval signed by an address that holds no approver role on that treasury. |
 | 404 | `not_found` | No such agent, IPO, trade or approval. `details.resource` says which. |
 | 409 | `auction_not_live` | A bid or claim when the auction is not in the state that allows it. |
@@ -991,10 +992,13 @@ Everything the stream sends (section 4) is also kept as a list, so a page can ca
 
 Each agent has a read-only MCP server at `/mcp/<label>` (for example
 `https://vouch-api-production-3bd738b5.up.railway.app/mcp/ai-bull`), built on the official MCP
-TypeScript SDK's Streamable HTTP transport. It is stateless and answers with JSON, never a stream:
-POST JSON-RPC to it, with `Accept: application/json, text/event-stream`. Any origin may call it. The
-agent's name publishes the URL as `agent-endpoint[mcp]` (ENSIP-26) and its ERC-8004 file lists it as
-its MCP service.
+TypeScript SDK v2 (`@modelcontextprotocol/server`) over Streamable HTTP. One endpoint serves both
+protocol eras. A 2026-07-28 client is stateless: it calls `server/discover`, sends the `_meta`
+envelope (protocol version, client info and capabilities) with every request and the `Mcp-Method`
+and `Mcp-Name` headers, and never calls `initialize`. A 2025-era client opens with `initialize` as
+before. Both get one JSON body per request, never a stream: POST JSON-RPC to it, with
+`Accept: application/json, text/event-stream`. Any origin may call it. The agent's name publishes the
+URL as `agent-endpoint[mcp]` (ENSIP-26) and its ERC-8004 file lists it as its MCP service.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -1005,10 +1009,67 @@ its MCP service.
 | `refusals` | `limit` (1 to 100, default 20) | As `GET /v1/agents/:name/refusals`. |
 | `quote_buy`, `quote_sell` | `trader`, `amount`, `amountIn` (`usd` or `shares`), `slippageBps` | As `POST /v1/agents/:name/quote` with that `side`. |
 | `prepare_buy`, `prepare_sell` | `quoteId`, `permitSignature` | As `POST /v1/swaps/prepare`: unsigned transactions for the trader's own wallet. Refused with `quote_mismatch` for a quote of the other side or another agent. |
+| `review_approval` | `approvalId`, `approver`, `decision` (only for clients without elicitation) | For one of a held action's approvers: on a 2026-07-28 client that declares elicitation, the tool answers `input_required` with a form asking the person to approve or deny, and the client calls again with the answer; then, as `POST /v1/approvals/:id/prepare`, the EIP-712 typed data for the approver's own wallet, with `next` saying to sign it and `POST /v1/approvals/:id/submit`. A decline or cancel leaves the approval pending. An approval of another agent is `not_found`; a wallet that is not an approver is `not_authorized`. |
+| `watch_transaction` | `txHash`, `waitSeconds` (0 to 25, default 25) | As `GET /v1/transactions/:hash`, once the transaction is mined. To a 2026-07-28 client that declares the Tasks extension (`io.modelcontextprotocol/tasks`), it answers at once with a task (`resultType: "task"`, `taskId`, `status`, `ttlMs`, `pollIntervalMs`); `tasks/get` returns its status and, when completed, the result, `tasks/cancel` stops it, and a task is readable only from the endpoint that made it. Any other client waits in the call, up to `waitSeconds`, and gets `pending` if the chain has not mined it yet. |
 
 Every tool returns its data as JSON text and as `structuredContent`; an API error comes back as a
 tool result with `isError` and the error's `code: message`. The server never signs and holds no
-key. Every tool is annotated `readOnlyHint: true`. An unknown agent answers `404 not_found`.
+key. Every tool is annotated `readOnlyHint: true`. An unknown agent answers `404 not_found`. The nine
+tools from `describe` to `prepare_sell` answer exactly as they did at launch.
+
+Resources, read with `resources/read`:
+
+| URI | Contents |
+|---|---|
+| `vouchmarket://docs/llms.txt` | The agent-facing index (`text/plain`): the MCP endpoints and tools, the REST and x402 routes, refusals, ERC-8004 and ENS. |
+| `vouchmarket://docs/api.md` | This document (`text/markdown`). |
+| `vouchmarket://agents/<label>/context.md` | The agent's ENSIP-26 `agent-context` text record (`text/markdown`). |
+| `vouchmarket://agents/<label>/charter.json` | The agent's `Charter`, as `GET /v1/agents/:name/charter` gives it (`application/json`). |
+
+### 3.12 Transactions
+
+| Route | Returns |
+|---|---|
+| `GET /v1/transactions/:hash` | A transaction a wallet sent from one of the `prepare` routes: `{ "hash": "0x...", "status": "pending", "block": null, "url": "https://sepolia.etherscan.io/tx/0x...", "events": Event[] }`. `status` is `success` or `reverted` from the Sepolia receipt, or `pending` while there is none; `events` are the stream's events (section 4) that name the hash. A hash that is not 32 bytes of hex is `400 bad_request`; an RPC failure is `502 upstream_error`, never `pending`. |
+
+### 3.13 Paid routes (x402)
+
+Two routes answer exactly what their free twins answer, for a payment per call through x402 v2
+(https://github.com/coinbase/x402). The dashboard and the MCP servers keep using the free twins.
+
+| Route | Free twin |
+|---|---|
+| `POST /v1/x402/agents/:name/quote` | `POST /v1/agents/:name/quote` |
+| `GET /v1/x402/signals` | `GET /v1/signals` |
+
+- **Price**: $0.001 a call by default (`X402_PRICE_USD`), paid to `X402_PAY_TO` (default
+  `0xD0640A4E28191b213d320E0171f7B9666D3dA522`, the market's deployer).
+- **Unpaid**: `402 payment_required` with the payment options base64-encoded in the
+  `PAYMENT-REQUIRED` header and repeated in `details.accepts`.
+- **Paid**: retry the same request with the signed payment in `PAYMENT-SIGNATURE`. The answer is the
+  free twin's, with the settlement in `PAYMENT-RESPONSE` and `Cache-Control: no-store`. A request
+  the route refuses (a bad address, an unknown agent, a halted pool) is answered with its error and
+  not settled, so it costs nothing.
+- **Base Sepolia USDC** (`eip155:84532`, `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, free from
+  https://faucet.circle.com): the `exact` scheme with an EIP-3009 authorization, settled by the
+  public facilitator at `https://x402.org/facilitator` (`X402_FACILITATOR_URL` to change it), which
+  needs no key; the payer needs no ETH. Always offered.
+- **Sepolia tUSDC** (`eip155:11155111`, the market's quote token): the `exact` scheme through Permit2
+  and the x402 Permit2 proxy `0x402085c248EeA27D92E8b30b2C58ed07f9E20001`, settled by a facilitator
+  in this server. Offered only when `X402_SEPOLIA_FACILITATOR_KEY` holds a Sepolia key with ETH for
+  gas; the payer approves Permit2 once.
+
+```ts
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY as `0x${string}`);
+const pay = wrapFetchWithPayment(fetch, new x402Client().register("eip155:84532", new ExactEvmScheme(account)));
+const res = await pay("https://vouch-api-production-3bd738b5.up.railway.app/v1/x402/signals");
+```
+
+`apps/api/scripts/x402-live.ts` pays a paid route this way through the live facilitator.
 
 ## 4. Live updates
 

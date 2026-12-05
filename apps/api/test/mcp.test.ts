@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { MCP_TOOLS } from "../src/mcp.ts";
+import { MCP_TOOLS, MCP_TOOLS_ADDED } from "../src/mcp.ts";
 import type { Preparer } from "../src/preparer.ts";
 import { startTestServer, type TestServer } from "./harness.ts";
 
@@ -32,15 +32,15 @@ afterAll(async () => {
   s.stop();
 });
 
-describe("an agent's MCP endpoint", () => {
+describe("an agent's MCP endpoint, to a 2025-era client (the v1 SDK's Client)", () => {
   test("introduces itself as the agent, on the official SDK's Streamable HTTP transport", () => {
     expect(client.getServerVersion()?.name).toBe("ai-bull.vouchmarket.eth");
     expect(client.getInstructions()).toContain("never signs");
   });
 
-  test("lists exactly the read-only tools", async () => {
+  test("lists exactly the read-only tools: the nine it launched with and the two 2026-07-28 additions", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOLS].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOLS, ...MCP_TOOLS_ADDED].sort());
     expect(tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === false)).toBe(true);
   });
 
@@ -73,6 +73,18 @@ describe("an agent's MCP endpoint", () => {
     expect(text(wrong)).toStartWith("quote_mismatch:");
     const bad = await client.callTool({ name: "quote_sell", arguments: { trader: TRADER, amount: "5", amountIn: "shares", slippageBps: 9000 } });
     expect(bad.isError).toBe(true);
+  });
+
+  test("a hand-written 2025-era POST gets one JSON body, never a stream, as at launch, and no tasks extension", async () => {
+    const rpc = async (body: unknown) => {
+      const r = await fetch(`${s.base}/mcp/ai-bull`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify(body) });
+      expect(r.headers.get("content-type")).toStartWith("application/json");
+      return (await r.json()) as { result: Record<string, unknown> };
+    };
+    const init = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "curl", version: "1" } } });
+    expect(init.result.capabilities).not.toHaveProperty("extensions");
+    const nav = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "nav", arguments: {} } });
+    expect((nav.result.structuredContent as { name: string }).name).toBe("ai-bull.vouchmarket.eth");
   });
 
   test("an unknown agent is a 404, and a browser may call it from any origin", async () => {
