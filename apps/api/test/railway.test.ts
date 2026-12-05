@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DOC_RESOURCES } from "../src/mcp.ts";
 import { matchRoute } from "../src/routes.ts";
 
 const root = join(import.meta.dir, "../../..");
@@ -25,6 +26,10 @@ describe("Railway service settings", () => {
 
   test("the image carries what the API imports and listens on every interface behind Railway's edge", () => {
     for (const dir of ["packages", "apps", "deployments"]) expect(dockerfile).toContain(`COPY ${dir} ${dir}`);
+    for (const doc of DOC_RESOURCES) {
+      expect(dockerfile, doc.file).toContain(`COPY ${doc.file} ${doc.file}`);
+      expect(existsSync(join(root, doc.file)), doc.file).toBe(true);
+    }
     expect(dockerfile).toContain("bun install --frozen-lockfile --production");
     expect(dockerfile).toContain("API_HOST=0.0.0.0");
     expect(dockerfile).toContain("API_TRUST_PROXY=1");

@@ -5,12 +5,14 @@ import type { Clock, Scheduler } from "./clock.ts";
 import { LOCALHOST_ORIGINS } from "./config.ts";
 import type { EventBus } from "./events.ts";
 import { json, normalizeAgentName } from "./http.ts";
-import { handleMcp, type Dispatch } from "./mcp.ts";
+import type { Chain } from "./chain.ts";
+import { McpEndpoints, type Dispatch, type McpOptions } from "./mcp.ts";
 import type { Preparer } from "./preparer.ts";
 import { RateLimiter } from "./ratelimit.ts";
 import { matchRoute, pathMethods } from "./routes.ts";
 import type { Deps } from "./routes.ts";
 import { openStream } from "./stream.ts";
+import { freePath, Paywall, type X402Options } from "./x402.ts";
 import type { MarketStore } from "./store.ts";
 
 export interface ServerOptions {
@@ -35,6 +37,12 @@ export interface ServerOptions {
   redact?: (text: string) => string;
   /** Requests per second and burst, per client address. */
   rateLimit?: { ratePerSecond: number; burst: number };
+  /** Reads transaction receipts for GET /v1/transactions/:hash; without it a transaction is known only from the events it made. */
+  chain?: Pick<Chain, "receipt">;
+  /** Timings of the MCP endpoints' watch_transaction. */
+  mcp?: McpOptions;
+  /** x402 payments for the /v1/x402 routes; without it they answer 503. */
+  x402?: X402Options;
 }
 
 export const DEFAULT_PARENT = "vouchmarket.eth";
@@ -64,7 +72,7 @@ const SWEEP_INTERVAL_MS = 60_000;
 export function createHandler(options: ServerOptions): { handle(req: Request, clientIp: string): Promise<Response>; stop(): void } {
   const clock = options.clock ?? systemClock;
   const scheduler = options.scheduler ?? intervalScheduler;
-  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
+  const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, chain: options.chain, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
   const limiter = new RateLimiter(clock, options.rateLimit?.ratePerSecond, options.rateLimit?.burst);
   const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
@@ -74,7 +82,7 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const originAllowed = (origin: string) => anyOrigin || allowed.has(origin) || (localhost && LOCAL_ORIGIN.test(origin)) || patterns.some((p) => p.test(origin));
 
   const cors = (method: string, origin: string | null): Record<string, string> => {
-    const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After" };
+    const headers: Record<string, string> = { "Access-Control-Expose-Headers": "Retry-After, PAYMENT-REQUIRED, PAYMENT-RESPONSE" };
     if (method === "GET" || method === "HEAD") headers["Access-Control-Allow-Origin"] = "*";
     else if (origin !== null && originAllowed(origin)) {
       headers["Access-Control-Allow-Origin"] = origin;
@@ -114,20 +122,36 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     return { status: res.status, body: await res.json().catch(() => null) };
   };
 
+  const endpoints = new McpEndpoints(dispatch, options.mcp);
+  const paywall = options.x402 ? new Paywall(options.x402) : null;
+
+  /** /v1/x402/...: a paid copy of a free route, answered once the payment verifies and settled after. */
+  async function paid(req: Request, url: URL, headers: Record<string, string>): Promise<Response> {
+    try {
+      if (!paywall) throw new ApiException("unavailable", "Payments are not configured on this server.");
+      return await paywall.handle(req, url, headers, (inner, innerUrl) => answer(inner, innerUrl, headers));
+    } catch (error) {
+      if (error instanceof ApiException) return fail(error, headers);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("paid request failed:", options.redact ? options.redact(message) : message);
+      return fail(new ApiException("unavailable", "The server could not answer this request."), headers);
+    }
+  }
+
   /** /mcp/<label>: the agent's MCP server, open to any origin since it only reads and prepares. */
   async function mcp(req: Request, url: URL): Promise<Response> {
     const headers: Record<string, string> = { "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version" };
     if (req.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
-        headers: { ...headers, "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID", "Access-Control-Max-Age": "600" },
+        headers: { ...headers, "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID", "Access-Control-Max-Age": "600" },
       });
     }
     const raw = decodeURIComponent(url.pathname.slice("/mcp/".length).replace(/\/$/, ""));
     const name = normalizeAgentName(raw, deps.parent);
     const agent = name ? await deps.store.agent(name) : null;
     if (!name || !agent) return fail(new ApiException("not_found", `No agent named ${raw}.`, { resource: "agent", name: raw }), headers);
-    const res = await handleMcp(req, agent.label, agent.name, dispatch);
+    const res = await endpoints.handle(req, agent.label, agent.name);
     const out = new Headers(res.headers);
     for (const [k, v] of Object.entries(headers)) out.set(k, v);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
@@ -142,8 +166,8 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
       const wanted = req.headers.get("access-control-request-method")?.toUpperCase() ?? "GET";
       const headers = {
         ...cors(wanted, origin),
-        "Access-Control-Allow-Methods": [...pathMethods(url.pathname), "OPTIONS"].join(", "),
-        "Access-Control-Allow-Headers": "Content-Type, Last-Event-ID",
+        "Access-Control-Allow-Methods": [...(url.pathname.startsWith("/v1/x402/") ? (["GET", "POST"] as const).filter((m) => freePath(m, url.pathname) !== null) : pathMethods(url.pathname)), "OPTIONS"].join(", "),
+        "Access-Control-Allow-Headers": "Content-Type, Last-Event-ID, PAYMENT-SIGNATURE, X-PAYMENT",
         "Access-Control-Max-Age": "600",
       };
       return new Response(null, { status: 204, headers });
@@ -158,10 +182,17 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     }
 
     if (url.pathname.startsWith("/mcp/")) return mcp(req, url);
+    if (url.pathname.startsWith("/v1/x402/")) return paid(req, url, headers);
     return answer(req, url, headers);
   }
 
-  return { handle, stop: () => sweeper.stop() };
+  return {
+    handle,
+    stop: () => {
+      sweeper.stop();
+      void endpoints.close();
+    },
+  };
 }
 
 export interface RunningServer {
