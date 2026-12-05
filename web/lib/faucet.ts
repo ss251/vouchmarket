@@ -11,6 +11,13 @@ const HOUR = 3_600_000;
 /** Drips one client network gets an hour, and the whole faucet gets an hour. */
 export const PER_NETWORK = 3;
 export const PER_HOUR = 20;
+/**
+ * Requests one client network may make in ten minutes before it is turned away unread. This bounds the chain reads
+ * behind the faucet, and it is deliberately far looser than the drip window: a network that reaches it asked for
+ * more than fifteen wallets in ten minutes, which no browser behind a NAT or a carrier does.
+ */
+export const PER_ATTEMPT = 15;
+const ATTEMPT_WINDOW = 10 * 60_000;
 const DEFAULT_HOURLY_CAP = 20;
 /** Below this the faucet stops sending, so a drain cannot also take the last of its gas. */
 const ETH_FLOOR = 2_000_000_000_000_000n;
@@ -143,6 +150,14 @@ export class Faucet {
     const last = this.byAddress.get(to);
     if (last !== undefined && t - last < DAY) return { status: 429, body: { error: "This wallet already got test USDC today. Try again tomorrow." } };
     const network = networkOf(ip);
+    // One cheap counter before any chain read, so a burst from one network cannot spend the RPC key.
+    let mayAsk: boolean;
+    try {
+      mayAsk = await this.counters.take(`faucet:attempts:${network}`, PER_ATTEMPT, ATTEMPT_WINDOW, t);
+    } catch {
+      return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
+    }
+    if (!mayAsk) return { status: 429, body: { error: "Too many faucet requests from here; try again in ten minutes." } };
     const amount = parseUnits(DRIP, DECIMALS);
     try {
       const held = await this.chain.balanceOf(to);
@@ -152,14 +167,18 @@ export class Faucet {
       // Both windows count drips, so each is spent only once there is a drip to send: a request for a wallet that
       // already holds test USDC, or one that arrives while the faucet is out of gas, leaves them alone. Counting
       // attempts here instead would let three cheap requests lock out every real visitor behind one NAT or carrier.
-      let windows: [boolean, boolean];
+      // The network window goes first and the faucet's hour only once it allowed: a network that is over its window
+      // must not spend the whole faucet's hour, since take() counts before it answers.
+      let withinNetwork: boolean;
+      let withinHour: boolean;
       try {
-        windows = [await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t), await this.counters.take("faucet:hour", this.cap, HOUR, t)];
+        withinNetwork = await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t);
+        withinHour = withinNetwork ? await this.counters.take("faucet:hour", this.cap, HOUR, t) : false;
       } catch {
         return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
       }
-      if (!windows[0]) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
-      if (!windows[1]) return { status: 429, body: { error: "The faucet has given out its test USDC for this hour. Try again later." } };
+      if (!withinNetwork) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
+      if (!withinHour) return { status: 429, body: { error: "The faucet has given out its test USDC for this hour. Try again later." } };
       const hash = await this.chain.transfer(to, amount);
       this.byAddress.set(to, t);
       return { status: 200, body: { hash, amount: Number(DRIP).toLocaleString("en-US"), token: TUSDC } };

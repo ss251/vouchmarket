@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAddress } from "viem";
-import { type Chain, Faucet, MemoryCounters, PER_HOUR, countersFrom, faucetEnabled, hourlyCap, networkOf } from "./faucet";
+import { type Chain, Faucet, MemoryCounters, PER_ATTEMPT, PER_HOUR, PER_NETWORK, countersFrom, faucetEnabled, hourlyCap, networkOf } from "./faucet";
 
 const A = "0x9199F82A60C14D8f4EE6740a8fc6EE311c273144";
 const B = "0x3Fbe8E068c42560A489023F05E7D4f87Fa0419b4";
@@ -241,16 +241,28 @@ describe("finding 13: the per-network window counts drips, not attempts", () => 
   const addr = (i: number) => getAddress(`0x${i.toString(16).padStart(40, "0")}`);
   const NAT = "203.0.113.44";
 
-  it("FIR-139's repro: 25 requests for funded wallets from one IP do not lock out the real visitor behind it", async () => {
+  it("FIR-139's repro: requests for funded wallets from one IP do not lock out the real visitor behind it", async () => {
     const funded = new Set<number>();
-    for (let i = 1; i <= 25; i++) funded.add(i);
+    for (let i = 1; i <= 12; i++) funded.add(i);
     const c = chain({ balanceOf: vi.fn(async (a: string) => (funded.has(Number(BigInt(a))) ? 1_000_000_000n : 0n)) });
     const f = new Faucet(c);
     const codes = [];
-    for (let i = 1; i <= 25; i++) codes.push((await f.drip(addr(i), NAT)).status);
-    expect(codes).toEqual(Array(25).fill(409));
+    for (let i = 1; i <= 12; i++) codes.push((await f.drip(addr(i), NAT)).status);
+    expect(codes).toEqual(Array(12).fill(409));
     expect((await f.drip(addr(99), NAT)).status).toBe(200);
     expect(c.transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a burst from one network before it can spend the reads", async () => {
+    const c = chain();
+    const f = new Faucet(c);
+    const codes: number[] = [];
+    for (let i = 1; i <= PER_ATTEMPT + 5; i++) codes.push((await f.drip(addr(1000 + i), NAT)).status);
+    expect(codes.slice(0, 3)).toEqual([200, 200, 200]);
+    expect(codes.slice(3, PER_ATTEMPT)).toEqual(Array(PER_ATTEMPT - 3).fill(429));
+    expect((await f.drip(addr(2000), NAT)).body.error).toMatch(/Too many faucet requests from here/);
+    expect(c.balanceOf).toHaveBeenCalledTimes(PER_ATTEMPT);
+    expect((await f.drip(addr(3000), "198.51.100.201")).status).toBe(200);
   });
 
   it("still stops a fourth real drip from one network in the hour", async () => {
@@ -259,6 +271,18 @@ describe("finding 13: the per-network window counts drips, not attempts", () => 
     for (let i = 1; i <= 4; i++) codes.push((await f.drip(addr(i), NAT)).status);
     expect(codes).toEqual([200, 200, 200, 429]);
     expect((await f.drip(addr(50), NAT)).body.error).toMatch(/Three wallets funded from here/);
+  });
+
+  it("FIR-160's block: a network over its window never spends the whole faucet's hour", async () => {
+    const c = chain();
+    const f = new Faucet(c, Date.now, new MemoryCounters(), 6);
+    for (let i = 1; i <= 3; i++) expect((await f.drip(addr(i), NAT)).status).toBe(200);
+    const blocked = [];
+    for (let i = 4; i <= 28; i++) blocked.push((await f.drip(addr(i), NAT)).status);
+    expect(blocked.filter((code) => code === 200)).toHaveLength(0);
+    const other = await f.drip(addr(50), "198.51.100.200");
+    expect(other.status).toBe(200);
+    expect(c.transfer).toHaveBeenCalledTimes(4);
   });
 
   it("spends neither window when the faucet is out of gas", async () => {
