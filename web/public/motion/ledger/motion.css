@@ -105,10 +105,6 @@
   from { transform: translateY(105%); }
   to { transform: none; }
 }
-@keyframes m-card {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: none; }
-}
 @keyframes m-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
@@ -116,14 +112,6 @@
 @keyframes m-strike {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
-}
-@keyframes m-slide {
-  from { opacity: 0; transform: translateX(-12px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes m-emit {
-  from { opacity: 0; transform: translateX(-10px); clip-path: inset(0 100% 0 0); }
-  to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
 }
 @keyframes m-pop {
   from { opacity: 0; transform: scale(0.4); }
@@ -150,23 +138,11 @@
       animation-timeline: --sd-line;
       animation-range: entry 0% cover 26%;
     }
-    .sd-card {
-      animation: m-card both var(--m-ease-out);
-      animation-timeline: view();
-      animation-range: entry 0% cover 22%;
-    }
-    .agents-table .agent-row {
-      animation: m-rise both var(--m-ease-out);
-      animation-timeline: view();
-      animation-range: entry 0% cover 20%;
-    }
   }
 }
 
 /* IntersectionObserver fallback: the class is added by script and removed when in view. */
-.io-pending.sd-rise,
-.io-pending.sd-card,
-.io-pending.agent-row {
+.io-pending.sd-rise {
   opacity: 0;
   transform: translateY(18px);
 }
@@ -174,8 +150,6 @@
   transform: translateY(105%);
 }
 .io-armed.sd-rise,
-.io-armed.sd-card,
-.io-armed.agent-row,
 .io-armed.sd-line {
   transition: opacity 400ms var(--m-ease-out), transform 400ms var(--m-ease-out);
 }
@@ -401,42 +375,10 @@
   transform-origin: left center;
   pointer-events: none;
 }
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .refusal-card .strike-line {
-      animation: m-strike both var(--m-reveal);
-      animation-timeline: --rc;
-      animation-range: cover var(--s0, 6%) cover var(--s1, 18%);
-    }
-    .refusal-card .refusal-reason {
-      animation: m-slide both var(--m-ease-out);
-      animation-timeline: --rc;
-      animation-range: cover 16% cover 25%;
-    }
-    .refusal-card .revert-code {
-      animation: m-emit both var(--m-ease-out);
-      animation-timeline: --rc;
-      animation-range: cover 21% cover 31%;
-    }
-  }
-}
-.refusal-card.js-pending .strike-line {
+/* Trade, reason and revert are always readable. Only the strike waits, for the card's one refusal
+   beat the first time it is seen (motion.js refusalHit); reduced motion shows it drawn. */
+.refusal-card.is-armed .strike-line {
   transform: scaleX(0);
-}
-.refusal-card.js-pending .refusal-reason,
-.refusal-card.js-pending .revert-code {
-  opacity: 0;
-  transform: translateX(-12px);
-}
-.refusal-card.io-armed .strike-line {
-  transition: transform 500ms var(--m-reveal);
-  transition-delay: calc(var(--line, 0) * 160ms);
-}
-.refusal-card.io-armed .refusal-reason {
-  transition: opacity 260ms var(--m-ease-out) 420ms, transform 260ms var(--m-ease-out) 420ms;
-}
-.refusal-card.io-armed .revert-code {
-  transition: opacity 260ms var(--m-ease-out) 560ms, transform 260ms var(--m-ease-out) 560ms;
 }
 .refusal-card.is-fresh {
   animation: m-fade 240ms var(--m-ease-out);
@@ -566,9 +508,7 @@
       animation-timeline: --plot;
       animation-range: cover 10% cover 30%;
     }
-    .plot-dot-0,
-    .plot-label-ipo,
-    .plot-label-floor {
+    .plot-dot-0 {
       animation: m-fade both ease-out;
       animation-timeline: --plot;
       animation-range: cover 10% cover 18%;
@@ -583,11 +523,6 @@
       animation-timeline: --plot;
       animation-range: cover 31% cover 36%;
     }
-    .plot-label-halt {
-      animation: m-rise both var(--m-ease-out);
-      animation-timeline: --plot;
-      animation-range: cover 33% cover 37%;
-    }
     .plot-seg-2 {
       animation: m-draw both linear;
       animation-timeline: --plot;
@@ -597,11 +532,6 @@
       animation: m-pop both var(--m-ease-out);
       animation-timeline: --plot;
       animation-range: cover 40% cover 44%;
-    }
-    .plot-axis .plot-label {
-      animation: m-fade both ease-out;
-      animation-timeline: --plot;
-      animation-range: cover 12% cover 22%;
     }
   }
 }
@@ -616,9 +546,6 @@
 .io-pending .plot-halt {
   transform: scaleY(0);
 }
-.io-pending .plot-label-halt {
-  opacity: 0;
-}
 .io-armed .plot-seg-1 {
   transition: stroke-dashoffset 900ms var(--m-ease-in-out);
 }
@@ -627,9 +554,6 @@
 }
 .io-armed .plot-halt {
   transition: transform 360ms var(--m-ease-out) 960ms;
-}
-.io-armed .plot-label-halt {
-  transition: opacity 220ms ease 1100ms;
 }
 .io-armed .plot-seg-2 {
   transition: stroke-dashoffset 360ms var(--m-ease-in-out) 1180ms;
