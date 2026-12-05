@@ -1,9 +1,15 @@
 // The ERC-7715 `wallet_requestExecutionPermissions` request and response, as raw JSON-RPC so it
 // works on any EIP-1193 provider: the hand-rolled wallet code today, wagmi or AppKit's connector
 // provider tomorrow. The shapes follow @metamask/smart-accounts-kit 2.0.0's
-// permissionRequestToRpc; test/request.test.ts checks that this builds the same request.
+// permissionRequestToRpc; test/permissions.test.ts checks that this builds the same request. It
+// imports nothing, so the dashboard can use it from any build without this package's dependencies.
 
-import { getAddress, isAddress, isHex, toHex, type Address, type Hex } from "viem";
+type Address = `0x${string}`;
+type Hex = `0x${string}`;
+
+const isAddress = (v: unknown): v is Address => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v);
+const isHex = (v: unknown): v is Hex => typeof v === "string" && /^0x[0-9a-fA-F]*$/.test(v);
+const toHex = (v: bigint | number): Hex => `0x${v.toString(16)}`;
 
 export interface Eip1193 {
   request(args: { method: string; params?: unknown }): Promise<unknown>;
@@ -28,6 +34,7 @@ export interface RpcPermissionResponse {
   dependencies?: Array<{ factory: Hex; factoryData: Hex }>;
 }
 
+/** Addresses go to the wallet exactly as given; pass them checksummed. */
 export interface GrantRequest {
   chainId: number;
   /** The principal's account, so the wallet asks the right one. */
@@ -49,14 +56,14 @@ export interface GrantRequest {
 /** An ERC-20 allowance: one total cap until the expiry. MetaMask 13.32.1 or later. */
 export function allowanceRequest(g: GrantRequest): RpcPermissionRequest {
   return {
-    ...(g.from ? { from: getAddress(g.from) } : {}),
+    ...(g.from ? { from: g.from } : {}),
     chainId: toHex(g.chainId),
     permission: {
       type: "erc20-token-allowance",
-      data: { tokenAddress: getAddress(g.token), allowanceAmount: toHex(g.amount), startTime: g.startTime, justification: g.justification },
+      data: { tokenAddress: g.token, allowanceAmount: toHex(g.amount), startTime: g.startTime, justification: g.justification },
       isAdjustmentAllowed: g.adjustable ?? true,
     },
-    to: getAddress(g.session),
+    to: g.session,
     rules: [{ type: "expiry", data: { timestamp: g.expiry } }],
   };
 }
@@ -67,14 +74,14 @@ export function allowanceRequest(g: GrantRequest): RpcPermissionRequest {
  */
 export function periodicRequest(g: GrantRequest): RpcPermissionRequest {
   return {
-    ...(g.from ? { from: getAddress(g.from) } : {}),
+    ...(g.from ? { from: g.from } : {}),
     chainId: toHex(g.chainId),
     permission: {
       type: "erc20-token-periodic",
-      data: { tokenAddress: getAddress(g.token), periodAmount: toHex(g.amount), periodDuration: Math.max(1, g.expiry - g.startTime), startTime: g.startTime, justification: g.justification },
+      data: { tokenAddress: g.token, periodAmount: toHex(g.amount), periodDuration: Math.max(1, g.expiry - g.startTime), startTime: g.startTime, justification: g.justification },
       isAdjustmentAllowed: g.adjustable ?? true,
     },
-    to: getAddress(g.session),
+    to: g.session,
     rules: [{ type: "expiry", data: { timestamp: g.expiry } }],
   };
 }
@@ -110,7 +117,7 @@ export function parsePermissionResponse(raw: unknown): RpcPermissionResponse {
   if (!r || !isHex(r.context) || r.context.length < 10 || !isAddress(r.delegationManager ?? "") || !isAddress(r.to ?? "")) {
     throw new PermissionRequestError("The wallet answered without a permission context.", "failed");
   }
-  return { ...r, delegationManager: getAddress(r.delegationManager!), to: getAddress(r.to!) } as RpcPermissionResponse;
+  return r as RpcPermissionResponse;
 }
 
 /**

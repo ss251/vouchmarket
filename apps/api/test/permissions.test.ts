@@ -132,7 +132,7 @@ const transferLog = (token: Address, from: Address, to: Address, value: bigint) 
 const redeemedLog = (d: Delegation, redeemer: Address) => ({
   address: DELEGATION_MANAGER,
   topics: encodeEventTopics({ abi: delegationManagerAbi, eventName: "RedeemedDelegation", args: { rootDelegator: d.delegator, redeemer } }) as Hex[],
-  data: encodeAbiParameters([delegationManagerAbi.find((x) => x.type === "event" && x.name === "RedeemedDelegation")!.inputs[2] as never], [{ ...d, caveats: d.caveats.map((c) => ({ ...c })) }]),
+  data: encodeAbiParameters([delegationManagerAbi.find((x) => x.type === "event" && x.name === "RedeemedDelegation")!.inputs[2] as never], [{ ...d, caveats: d.caveats.map((c) => ({ ...c })) }] as never),
 });
 
 let s: TestServer;
@@ -227,7 +227,7 @@ describe("the agent's buy", () => {
     expect(calls.map((c) => c.target)).toEqual([DELEGATION_MANAGER, UNIVERSAL_ROUTER]);
     const redeem = decodeFunctionData({ abi: delegationManagerAbi, data: calls[0]!.callData });
     expect(redeem.functionName).toBe("redeemDelegations");
-    expect(decodeContext((redeem.args as readonly [readonly Hex[]])[0][0]!)[0]!.delegate).toBe(SESSION);
+    expect(decodeContext((redeem.args as unknown as readonly [readonly Hex[]])[0][0]!)[0]!.delegate).toBe(SESSION);
     // Without EIP-7702 code yet, only the redemption is simulated, from the session account.
     expect(chain.simulated.at(-1)).toMatchObject({ from: SESSION, to: DELEGATION_MANAGER });
   });
@@ -284,6 +284,8 @@ describe("revoking", () => {
     expect(buy.status).toBe(403);
     expect((await buy.json()).error.message).toMatch(/revoked/);
     expect((await s.post(`/v1/permissions/${id}/revoke/prepare`, {})).status).toBe(409);
+    const refusals = (await (await s.get(`/v1/permissions/${id}`)).json()).data.refusals;
+    expect(refusals[0]).toMatchObject({ agent: "ai-bull.vouchmarket.eth", amountUsd: "1", code: "not_authorized", reason: "The principal revoked this permission." });
     expect((await s.get("/v1/permissions/0x" + "ab".repeat(32))).status).toBe(404);
   });
 });

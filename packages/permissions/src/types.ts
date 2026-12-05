@@ -1,7 +1,9 @@
 // The API's shapes for principal-granted agent permissions, shared by the API, the dashboard and the
-// agent script. Amounts in USD are decimal strings, like every other API amount.
+// agent script. Amounts in USD are decimal strings, like every other API amount. It imports
+// nothing, so the dashboard can use it the way it uses packages/api-types.
 
-import type { Address, Hex } from "viem";
+type Address = `0x${string}`;
+type Hex = `0x${string}`;
 
 /** active: redeemable now; scheduled: starts later; spent: the cap is used up. */
 export type PermissionStatus = "active" | "scheduled" | "expired" | "revoked" | "spent";
@@ -16,6 +18,15 @@ export interface PermissionTrade {
   spentUsd: string;
   shares: string;
   at: string;
+}
+
+/** A buy the API refused to prepare with this permission: what the agent asked for and why not. */
+export interface PermissionRefusal {
+  at: string;
+  agent: string;
+  amountUsd: string;
+  code: string;
+  reason: string;
 }
 
 export interface PermissionGrant {
@@ -45,6 +56,8 @@ export interface PermissionGrant {
   context: Hex;
   grantedAt: string;
   trades: PermissionTrade[];
+  /** The latest buys refused with this permission, newest first. */
+  refusals: PermissionRefusal[];
   /** When spent, remaining and revoked were last read on-chain. */
   checkedAt: string;
 }

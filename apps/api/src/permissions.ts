@@ -36,6 +36,7 @@ import {
   type Delegation,
   type GrantTerms,
   type PermissionAgent,
+  type PermissionRefusal,
   type PermissionBuyPrepared,
   type PermissionBuyRequest,
   type PermissionGrant,
@@ -79,6 +80,8 @@ const TRADE_DEADLINE_SECONDS = 600;
 const LOOKBACK_BLOCKS = 300n;
 const LOG_RANGE = 999n;
 const MAX_SYNC_RANGES = 5;
+/** Refusals worth showing the principal: the permission's own limits, not malformed requests. */
+const REFUSALS_KEPT = new Set(["not_authorized", "expired", "insufficient_balance", "market_halted"]);
 
 const quoterAbi = [
   { type: "function", name: "quoteExactInputSingle", stateMutability: "nonpayable", inputs: [{ name: "params", type: "tuple", components: [{ name: "poolKey", type: "tuple", components: [{ name: "currency0", type: "address" }, { name: "currency1", type: "address" }, { name: "fee", type: "uint24" }, { name: "tickSpacing", type: "int24" }, { name: "hooks", type: "address" }] }, { name: "zeroForOne", type: "bool" }, { name: "exactAmount", type: "uint128" }, { name: "hookData", type: "bytes" }] }], outputs: [{ name: "amountOut", type: "uint256" }, { name: "gasEstimate", type: "uint256" }] },
@@ -148,6 +151,7 @@ export interface PermissionRecord {
   agent: string | null;
   grantedAt: string;
   trades: PermissionTrade[];
+  refusals?: PermissionRefusal[];
   /** The last block searched for this grant's redemptions. */
   scannedTo?: number;
 }
@@ -383,6 +387,7 @@ export class PermissionService {
       context: record.context,
       grantedAt: record.grantedAt,
       trades: latest.trades,
+      refusals: latest.refusals ?? [],
       checkedAt: new Date(s.readAt).toISOString(),
     };
   }
@@ -433,6 +438,19 @@ export class PermissionService {
    */
   async prepareBuy(id: string, agentName: string, request: PermissionBuyRequest): Promise<PermissionBuyPrepared> {
     const record = this.recordOr404(id);
+    try {
+      return await this.buy(record, agentName, request);
+    } catch (e) {
+      if (e instanceof ApiException && REFUSALS_KEPT.has(e.code)) {
+        const latest = this.records.get(record.id) ?? record;
+        const refusal: PermissionRefusal = { at: new Date(this.o.clock.now()).toISOString(), agent: agentName, amountUsd: request.amountUsd, code: e.code, reason: e.message };
+        this.records.put({ ...latest, refusals: [refusal, ...(latest.refusals ?? [])].slice(0, 10) });
+      }
+      throw e;
+    }
+  }
+
+  private async buy(record: PermissionRecord, agentName: string, request: PermissionBuyRequest): Promise<PermissionBuyPrepared> {
     const { delegation, terms } = this.parse(record);
     if (record.agent !== null && record.agent !== agentName) {
       throw new ApiException("not_authorized", `This permission only lets the agent buy ${record.agent}.`, { agent: record.agent });

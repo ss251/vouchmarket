@@ -88,6 +88,7 @@
         "@agentic-markets/abis": "workspace:*",
         "@metamask/7715-permission-types": "2.0.0",
         "@metamask/smart-accounts-kit": "2.0.0",
+        "@modelcontextprotocol/sdk": "1.32.2",
       },
     },
     "packages/prices": {
