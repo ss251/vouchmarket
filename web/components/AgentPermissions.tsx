@@ -5,6 +5,7 @@ import { fmtDate, fmtNum, fmtUsd, shortHex } from "@/lib/format";
 import { browserWallet, grantPermission, loadGrants, loadPermissionsConfig, PermissionRequestError, restoreGrants, revokePermission, sharedAccount, upgradeAccount, type PermissionGrant, type PermissionsConfig } from "@/lib/permissions";
 import { errorText } from "@/lib/wallet-api";
 import { Countdown } from "./Countdown";
+import { useAccount } from "./Wallet";
 import { type ActionState, TxResult } from "./TxResult";
 import { Card, Pill } from "./ui";
 
@@ -79,6 +80,9 @@ function GrantRow({ g, ticker, onRevoke, onUpgrade, busy }: { g: PermissionGrant
 export function AgentPermissions({ agent, ticker, base }: { agent: string; ticker: string; base: string }) {
   const [config, setConfig] = useState<PermissionsConfig | null>(null);
   const [served, setServed] = useState(true);
+  // The account the dashboard is connected with, from the wallet layer itself, so the card follows a
+  // connection, a switch or a disconnect without a reload.
+  const [account, connect] = useAccount();
   const [principal, setPrincipal] = useState<string | null>(null);
   const [grants, setGrants] = useState<PermissionGrant[]>([]);
   const [choice, setChoice] = useState<string>(OTHER);
@@ -97,6 +101,10 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
       .catch(() => setServed(false));
     sharedAccount(browserWallet).then(setPrincipal).catch(() => undefined);
   }, [base]);
+
+  useEffect(() => {
+    setPrincipal(account);
+  }, [account]);
 
   const refresh = useCallback(async () => {
     if (!base || !principal) return;
@@ -124,7 +132,8 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
     if (!base || !config) return setState({ kind: "error", message: "This is demo data. Permissions open when the dashboard reads the live API on Sepolia." });
     try {
       setState({ kind: "busy", step: "Connecting your wallet" });
-      const who = await browserWallet.connect();
+      const who = account ?? ((await connect()), await browserWallet.account());
+      if (!who) throw new Error("The wallet did not share an account.");
       setPrincipal(who);
       const g = await grantPermission(browserWallet, base, { principal: who, session: target, sessionName: picked?.name ?? shortHex(target), amountUsd: amount, durationSeconds: duration, agent, ticker, config }, (step) => setState({ kind: "busy", step }));
       setGrants((list) => [g, ...list.filter((x) => x.id !== g.id)]);
@@ -140,7 +149,8 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
     if (!base) return;
     try {
       setState({ kind: "busy", step: "Connecting your wallet" });
-      const who = await browserWallet.connect();
+      const who = account ?? ((await connect()), await browserWallet.account());
+      if (!who) throw new Error("The wallet did not share an account.");
       const hash = await upgradeAccount(browserWallet, base, who, g.token, g.id, (step) => setState({ kind: "busy", step }));
       setState({ kind: "done", text: "Your account is now a MetaMask smart account. The agent can use the permission.", hashes: [hash] });
       await refresh();
@@ -152,7 +162,8 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
   async function revoke(g: PermissionGrant) {
     try {
       setState({ kind: "busy", step: "Connecting your wallet" });
-      const who = await browserWallet.connect();
+      const who = account ?? ((await connect()), await browserWallet.account());
+      if (!who) throw new Error("The wallet did not share an account.");
       const hashes = await revokePermission(browserWallet, base, g, (step) => setState({ kind: "busy", step }));
       setState({ kind: "done", text: "Revoked on-chain. The agent can spend nothing more with it.", hashes });
       await refresh();

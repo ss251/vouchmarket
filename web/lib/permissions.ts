@@ -8,30 +8,53 @@
 
 import { PermissionRequestError, requestGrant, type Eip1193 } from "../../packages/permissions/src/request.ts";
 import type { PermissionGrant, PermissionsConfig } from "../../packages/permissions/src/types.ts";
+import { getConnection, getConnectorClient } from "@wagmi/core";
 import { decodeContext, disableDelegationCalldata } from "../../packages/permissions/src/delegation.ts";
 import { DELEGATION_MANAGER } from "../../packages/permissions/src/sepolia.ts";
 import type { PreparedTransactions } from "./api-types";
 import * as walletApi from "./wallet-api";
+import { walletConfig, sepolia } from "./wagmi";
 
 export type { PermissionGrant, PermissionsConfig };
 export { PermissionRequestError };
 
 export interface PermissionWallet {
   /** The wallet's EIP-1193 provider, which receives wallet_requestExecutionPermissions. */
-  provider(): Eip1193 | null;
+  provider(): Promise<Eip1193 | null>;
+  /** The account the dashboard is connected with, which owns the grants. */
+  account(): Promise<string | null>;
   /** Asks for the account, on Sepolia. */
   connect(): Promise<string>;
   /** Sends prepared transactions from the account, in order, and returns their hashes. */
   send(from: string, txs: PreparedTransactions["transactions"], onStep: (step: string) => void): Promise<string[]>;
 }
 
-/** The wallet the wallet move (#1) rewires: it drops `provider`, so read it through the module and fall back to none. */
-function rawProvider(): Eip1193 | null {
-  const p = (walletApi as unknown as { provider?: () => unknown }).provider;
-  return typeof p === "function" ? ((p() as Eip1193 | null) ?? null) : null;
+/**
+ * The wagmi connection's own provider: the connector's client for the account it connected, so a Reown
+ * email or social Safe and an injected MetaMask never mix. The grant is requested from this account.
+ */
+async function connectedAccount(): Promise<string | null> {
+  const c = getConnection(walletConfig());
+  return (c.address as string | undefined) ?? null;
 }
 
-export const browserWallet: PermissionWallet = { provider: rawProvider, connect: walletApi.connect, send: walletApi.sendAll };
+async function connectedProvider(account: string): Promise<Eip1193 | null> {
+  try {
+    return (await getConnectorClient(walletConfig(), { account: account as `0x${string}`, chainId: sepolia.id })) as unknown as Eip1193;
+  } catch {
+    return null;
+  }
+}
+
+export const browserWallet: PermissionWallet = {
+  async provider() {
+    const account = await connectedAccount();
+    return account ? connectedProvider(account) : null;
+  },
+  account: connectedAccount,
+  connect: walletApi.connect,
+  send: walletApi.sendAll,
+};
 
 const SEPOLIA = 11155111;
 const STORE = "vouchmarket.permissions.v1";
@@ -55,12 +78,9 @@ export const loadPermissionsConfig = (base: string) => getJson<PermissionsConfig
 
 export const loadGrants = (base: string, principal: string, agent: string) => getJson<PermissionGrant[]>(base, `/v1/permissions?${new URLSearchParams({ principal, agent })}`);
 
-/** The account the wallet already shares with this site, without a prompt. */
+/** The account the dashboard is already connected with, without a prompt. */
 export async function sharedAccount(wallet: PermissionWallet): Promise<string | null> {
-  const p = wallet.provider();
-  if (!p) return null;
-  const accounts = (await p.request({ method: "eth_accounts" }).catch(() => [])) as string[];
-  return accounts[0] ?? null;
+  return wallet.account();
 }
 
 interface Kept {
@@ -110,7 +130,7 @@ export interface GrantInput {
 
 /** Asks the wallet for the permission, then registers it so the agent can find it. */
 export async function grantPermission(wallet: PermissionWallet, base: string, g: GrantInput, onStep: (step: string) => void): Promise<PermissionGrant> {
-  const p = wallet.provider();
+  const p = await wallet.provider();
   if (!p) throw new Error("No browser wallet found. Install MetaMask and switch it to Sepolia.");
   const now = Math.floor(Date.now() / 1000);
   const expiry = now + g.durationSeconds;
@@ -160,7 +180,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * transaction. Returns that transaction's hash.
  */
 export async function upgradeAccount(wallet: PermissionWallet, base: string, principal: string, token: string, id: string, onStep: (step: string) => void): Promise<string> {
-  const p = wallet.provider();
+  const p = await wallet.provider();
   if (!p) throw new Error("No browser wallet found. Install MetaMask and switch it to Sepolia.");
   onStep("Approve the smart account upgrade in your wallet");
   const balanceOf = "0x70a08231" + principal.slice(2).toLowerCase().padStart(64, "0");
