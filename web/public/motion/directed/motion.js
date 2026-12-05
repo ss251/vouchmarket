@@ -1,6 +1,6 @@
 // VouchMarket · Directed. Juice's Market page with the field as the first viewport and a camera directed
 // around real events: each one plays as a 2.4–4.8 s shot, replayed from the API's records or live from its stream.
-import { API, connect, normalize, applyNav, applyTrade, setNumber, crossfade, numberMorph, SITE, labelOf, snapshot } from "./live.js";
+import { API, connect, normalize, applyNav, applyTrade, setNumber, crossfade, numberMorph, SITE, labelOf, snapshot, EVENT_REFRESH_MS } from "./live.js";
 import { loadMarket, buildChapters, settledShot, refusalShot, delistShot, tapeEntries, delistRecord, allTrades, agentBy, f, t, isNum, revertName, revertShort, hasRationale, fillWords, triedWords, chapterOfCode } from "./data.js";
 import { createStage, SHOT } from "./stage.js";
 
@@ -590,9 +590,14 @@ function renderAll({ animate = false } = {}) {
 
 /* ───────── Live ───────── */
 let refreshTimer = 0;
+let lastEventAt = 0;
+// A refresh replaces the page's state with a fresh read, so it never reads before EVENT_REFRESH_MS has passed since
+// the last live event the page applied: an earlier copy could predate that event and roll it back.
 function scheduleRefresh(ms = 1500) {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
+    const wait = lastEventAt + EVENT_REFRESH_MS - Date.now();
+    if (wait > 0) return scheduleRefresh(wait);
     try {
       const next = await loadMarket();
       next.navLog = mergeLogs(state.navLog, next.navLog);
@@ -607,6 +612,7 @@ const mergeLogs = (a, b) => { const out = { ...a }; for (const [k, v] of Object.
 function onEvent(ev) {
   const e = normalize(ev, state);
   if (!e) return;
+  lastEventAt = Date.now();
   if (e.kind === "nav") {
     (state.navLog[e.agent] ??= []).push(ev);
     const a = applyNav(state, e);
@@ -639,10 +645,10 @@ function onEvent(ev) {
       renderDelisted(); renderTape();
       interruptLive(delistShot(state, agent, { live: true, step: e.step }));
     }
-    scheduleRefresh(2500);
+    scheduleRefresh(EVENT_REFRESH_MS);
     return;
   }
-  if (e.kind === "agent" || e.kind === "reset") scheduleRefresh(800);
+  if (e.kind === "agent" || e.kind === "reset") scheduleRefresh(EVENT_REFRESH_MS);
 }
 
 // A handle for the proof scripts: pause, jump to a chapter and read what the stage shows.

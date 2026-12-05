@@ -5,11 +5,12 @@
 import { apiBase } from "./api";
 
 export const DIRECT_API = "https://vouch-api-production-3bd738b5.up.railway.app";
-// Every figure stays live: an instance's shared read (SHARE_MS), then the edge's fresh copy (EDGE_FRESH_S) and its
-// stale one while it revalidates (EDGE_STALE_S), add up to at most 10 s.
+// Every figure stays live, at most 10 s old counting every cache on the path. Here an instance's shared read
+// (SHARE_MS), the edge's fresh copy (EDGE_FRESH_S) and its stale one while it revalidates (EDGE_STALE_S) add up to 5 s;
+// the pages' own caches take the other 5 (EDGE_MS and the caches beside it in public/motion's live.js).
 export const SHARE_MS = 1_000;
-export const EDGE_FRESH_S = 4;
-export const EDGE_STALE_S = 5;
+export const EDGE_FRESH_S = 2;
+export const EDGE_STALE_S = 2;
 export const CACHED = `public, max-age=0, s-maxage=${EDGE_FRESH_S}, stale-while-revalidate=${EDGE_STALE_S}`;
 export const UNCACHED = "no-store";
 

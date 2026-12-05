@@ -42,7 +42,7 @@ describe("proxyRead", () => {
     expect(fetcher).toHaveBeenCalledWith(`${BASE}/agents?status=listed`, expect.objectContaining({ cache: "no-store" }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(CACHED);
-    expect(CACHED).toBe("public, max-age=0, s-maxage=4, stale-while-revalidate=5");
+    expect(CACHED).toBe("public, max-age=0, s-maxage=2, stale-while-revalidate=2");
     expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
     expect(await res.json()).toEqual({ data: [{ name: "ai-bull.vouchmarket.eth" }] });
   });
@@ -132,25 +132,59 @@ describe("the motion pages behind the proxy", () => {
 
 describe("every figure stays live: nothing a page shows is older than 10 s", () => {
   const root = path.resolve(import.meta.dirname, "..");
+  const file = (f: string) => readFileSync(path.join(root, "public/motion", f), "utf8");
   const seconds = (directive: string) => Number(new RegExp(`(?:^|,\\s*)${directive}=(\\d+)`).exec(CACHED)?.[1] ?? NaN);
+  const edgeMs = () => SHARE_MS + (seconds("s-maxage") + seconds("stale-while-revalidate")) * 1000;
+  // The value of a numeric constant in a page module, e.g. "5 * 1000" or "EDGE_MS + 1000".
+  const constant = (src: string, name: string, known: Record<string, number> = {}): number => {
+    const m = new RegExp(`const ${name} = ([^;]+);`).exec(src);
+    if (!m) throw new Error(`no ${name}`);
+    const expr = m[1]!.replace(/[A-Z_]{3,}/g, (k) => String(known[k] ?? constant(src, k, known))).replace(/_/g, "");
+    if (!/^[\d\s+*]+$/.test(expr)) throw new Error(`${name} is not a plain number: ${m[1]}`);
+    return expr.split("+").reduce((sum, term) => sum + term.split("*").reduce((p, x) => p * Number(x), 1), 0);
+  };
+  const pages = ["directed/live.js", "lib/live.js"].map((f) => {
+    const src = file(f);
+    return { f, edge: constant(src, "EDGE_MS"), refresh: constant(src, "EVENT_REFRESH_MS"), snapshot: constant(src, "SNAPSHOT_MS"), detail: constant(src, "DETAIL_MS") };
+  });
 
-  it("the instance's shared read, the edge's fresh copy and its stale copy add up to 10 s at most", () => {
-    const sMaxAge = seconds("s-maxage");
-    const swr = seconds("stale-while-revalidate");
-    expect(Number.isFinite(sMaxAge) && Number.isFinite(swr)).toBe(true);
-    expect(swr).toBeLessThanOrEqual(10);
-    expect(SHARE_MS / 1000 + sMaxAge + swr).toBeLessThanOrEqual(10);
+  it("the proxy's path (instance share, edge fresh, edge stale) is 5 s at most, with no stale-if-error", () => {
+    expect(Number.isFinite(edgeMs())).toBe(true);
+    expect(edgeMs()).toBeLessThanOrEqual(5_000);
     expect(CACHED).toContain("max-age=0");
     expect(CACHED).not.toContain("stale-if-error");
   });
 
-  it("a reload paints no saved snapshot older than 10 s", () => {
-    for (const f of ["directed/live.js", "lib/live.js"]) {
-      const m = /const SNAPSHOT_MS = ([\d_\s*]+);/.exec(readFileSync(path.join(root, "public/motion", f), "utf8"));
-      expect(m, f).not.toBeNull();
-      const ms = m![1]!.split("*").reduce((p, x) => p * Number(x.replace(/[_\s]/g, "")), 1);
-      expect(ms, f).toBeGreaterThan(0);
-      expect(ms, f).toBeLessThanOrEqual(10_000);
+  it("the proxy's path plus the page's own caches (snapshot, detail) is 10 s at most", () => {
+    for (const p of pages) {
+      expect(p.edge, p.f).toBeGreaterThanOrEqual(edgeMs());
+      expect(edgeMs() + Math.max(p.snapshot, p.detail), p.f).toBeLessThanOrEqual(10_000);
+      expect(p.edge + Math.max(p.snapshot, p.detail), p.f).toBeLessThanOrEqual(10_000);
     }
+  });
+
+  it("every refresh a live event asks for waits past the proxy's path plus 1 s", () => {
+    for (const p of pages) expect(p.refresh, p.f).toBeGreaterThanOrEqual(edgeMs() + 1_000);
+    const refresh = pages[0]!.refresh;
+    const ok = (arg: string) => arg.trim() === "EVENT_REFRESH_MS" || arg.trim() === "L.EVENT_REFRESH_MS" || Number(arg) >= refresh;
+
+    const directed = file("directed/motion.js");
+    const calls = [...directed.matchAll(/scheduleRefresh\(([^)]*)\)/g)].map((m) => m[1]!).filter((a) => !/^ms = |^wait$/.test(a));
+    const interval = /setInterval\(\(\) => scheduleRefresh\(0\), 5 \* 60 \* 1000\)/.test(directed);
+    expect(interval).toBe(true);
+    const eventCalls = calls.filter((a, i) => !(a === "0" && i === calls.lastIndexOf("0")));
+    expect(eventCalls.length).toBeGreaterThanOrEqual(2);
+    for (const a of eventCalls) expect(ok(a), `directed scheduleRefresh(${a})`).toBe(true);
+    expect(directed).toMatch(/const wait = lastEventAt \+ EVENT_REFRESH_MS - Date\.now\(\);\s+if \(wait > 0\) return scheduleRefresh\(wait\);/);
+
+    const tape = file("tape/motion.js");
+    const sched = /function scheduleRefresh\(\) \{[\s\S]*?\n\}/.exec(tape)?.[0] ?? "";
+    const delay = /\}\),? ([\w.]+)\);\n\}$/.exec(sched)?.[1] ?? /\}, ([\w.]+)\);\n\}$/.exec(sched)?.[1];
+    expect(delay && ok(delay), `tape scheduleRefresh delay ${delay}`).toBe(true);
+    const onEvent = /function onStreamEvent\(ev\) \{[\s\S]*?\n\}/.exec(tape)?.[0] ?? "";
+    const reloads = onEvent.split("\n").filter((l) => /reload\b/.test(l));
+    expect(reloads.length).toBeGreaterThanOrEqual(2);
+    for (const l of reloads) expect(l, "tape reload waits for afterEvents").toMatch(/afterEvents\(/);
+    expect(tape).toMatch(/const wait = \(S\.lastEventAt \?\? 0\) \+ L\.EVENT_REFRESH_MS - Date\.now\(\);/);
   });
 });

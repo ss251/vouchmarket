@@ -811,6 +811,7 @@ function sizeCharterPanel() {
 function onStreamEvent(ev) {
   const e = L.normalize(ev, S.data);
   if (!e) return;
+  S.lastEventAt = Date.now();
   bumpStamp(ev.time);
   switch (e.kind) {
     case "nav": {
@@ -842,19 +843,27 @@ function onStreamEvent(ev) {
       S.replay.live(e);
       return;
     case "delist":
-      reload().then(() => { S.started = true; S.replay.live(e); });
+      afterEvents(() => reload().then(() => { S.started = true; S.replay.live(e); }));
       return;
     case "agent":
     case "reset":
-      reload();
+      afterEvents(reload);
       return;
     default:
   }
 }
 
+// A re-read replaces what the page shows, so it waits until EVENT_REFRESH_MS has passed since the last live event:
+// an earlier copy could predate that event and roll it back.
+function afterEvents(fn) {
+  const wait = (S.lastEventAt ?? 0) + L.EVENT_REFRESH_MS - Date.now();
+  if (wait > 0) setTimeout(() => afterEvents(fn), wait);
+  else fn();
+}
+
 function scheduleRefresh() {
   clearTimeout(S.refreshTimer);
-  S.refreshTimer = setTimeout(async () => {
+  S.refreshTimer = setTimeout(() => afterEvents(async () => {
     try {
       await L.refreshListed(S.data);
       bumpStamp(S.data.asOf?.time);
@@ -862,7 +871,7 @@ function scheduleRefresh() {
       S.data.listed.forEach(updateAgent);
       renderMarket();
     } catch (err) { console.warn("[tape] refresh failed", err); }
-  }, 1500);
+  }), L.EVENT_REFRESH_MS);
 }
 
 async function reload() {

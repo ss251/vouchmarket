@@ -72,9 +72,16 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
   };
 }
 
-// This tab's last load, kept 10 seconds so no figure it paints is older than the live rule allows: a reload paints the real page at once, in the shape fresh data
+// Every figure stays live: a read through the same-origin proxy can be up to EDGE_MS old (lib/api-proxy.ts holds the
+// same budget), and the page's own caches below add at most 5 s, so nothing painted is older than 10 s. A refresh that
+// an event asks for waits EVENT_REFRESH_MS, so the copy it reads was fetched after that event.
+export const EDGE_MS = 5 * 1000;
+export const EVENT_REFRESH_MS = EDGE_MS + 1000;
+const DETAIL_MS = 5 * 1000;
+
+// This tab's last load, kept 5 s: a reload paints the real page at once, in the shape fresh data
 // will have, so nothing moves when the fresh read lands. Values stay the API's own; the page keeps their asOf.
-const SNAPSHOT_MS = 10 * 1000;
+const SNAPSHOT_MS = 5 * 1000;
 export const snapshot = {
   read(key) {
     try {
@@ -96,10 +103,10 @@ export async function refreshListed(state) {
 }
 
 const detailCache = new Map();
-// Charter, holdings, the 1d chart and the ENS records of one agent, cached for 30 s.
+// Charter, holdings, the 1d chart and the ENS records of one agent, cached for DETAIL_MS.
 export function loadDetail(name, { force = false } = {}) {
   const hit = detailCache.get(name);
-  if (hit && !force && Date.now() - hit.at < 30000) return hit.promise;
+  if (hit && !force && Date.now() - hit.at < DETAIL_MS) return hit.promise;
   const promise = Promise.all([
     get("/agents/" + name + "/charter").then((r) => r.data, () => null),
     get("/agents/" + name + "/holdings").then((r) => r.data, () => null),
@@ -107,13 +114,16 @@ export function loadDetail(name, { force = false } = {}) {
     get("/agents/" + name + "/ens").then((r) => r.data, () => null),
   ]).then(([charter, holdings, history, ens]) => {
     const value = { charter, holdings, history, ens };
-    detailCache.set(name, { at: Date.now(), promise, value });
+    detailCache.set(name, { at: Date.now(), promise, value, valueAt: Date.now() });
     return value;
   });
-  detailCache.set(name, { at: Date.now(), promise, value: hit?.value ?? null });
+  detailCache.set(name, { at: Date.now(), promise, value: hit?.value ?? null, valueAt: hit?.valueAt ?? 0 });
   return promise;
 }
-export const cachedDetail = (name) => detailCache.get(name)?.value ?? null;
+export const cachedDetail = (name) => {
+  const hit = detailCache.get(name);
+  return hit && Date.now() - hit.valueAt < DETAIL_MS ? hit.value : null;
+};
 export const prefetchDetails = (names) => Promise.allSettled(names.map((n) => loadDetail(n)));
 
 /* ─────────────────────── Identity ─────────────────────── */
