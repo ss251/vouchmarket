@@ -86,6 +86,7 @@ const state = {
   ipos: [],
   seenTrades: new Map(),
   delistSeen: new Map(),
+  delistEvents: new Map(),
 };
 const agentByLabel = (label) => [...state.agents.values()].find((a) => a.label === label);
 
@@ -101,7 +102,7 @@ function upsertTrade(t) {
   if (i >= 0) list[i] = t;
   else list.unshift(t);
   list.sort(byTimeDesc);
-  state.trades.set(t.agent, list);
+  state.trades.set(t.agent, dedupeFills(list));
 }
 
 const isFill = (t) => t.status === "filled" || t.status === "approved";
@@ -130,18 +131,13 @@ const limitFor = (agent) => {
   const c = state.charters.get(agent);
   return c ? num(c.autoLimitUsd) : NaN;
 };
-// Packet size: area proportional to notional against the agent's automatic charter limit.
-const scaleFor = (notional, limit) => {
-  const n = num(notional);
-  if (!Number.isFinite(n) || !Number.isFinite(limit) || limit <= 0) return 1;
-  return clamp(Math.sqrt(n / limit), 0.45, 1.7);
-};
-
 // ════════════════════════════════════════════════════════════════════════════
 // LIVING CIRCUIT
 // ════════════════════════════════════════════════════════════════════════════
 const C = {
   panel: $("circuitPanel"),
+  svg: $("circuitSvg"),
+  lit: $("circuitLit"),
   packets: $("circuitPackets"),
   wire: { poolGate: $("wirePoolToGate"), gateStocks: $("wireGateToStocks"), gateHolders: $("wireGateToHolders"), close: $("wireCloseCircuit") },
   node: { pool: $("nodePool"), gate: $("nodeGate"), stocks: $("nodeStocks"), holders: $("nodeHolders") },
@@ -149,7 +145,6 @@ const C = {
   sub: { pool: $("poolSub"), gate: $("gateSub"), stocks: $("stocksSub"), holders: $("holdersSub") },
   gateGroup: $("gateGroup"),
   scan: $("gateScan"),
-  closeDraw: $("wireCloseDraw"),
   readout: $("circuitReadout"),
   tag: $("circuitTag"),
 };
@@ -159,8 +154,15 @@ const animateCircuit = () => !reduced() && circuitVisible && !document.hidden;
 // Points on the wires (viewBox units). Packets travel under the nodes, so a box hides what is inside it.
 const P = {
   poolIn: [104, 50], gateL: [201, 50], gateR: [299, 50], stocksIn: [396, 50],
-  gateC: [250, 50], gateBottom: [250, 84], holdersIn: [250, 122], holdersL: [181, 144], busEnd: [106, 144],
+  gateC: [250, 50], gateBottom: [250, 84], holdersIn: [250, 122], holdersL: [181, 144], busEnd: [106, 144], busStart: [390, 144],
 };
+
+// One screen pixel in viewBox units, so a packet keeps its size in pixels at every width.
+let unit = 1;
+function measureUnit() {
+  const w = C.svg.getBoundingClientRect().width;
+  if (w > 0) unit = 500 / w;
+}
 
 function wire(el, mode) {
   el.classList.remove("on", "rev", "red", "revert");
@@ -190,6 +192,11 @@ function resetSubs(halted, agent) {
   sub(C.sub.gate, "ON-CHAIN", COLOR.lime);
   sub(C.sub.holders, "NAV FLOOR CIRCUIT", COLOR.muted);
 }
+// The gate names the error the chain reverted with, when it fits the box; the readout carries the rest.
+const revertName = (revert) => {
+  const m = /^([A-Za-z0-9_]+)/.exec(String(revert || "").trim());
+  return m && m[1].length <= 17 ? m[1] : "REVERTED";
+};
 
 function flashNode(key, tone, { peak = 1, duration = 420 } = {}) {
   const el = C.flash[key];
@@ -201,7 +208,7 @@ function flashNode(key, tone, { peak = 1, duration = 420 } = {}) {
 }
 
 // The charter check: a scan line sweeps the gate while a packet passes through it.
-function scanGate(tone, dir) {
+function scanGate(tone, dir, duration) {
   if (!animateCircuit()) return;
   C.scan.style.fill = tone === "red" ? COLOR.red : COLOR.lime;
   const [a, b] = dir > 0 ? [0, 108] : [108, 0];
@@ -210,7 +217,7 @@ function scanGate(tone, dir) {
     { opacity: 0.9, offset: 0.15 },
     { opacity: 0.9, offset: 0.85 },
     { transform: "translateX(" + b + "px)", opacity: 0 },
-  ], { duration: 260, easing: "linear" });
+  ], { duration, easing: "linear" });
 }
 
 // A refusal jolts the gate: a damped shake of about 3 units, under 400 ms.
@@ -242,6 +249,21 @@ function ripple(key, tone) {
     .finished.then(() => r.remove(), () => r.remove());
 }
 
+// Impact: a ring opens where a refused packet meets the gate.
+function impactRing(at, size) {
+  if (!animateCircuit()) return;
+  const c = document.createElementNS(SVGNS, "circle");
+  c.setAttribute("class", "impact");
+  c.setAttribute("cx", at[0]);
+  c.setAttribute("cy", at[1]);
+  c.setAttribute("r", (size * 0.75).toFixed(2));
+  c.style.transformBox = "fill-box";
+  c.style.transformOrigin = "center";
+  C.packets.append(c);
+  c.animate([{ transform: "scale(0.6)", opacity: 0.95 }, { transform: "scale(2.4)", opacity: 0 }], { duration: 640, easing: EASE_OUT })
+    .finished.then(() => c.remove(), () => c.remove());
+}
+
 function abortError() {
   return new DOMException("Aborted", "AbortError");
 }
@@ -253,87 +275,172 @@ function wait(t, signal) {
   });
 }
 
-function packet(tone, s) {
+// A packet is one real trade or payment. Its core is 12 px on screen, growing to 18 px as the amount
+// reaches one and a half times the agent's automatic charter limit; its glow brightens the same way.
+const weightFor = (amount, limit) => {
+  const n = num(amount);
+  if (!Number.isFinite(n) || !Number.isFinite(limit) || limit <= 0) return 0.6;
+  return clamp(Math.sqrt(n / limit), 0, 1.5);
+};
+function packet(tone, weight) {
+  measureUnit();
+  const T = tone === "red" ? "Red" : "Lime";
+  const core = (12 + 4 * weight) * unit;
+  const half = core / 2;
+  const tail = core * 1.9;
+  const f = (v) => v.toFixed(2);
   const g = document.createElementNS(SVGNS, "g");
   g.setAttribute("class", "pk");
-  const T = tone === "red" ? "Red" : "Lime";
-  const f = (v) => v.toFixed(2);
   g.innerHTML =
     '<g class="pk-rot">' +
-    '<rect class="pk-trail" x="' + f(-26 * s) + '" y="' + f(-0.8 * s) + '" width="' + f(26 * s) + '" height="' + f(1.6 * s) + '" fill="url(#pkTrail' + T + ')"/>' +
-    '<circle class="pk-glow" r="' + f(11 * s) + '" fill="url(#pkGlow' + T + ')" opacity="' + f(Math.min(1, 0.45 + 0.35 * s)) + '"/>' +
-    '<rect class="pk-core" x="' + f(-3 * s) + '" y="' + f(-3 * s) + '" width="' + f(6 * s) + '" height="' + f(6 * s) + '" fill="' + (tone === "red" ? COLOR.red : COLOR.lime) + '"/>' +
+    '<g class="pk-tail">' +
+    '<rect x="' + f(-tail * 0.9) + '" y="' + f(-core * 0.55) + '" width="' + f(tail * 0.9) + '" height="' + f(core * 1.1) + '" fill="url(#pkTrail' + T + ')" opacity="0.28"/>' +
+    '<path d="M' + f(-tail) + " 0 L0 " + f(-core * 0.3) + " L0 " + f(core * 0.3) + 'Z" fill="url(#pkTrail' + T + ')"/>' +
+    "</g>" +
+    '<circle class="pk-glow" r="' + f(core * (1 + 0.25 * weight)) + '" fill="url(#pkGlow' + T + ')" opacity="' + f(Math.min(1, 0.6 + 0.25 * weight)) + '"/>' +
+    '<rect class="pk-core" x="' + f(-half) + '" y="' + f(-half) + '" width="' + f(core) + '" height="' + f(core) + '" rx="' + f(1.5 * unit) + '" fill="' + (tone === "red" ? COLOR.red : COLOR.lime) + '"/>' +
     "</g>";
   C.packets.append(g);
-  const core = g.querySelector(".pk-core");
-  core.style.transformBox = "fill-box";
-  core.style.transformOrigin = "center";
+  const core_ = g.querySelector(".pk-core");
+  core_.style.transformBox = "fill-box";
+  core_.style.transformOrigin = "center";
   return {
     g,
+    half,
     rot: g.firstChild,
-    core,
+    tail: g.querySelector(".pk-tail"),
+    core: core_,
     retone(t) {
       const TT = t === "red" ? "Red" : "Lime";
-      g.querySelector(".pk-trail").setAttribute("fill", "url(#pkTrail" + TT + ")");
+      for (const el of g.querySelectorAll(".pk-tail > *")) el.setAttribute("fill", "url(#pkTrail" + TT + ")");
       g.querySelector(".pk-glow").setAttribute("fill", "url(#pkGlow" + TT + ")");
-      core.setAttribute("fill", t === "red" ? COLOR.red : COLOR.lime);
+      core_.setAttribute("fill", t === "red" ? COLOR.red : COLOR.lime);
     },
   };
 }
 
+// The wire a packet travels lights along its length behind it. A lit span runs exactly from the
+// packet's start to its end, so a scale from its start keeps the lit front under the packet.
+function litWire(from, to, tone) {
+  measureUnit();
+  const key = from.join(",") + ">" + to.join(",");
+  for (const old of C.lit.querySelectorAll('[data-span="' + key + '"]')) old.remove();
+  const flat = from[1] === to[1];
+  const len = flat ? Math.abs(to[0] - from[0]) : Math.abs(to[1] - from[1]);
+  const x0 = Math.min(from[0], to[0]);
+  const y0 = Math.min(from[1], to[1]);
+  const f = (v) => v.toFixed(2);
+  const bar = (thick, cls) => flat
+    ? '<rect class="' + cls + '" x="' + f(x0) + '" y="' + f(from[1] - thick / 2) + '" width="' + f(len) + '" height="' + f(thick) + '"/>'
+    : '<rect class="' + cls + '" x="' + f(from[0] - thick / 2) + '" y="' + f(y0) + '" width="' + f(thick) + '" height="' + f(len) + '"/>';
+  const g = document.createElementNS(SVGNS, "g");
+  g.setAttribute("class", "lit" + (tone === "red" ? " red" : ""));
+  g.dataset.span = key;
+  g.innerHTML = bar(8 * unit, "lit-glow") + bar(2 * unit, "lit-core");
+  g.style.transformBox = "fill-box";
+  g.style.transformOrigin = flat ? (to[0] >= from[0] ? "left center" : "right center") : (to[1] >= from[1] ? "center top" : "center bottom");
+  C.lit.append(g);
+  return { g, axis: flat ? "X" : "Y" };
+}
+const retoneLit = (lit, tone) => lit.g.classList.toggle("red", tone === "red");
+// After the trip the lit route stays, dimmer, for as long as the beat holds.
+function dimLit(...lits) {
+  for (const l of lits) {
+    l.g.animate([{ opacity: 1 }, { opacity: 0.45 }], { duration: 700, easing: "ease-out", fill: "forwards" });
+  }
+}
+// Without movement (reduced motion, or the circuit out of view) the route shows lit at once.
+function staticLit(segments) {
+  for (const [from, to, tone] of segments) {
+    const l = litWire(from, to, tone);
+    l.g.style.opacity = "0.6";
+    if (circuitVisible && !document.hidden) l.g.animate([{ opacity: 0 }, { opacity: 0.6 }], { duration: 160, easing: "ease-out" });
+  }
+}
+
 // An interrupted scene stops where it is: its animations cancel and nothing after its awaits runs.
-function settle(anim, signal) {
-  if (signal) signal.addEventListener("abort", () => anim.cancel(), { once: true });
-  return anim.finished.then(() => {
+function settle(anims, signal) {
+  if (signal) signal.addEventListener("abort", () => anims.forEach((a) => a.cancel()), { once: true });
+  return Promise.all(anims.map((a) => a.finished)).then(() => {
     if (signal && signal.aborted) throw abortError();
   });
 }
 
-function moveTo(p, from, to, duration, easing, rotate, signal) {
-  if (signal && signal.aborted) return Promise.reject(abortError());
-  if (rotate !== undefined) p.rot.setAttribute("transform", "rotate(" + rotate + ")");
-  p.g.style.transform = "translate(" + to[0] + "px, " + to[1] + "px)";
-  return settle(p.g.animate(
-    [{ transform: "translate(" + from[0] + "px, " + from[1] + "px)" }, { transform: "translate(" + to[0] + "px, " + to[1] + "px)" }],
-    { duration, easing },
-  ), signal);
+// One leg of a trip: the packet moves, the wire it travels lights behind it (or, for a revert, goes dark
+// behind it as the packet returns), and that wire's flow dashes march only while the packet moves.
+async function leg(p, from, to, { duration, easing, rotate, wire: key, lit, retract = false, signal }) {
+  if (signal && signal.aborted) throw abortError();
+  const anims = [];
+  if (p) {
+    if (rotate !== undefined) p.rot.setAttribute("transform", "rotate(" + rotate + ")");
+    p.g.style.transform = "translate(" + to[0] + "px, " + to[1] + "px)";
+    anims.push(p.g.animate(
+      [{ transform: "translate(" + from[0] + "px, " + from[1] + "px)" }, { transform: "translate(" + to[0] + "px, " + to[1] + "px)" }],
+      { duration, easing },
+    ));
+  }
+  if (lit) {
+    const s = (v) => "scale" + lit.axis + "(" + v + ")";
+    if (retract) lit.g.style.transform = s(0);
+    anims.push(lit.g.animate(retract ? [{ transform: s(1) }, { transform: s(0) }] : [{ transform: s(0) }, { transform: s(1) }], { duration, easing }));
+  }
+  const el = key ? C.wire[key] : null;
+  if (el) el.classList.add("flowing");
+  try {
+    await settle(anims, signal);
+  } finally {
+    if (el) el.classList.remove("flowing");
+  }
 }
 const fadeOut = (p, duration) => p.g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration, fill: "forwards" }).finished;
+const showTail = (p, on) => p.tail.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: 180, easing: "ease-out", fill: "forwards" });
 
 function clearPackets() {
   for (const el of [...C.packets.children]) el.remove();
+  C.lit.replaceChildren();
+  for (const el of Object.values(C.wire)) el.classList.remove("flowing");
 }
 
-// ── Choreography per real event kind ──
+// ── Choreography per real event kind: each trip takes two to three seconds ──
 async function fxFill(b, signal) {
   const buy = b.side !== "sell";
   wires(buy ? { poolGate: "fwd", gateStocks: "fwd" } : { poolGate: "rev", gateStocks: "rev" });
   nodes({ pool: "lime", gate: "lime", stocks: "lime" });
   resetSubs(false, b.agent);
   sub(C.sub.stocks, b.symbol, COLOR.muted);
+  const [start, gIn, gOut, end] = buy ? [P.poolIn, P.gateL, P.gateR, P.stocksIn] : [P.stocksIn, P.gateR, P.gateL, P.poolIn];
+  const [w1, w2] = buy ? ["poolGate", "gateStocks"] : ["gateStocks", "poolGate"];
+  const arrive = buy ? "stocks" : "pool";
   if (!animateCircuit()) {
-    flashNode(buy ? "stocks" : "pool", "lime", { duration: 200 });
+    staticLit([[start, gIn, "lime"], [gOut, end, "lime"]]);
+    flashNode(arrive, "lime", { duration: 200 });
     return;
   }
-  const p = packet("lime", scaleFor(b.notional, b.limit));
-  const [start, gIn, gOut, end] = buy ? [P.poolIn, P.gateL, P.gateR, P.stocksIn] : [P.stocksIn, P.gateR, P.gateL, P.poolIn];
   const rot = buy ? 0 : 180;
+  const p = packet("lime", weightFor(b.notional, b.limit));
+  const l1 = litWire(start, gIn, "lime");
+  let l2 = null;
   try {
-    await moveTo(p, start, gIn, 560, EASE_IN_OUT, rot, signal);
-    scanGate("lime", buy ? 1 : -1);
-    flashNode("gate", "lime", { peak: 0.8, duration: 380 });
-    await moveTo(p, gIn, gOut, 240, "linear", rot, signal);
-    await moveTo(p, gOut, end, 520, EASE_OUT, rot, signal);
-    ripple(buy ? "stocks" : "pool", "lime");
-    flashNode(buy ? "stocks" : "pool", "lime", { peak: 0.7, duration: 420 });
-    if (buy) tintSub(C.sub.stocks, COLOR.lime);
+    await leg(p, start, gIn, { duration: 640, easing: EASE_IN_OUT, rotate: rot, wire: w1, lit: l1, signal });
+    scanGate("lime", buy ? 1 : -1, 420);
+    flashNode("gate", "lime", { peak: 0.8, duration: 420 });
+    await leg(p, gIn, gOut, { duration: 420, easing: "linear", signal });
+    l2 = litWire(gOut, end, "lime");
+    await leg(p, gOut, end, { duration: 600, easing: EASE_OUT, wire: w2, lit: l2, signal });
+    ripple(arrive, "lime");
+    flashNode(arrive, "lime", { peak: 0.7, duration: 480 });
+    if (buy) tintSub(C.sub.stocks, COLOR.lime, 1400);
+    dimLit(l1, l2);
   } finally {
     p.g.remove();
   }
 }
 
+// A refused trade stops dead at the gate. The gate names the revert, the packet holds there, then goes
+// back where it came from while its wire goes dark behind it: the chain undid the call.
 async function fxRefuse(b, signal) {
   const buy = b.side !== "sell";
+  const key = buy ? "poolGate" : "gateStocks";
   wires(buy ? { poolGate: "fwd" } : { gateStocks: "rev" });
   // A halted treasury's gate is already shut when the trade reaches it.
   const gate = b.halted ? "red" : "lime";
@@ -343,67 +450,94 @@ async function fxRefuse(b, signal) {
   sub(C.sub.stocks, b.symbol || "", buy ? COLOR.dim : COLOR.muted);
   const impact = () => {
     setNode(C.node.gate, "red");
-    sub(C.sub.gate, "REVERTED", COLOR.red);
-    flashNode("gate", "red", { peak: 1, duration: 460 });
+    sub(C.sub.gate, b.gateText || revertName(b.revert), COLOR.red);
+    flashNode("gate", "red", { peak: 1, duration: 520 });
     shakeGate();
-    wire(buy ? C.wire.poolGate : C.wire.gateStocks, buy ? "revert" : "red");
+    wire(C.wire[key], buy ? "revert" : "red");
   };
+  const start = buy ? P.poolIn : P.stocksIn;
   if (!animateCircuit()) {
     impact();
+    staticLit([[start, buy ? [195, 50] : [305, 50], "red"]]);
     return;
   }
-  const s = scaleFor(b.notional, b.limit);
-  const p = packet("lime", s);
-  const edge = 3 * s + 1;
-  const start = buy ? P.poolIn : P.stocksIn;
-  const hit = buy ? [195 - edge, 50] : [305 + edge, 50];
+  const p = packet("lime", weightFor(b.notional, b.limit));
+  const hit = buy ? [195 - p.half - 0.6, 50] : [305 + p.half + 0.6, 50];
+  const lit = litWire(start, hit, "lime");
   try {
-    await moveTo(p, start, hit, 540, EASE_IN, buy ? 0 : 180, signal);
+    await leg(p, start, hit, { duration: 700, easing: EASE_IN, rotate: buy ? 0 : 180, wire: key, lit, signal });
     impact();
     p.retone("red");
-    p.core.animate([{ transform: "scale(1, 1)" }, { transform: "scale(0.5, 1.35)", offset: 0.35 }, { transform: "scale(1, 1)" }], { duration: 200, easing: "ease-out" });
-    await wait(70, signal);
+    retoneLit(lit, "red");
+    showTail(p, false);
+    impactRing(buy ? [195, 50] : [305, 50], p.half * 2);
+    p.core.animate([{ transform: "scale(1, 1)" }, { transform: "scale(0.5, 1.35)", offset: 0.3 }, { transform: "scale(0.82, 1.12)" }], { duration: 280, easing: "ease-out", fill: "forwards" });
+    await wait(900, signal);
+    p.core.animate([{ transform: "scale(0.82, 1.12)" }, { transform: "scale(1, 1)" }], { duration: 200, easing: "ease-out", fill: "forwards" });
     p.rot.setAttribute("transform", "rotate(" + (buy ? 180 : 0) + ")");
-    await Promise.all([moveTo(p, hit, start, 680, EASE_OUT, undefined, signal), fadeOut(p, 680)]);
+    showTail(p, true);
+    await leg(p, hit, start, { duration: 600, easing: EASE_IN_OUT, wire: key, lit, retract: true, signal });
+    await fadeOut(p, 260);
   } finally {
     p.g.remove();
+    lit.g.remove();
   }
 }
 
 async function fxHeld(b, signal) {
   const buy = b.side !== "sell";
+  const key = buy ? "poolGate" : "gateStocks";
   wires(buy ? { poolGate: "fwd" } : { gateStocks: "rev" });
   nodes(buy ? { pool: "lime", gate: "lime" } : { stocks: "lime", gate: "lime" });
   resetSubs(false, b.agent);
   sub(C.sub.gate, "HELD", COLOR.muted);
   sub(C.sub.stocks, b.symbol || "", COLOR.muted);
-  if (!animateCircuit()) return;
-  const s = scaleFor(b.notional, b.limit);
-  const p = packet("lime", s);
   const start = buy ? P.poolIn : P.stocksIn;
-  const stop = buy ? [195 - 3 * s - 2, 50] : [305 + 3 * s + 2, 50];
+  if (!animateCircuit()) {
+    staticLit([[start, buy ? [195, 50] : [305, 50], "lime"]]);
+    return;
+  }
+  const p = packet("lime", weightFor(b.notional, b.limit));
+  const stop = buy ? [195 - p.half - 1.5, 50] : [305 + p.half + 1.5, 50];
+  const lit = litWire(start, stop, "lime");
   try {
-    await moveTo(p, start, stop, 620, EASE_OUT, buy ? 0 : 180, signal);
+    await leg(p, start, stop, { duration: 700, easing: EASE_OUT, rotate: buy ? 0 : 180, wire: key, lit, signal });
+    showTail(p, false);
     flashNode("gate", "lime", { peak: 0.6, duration: 600 });
-    await wait(1600, signal);
-    await fadeOut(p, 400);
+    await wait(1100, signal);
+    dimLit(lit);
+    await fadeOut(p, 420);
   } finally {
     p.g.remove();
   }
 }
 
-async function fxHalt(b) {
+// The halt: the floor breach trips the treasury, the charter's delisting rule sweeps the gate, and the gate shuts.
+async function fxHalt(b, signal) {
   wires({});
-  nodes({ pool: "red", gate: "red" });
+  nodes({ pool: "red" });
   sub(C.sub.pool, "HALTED", COLOR.red);
-  sub(C.sub.gate, "DELISTED", COLOR.red);
   sub(C.sub.holders, "NAV FLOOR CIRCUIT", COLOR.muted);
   if (b.symbol) sub(C.sub.stocks, b.symbol, COLOR.muted);
-  flashNode("pool", "red", { duration: 560 });
-  flashNode("gate", "red", { duration: 560 });
+  const shut = () => {
+    setNode(C.node.gate, "red");
+    sub(C.sub.gate, "DELISTED", COLOR.red);
+  };
+  flashNode("pool", "red", { duration: 640 });
+  if (!animateCircuit()) {
+    shut();
+    flashNode("gate", "red", { duration: 200 });
+    return;
+  }
+  await wait(320, signal);
+  scanGate("red", 1, 760);
+  await wait(700, signal);
+  shut();
+  flashNode("gate", "red", { duration: 600 });
   shakeGate();
 }
 
+// The guardian's sale: the stocks' USDC goes back through the gate and down into the holders' contract.
 async function fxLiquidate(b, signal) {
   nodes({ pool: "red", gate: "red", stocks: "red" });
   sub(C.sub.pool, "HALTED", COLOR.red);
@@ -416,66 +550,94 @@ async function fxLiquidate(b, signal) {
   };
   if (!animateCircuit()) {
     arrive();
+    staticLit([[P.stocksIn, P.gateR, "red"], [P.gateBottom, P.holdersIn, "red"]]);
     flashNode("holders", "red", { duration: 200 });
     return;
   }
-  const p = packet("red", scaleFor(b.notional, b.limit));
+  const p = packet("red", weightFor(b.notional, b.limit));
+  const l1 = litWire(P.stocksIn, P.gateR, "red");
+  let l2 = null;
   try {
-    await moveTo(p, P.stocksIn, P.gateR, 560, EASE_IN_OUT, 180, signal);
-    scanGate("red", -1);
-    flashNode("gate", "red", { peak: 0.8, duration: 380 });
-    await moveTo(p, P.gateR, P.gateC, 130, "linear", 180, signal);
+    await leg(p, P.stocksIn, P.gateR, { duration: 680, easing: EASE_IN_OUT, rotate: 180, wire: "gateStocks", lit: l1, signal });
+    scanGate("red", -1, 440);
+    flashNode("gate", "red", { peak: 0.8, duration: 440 });
+    await leg(p, P.gateR, P.gateC, { duration: 260, easing: "linear", rotate: 180, signal });
     wire(C.wire.gateHolders, "red");
-    await moveTo(p, P.gateC, P.gateBottom, 110, "linear", 90, signal);
-    await moveTo(p, P.gateBottom, P.holdersIn, 460, EASE_OUT, 90, signal);
+    await leg(p, P.gateC, P.gateBottom, { duration: 180, easing: "linear", rotate: 90, signal });
+    l2 = litWire(P.gateBottom, P.holdersIn, "red");
+    await leg(p, P.gateBottom, P.holdersIn, { duration: 600, easing: EASE_OUT, wire: "gateHolders", lit: l2, signal });
     arrive();
     ripple("holders", "red");
     flashNode("holders", "red", { peak: 0.8 });
+    dimLit(l1, l2);
   } finally {
     p.g.remove();
   }
 }
 
-// The payout: the redemption bus closes, and one packet leaves the holders' contract per holder paid.
-async function fxPayout(b, signal) {
-  nodes({ pool: "red", gate: "red", holders: "red" });
-  sub(C.sub.pool, "HALTED", COLOR.red);
+// Holders paid: one packet leaves the holders' contract along the redemption bus per holder newly paid,
+// and the node shows the running total the API reported at that payment.
+async function fxRedeem(b, signal) {
+  nodes({ pool: b.ensRemoved ? null : "red", gate: "red", holders: "red" });
+  sub(C.sub.pool, b.ensRemoved ? "ENS REMOVED" : "HALTED", COLOR.red);
   sub(C.sub.gate, "DELISTED", COLOR.red);
-  wires({ gateHolders: "red" });
-  const closed = () => wires({ gateHolders: "red", close: "red" });
+  sub(C.sub.holders, b.holdersText, COLOR.red);
+  wires({ gateHolders: "red", close: b.ensRemoved ? "red" : null });
   if (!animateCircuit()) {
-    closed();
+    staticLit([[P.holdersL, P.busEnd, "red"]]);
     flashNode("holders", "red", { duration: 200 });
     return;
   }
-  C.closeDraw.animate(
-    [{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.85 }, { strokeDashoffset: 0, opacity: 0 }],
-    { duration: 900, easing: EASE_IN_OUT },
-  );
-  flashNode("holders", "red", { peak: 0.8, duration: 520 });
-  const n = Math.min(b.count, 24);
-  const stagger = Math.min(170, 900 / Math.max(n, 1));
+  flashNode("holders", "red", { peak: 0.8, duration: 560 });
+  const n = Math.min(b.count, 12);
   const runs = [];
   for (let i = 0; i < n; i++) {
     runs.push((async () => {
-      await wait(i * stagger, signal);
-      const p = packet("red", 0.7);
+      await wait(120 + i * Math.min(260, 700 / Math.max(1, n - 1)), signal);
+      const p = packet("red", b.weight);
+      const lit = litWire(P.holdersL, P.busEnd, "red");
       try {
-        await Promise.all([moveTo(p, P.holdersL, P.busEnd, 660, EASE_OUT, 180, signal), fadeOut(p, 660)]);
+        await leg(p, P.holdersL, P.busEnd, { duration: 1100, easing: EASE_IN_OUT, rotate: 180, wire: "close", lit, signal });
+        dimLit(lit);
+        await fadeOut(p, 260);
       } finally {
         p.g.remove();
       }
     })());
   }
-  await wait(520, signal);
+  await Promise.all(runs);
+}
+
+// The ENS name's removal: the agent's identity goes dark and the redemption bus lights end to end.
+async function fxEns(b, signal) {
+  nodes({ pool: "red", gate: "red", holders: "red" });
+  sub(C.sub.pool, "ENS REMOVED", COLOR.red);
+  sub(C.sub.gate, "DELISTED", COLOR.red);
+  if (b.holdersText) sub(C.sub.holders, b.holdersText, COLOR.red);
+  wires({ gateHolders: "red" });
+  const closed = () => {
+    wires({ gateHolders: "red", close: "red" });
+    setNode(C.node.pool, null);
+  };
+  if (!animateCircuit()) {
+    closed();
+    staticLit([[P.busStart, P.busEnd, "red"]]);
+    flashNode("pool", "red", { duration: 200 });
+    return;
+  }
+  flashNode("pool", "red", { peak: 0.9, duration: 640 });
+  const lit = litWire(P.busStart, P.busEnd, "red");
+  C.wire.close.classList.add("on", "red");
+  await leg(null, P.busStart, P.busEnd, { duration: 1200, easing: EASE_IN_OUT, wire: "close", lit, signal });
   closed();
-  await Promise.allSettled(runs);
+  dimLit(lit);
 }
 
 async function fxNote() {}
 
-const FX = { fill: fxFill, refuse: fxRefuse, treasury: fxRefuse, held: fxHeld, denied: fxRefuse, halt: fxHalt, liquidate: fxLiquidate, payout: fxPayout, note: fxNote };
-const SLOT = { fill: 3600, refuse: 3600, treasury: 3600, held: 3800, denied: 3600, halt: 2800, liquidate: 3200, payout: 3800, note: 2800 };
+const FX = { fill: fxFill, refuse: fxRefuse, treasury: fxRefuse, held: fxHeld, denied: fxRefuse, halt: fxHalt, liquidate: fxLiquidate, redeem: fxRedeem, ens: fxEns, note: fxNote };
+// How long each beat holds: its trip, then time to read the readout before the next one.
+const SLOT = { fill: 2800, refuse: 3000, treasury: 3000, held: 2800, denied: 3000, halt: 2800, liquidate: 2800, redeem: 2600, ens: 2600, note: 2400 };
 
 // ── Beats: one real event each, with the readout copy Juice wrote, filled from the API ──
 const LIMIT_CODES = new Set(["over_limit", "daily_limit", "weight_cap"]);
@@ -497,7 +659,7 @@ function refuseBeat(t) {
   const r = t.refusal || {};
   return {
     kind: "refuse", key: stepFor(r.code), time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
-    tag: "REVERTED", tone: "red", halted: r.code === "agent_halted",
+    tag: "REVERTED", tone: "red", halted: r.code === "agent_halted", revert: r.revert,
     html: "<strong>" + esc(label) + "</strong> tried to " + esc(t.side) + " " + money(t.notionalUsd, 2) + " USDC of " + esc(t.symbol) +
       ". <strong>revert " + esc(formatRevert(r.revert, r.code)) + "</strong>",
   };
@@ -517,7 +679,7 @@ function deniedBeat(t) {
   const label = labelOf(t.agent);
   return {
     kind: "denied", key: null, time: t.time, agent: label, side: t.side, symbol: t.symbol, notional: t.notionalUsd, limit: limitFor(t.agent),
-    tag: t.status === "expired" ? "EXPIRED" : "DENIED", tone: "red",
+    tag: t.status === "expired" ? "EXPIRED" : "DENIED", tone: "red", gateText: t.status === "expired" ? "EXPIRED" : "DENIED",
     html: "<strong>" + esc(label) + "</strong>'s held trade to " + esc(t.side) + " " + money(t.notionalUsd, 2) + " USDC of " + esc(t.symbol) +
       " was " + (t.status === "expired" ? "not approved in time" : "denied") + ".",
   };
@@ -528,7 +690,7 @@ function treasuryBeat(r) {
   const who = r.signerRole && r.signerRole !== "other" ? "its " + r.signerRole + "'s" : "a";
   return {
     kind: "treasury", key: null, time: r.time, agent: label, side: "buy", symbol: r.symbol || "", notional: null, limit: NaN,
-    tag: "REVERTED", tone: "red",
+    tag: "REVERTED", tone: "red", revert: r.refusal && r.refusal.revert,
     html: "<strong>" + esc(label) + "</strong>'s treasury refused " + who + " " + esc(r.call) + " call. <strong>revert " +
       esc(formatRevert(r.refusal && r.refusal.revert, r.refusal && r.refusal.code)) + "</strong>",
   };
@@ -551,18 +713,41 @@ function haltBeat(a, d) {
   };
 }
 
-function payoutBeat(a, d, count, time) {
+// Holders paid: one beat per payment the API's delisting events recorded, at that event's time, with the
+// running total it reported then. The total only ever steps between those real values.
+function redeemBeat(a, d, count, time, paidBefore, ensRemoved) {
   const r = d.redemption;
-  const closed = Boolean(d.nameRemovedAt);
-  const who = plural(r.holdersPaid, "holder", "holders");
+  const holders = plural(r.holdersPaid, "holder", "holders");
   return {
-    kind: "payout", key: "delist", time, count, tag: closed ? "CIRCUIT CLOSED" : "REDEEMING", tone: "red",
-    html: closed
-      ? "<strong>" + esc(a.label) + "</strong>'s " + who + " " + (r.holdersPaid === 1 ? "was" : "were") + " paid " + money(r.paidUsd) +
-        " USDC at " + fixed(r.payoutPerShareUsd, 4) + " a share; its ENS name was removed."
-      : "<strong>" + esc(a.label) + "</strong>'s " + who + " " + (r.holdersPaid === 1 ? "has" : "have") + " redeemed " + money(r.paidUsd) +
-        " USDC at " + fixed(r.payoutPerShareUsd, 4) + " a share so far.",
+    kind: "redeem", key: "delist", time, count, tag: "HOLDERS PAID", tone: "red", ensRemoved,
+    weight: weightFor((num(r.paidUsd) - num(paidBefore)) / Math.max(1, count), limitFor(a.name)),
+    holdersText: holders.toUpperCase() + " · " + money(r.paidUsd),
+    html: "<strong>" + esc(a.label) + "</strong>: " + holders + " paid so far, <strong>" + money(r.paidUsd) + " USDC</strong> at " +
+      fixed(r.payoutPerShareUsd, 4) + " a share.",
   };
+}
+
+function ensBeat(a, d) {
+  const r = d.redemption;
+  return {
+    kind: "ens", key: "delist", time: d.nameRemovedAt, tag: "ENS REMOVED", tone: "red",
+    holdersText: r && r.holdersPaid > 0 ? plural(r.holdersPaid, "holder", "holders").toUpperCase() + " · " + money(r.paidUsd) : "",
+    html: "<strong>" + esc(a.label) + "</strong>'s ENS name was removed" + (d.replacement ? "; " + esc(labelOf(d.replacement)) + " replaced it." : "."),
+  };
+}
+
+// What changed between two snapshots of a delisting, as beats: a payment (holdersPaid grew) and the
+// name's removal. Used for the replay, folded over the API's delisting events, and for live events.
+function payoutBeats(a, prev, d, time) {
+  const beats = [];
+  const before = prev && prev.redemption ? prev.redemption : null;
+  const paidBefore = before ? before.holdersPaid : 0;
+  const removed = Boolean(prev && prev.nameRemovedAt);
+  if (d.redemption && d.redemption.holdersPaid > paidBefore) {
+    beats.push(redeemBeat(a, d, d.redemption.holdersPaid - paidBefore, time, before ? before.paidUsd : 0, removed));
+  }
+  if (d.nameRemovedAt && !removed) beats.push(ensBeat(a, d));
+  return beats;
 }
 
 function sceneOf(beats, key) {
@@ -570,7 +755,8 @@ function sceneOf(beats, key) {
 }
 
 // The delisting, as it happened: the floor breach halts the pool, the halt refuses the agent's next
-// trade, the guardian liquidates into the holders' contract, and the holders are paid out.
+// trade, the guardian liquidates into the holders' contract, and then, each at the time the API's
+// delisting events recorded it, every payment to holders and the removal of the ENS name.
 function delistScene(a) {
   const d = a.delisting;
   if (!d) return null;
@@ -583,10 +769,15 @@ function delistScene(a) {
   if (haltRefusal) beats.push(refuseBeat({ ...haltRefusal, agent: a.name }));
   const liq = trades.filter((t) => t.path === "liquidation" && isFill(t)).sort(byTimeAsc);
   liq.forEach((t) => beats.push(liquidateBeat(t, a.name)));
-  if (d.redemption && d.redemption.holdersPaid > 0) {
-    const r = d.redemption;
-    beats.push(payoutBeat(a, d, r.holdersPaid, d.nameRemovedAt || state.closedAsOf || d.liquidation.settledAt));
+  const events = state.delistEvents.get(a.name) || [];
+  let prev = null;
+  for (const ev of events) {
+    beats.push(...payoutBeats(a, prev, ev.data, ev.time));
+    prev = ev.data;
   }
+  // Without the events there is no time for any single payment, so only the name's removal is told.
+  if (!events.length && d.nameRemovedAt) beats.push(ensBeat(a, d));
+  beats.sort(byTimeAsc);
   return { key: "delist", tone: "red", beats };
 }
 
@@ -739,7 +930,7 @@ function stopProgress() {
 
 // A new scene starts clean: no glow, scan, shake or ripple of the one it replaced carries over.
 function quiet() {
-  for (const el of [...Object.values(C.flash), C.scan, C.gateGroup, C.closeDraw]) el.getAnimations().forEach((a) => a.cancel());
+  for (const el of [...Object.values(C.flash), C.scan, C.gateGroup]) el.getAnimations().forEach((a) => a.cancel());
   C.panel.querySelectorAll(".ripple").forEach((r) => r.remove());
   for (const el of Object.values(C.sub)) clearTimeout(el._tint);
 }
@@ -858,6 +1049,7 @@ if ("IntersectionObserver" in window) {
   new IntersectionObserver((entries) => {
     for (const e of entries) {
       circuitVisible = e.isIntersecting;
+      C.panel.classList.toggle("is-offscreen", !circuitVisible);
       if (circuitVisible) resume("offscreen");
       else pause("offscreen");
     }
@@ -1804,11 +1996,12 @@ async function onDelisting(agent, d, time) {
     if (liq.length) liq.forEach((t) => beats.push(liquidateBeat(t, agent)));
     else beats.push({ kind: "liquidate", key: "delist", time: d.liquidation.settledAt || time, symbol: null, notional: d.liquidation.proceedsUsd, limit: limitFor(agent), tag: "LIQUIDATED", tone: "red", html: "<strong>" + esc(a.label) + "</strong>'s guardian sold its stocks for " + usdTrim(d.liquidation.proceedsUsd) + " USDC." });
   }
-  const paidBefore = prev && prev.redemption ? prev.redemption.holdersPaid : 0;
-  if (d.redemption && d.redemption.holdersPaid > paidBefore) beats.push(payoutBeat(a, d, d.redemption.holdersPaid - paidBefore, time));
-  else if (d.nameRemovedAt && !(prev && prev.nameRemovedAt)) {
-    beats.push({ kind: "note", key: "delist", time: d.nameRemovedAt, tag: "ENS REMOVED", tone: "red", html: "<strong>" + esc(a.label) + "</strong>'s ENS name was removed" + (d.replacement ? "; " + esc(labelOf(d.replacement)) + " replaced it." : ".") });
-  }
+  beats.push(...payoutBeats(a, prev, d, time));
+  // The replay's history grows with each live event, when it has a history to continue from.
+  const history = state.delistEvents.get(agent);
+  if (history && history.length) history.push({ time, data: d });
+  else if (!prev) state.delistEvents.set(agent, [{ time, data: d }]);
+  beats.sort(byTimeAsc);
   if (beats.length) pushLive({ key: "delist", tone: "red", beats });
   try {
     const [listed, closed] = await Promise.all([get("/agents?status=listed"), get("/delistings")]);
@@ -1896,7 +2089,14 @@ async function boot() {
   for (const a of state.closed) if (a.delisting) state.delistSeen.set(a.name, a.delisting);
 
   const agents = [...(listed.data || []), ...state.closed];
-  await Promise.all(agents.map(async (a) => {
+  // Each delisting's own events, oldest first: they carry the time of every payment to holders.
+  const historyP = Promise.all(state.closed.filter((a) => a.delisting).map(async (a) => {
+    const res = await get("/events?after=0&types=delisting&agent=" + encodeURIComponent(a.name) + "&limit=200").catch(() => null);
+    if (!res || !res.data) return;
+    const events = (res.data.events || []).filter((e) => e.type === "delisting" && e.agent === a.name && e.data);
+    state.delistEvents.set(a.name, events.sort((x, y) => x.seq - y.seq).map((e) => ({ time: e.time, data: e.data })));
+  }));
+  await Promise.all([historyP, ...agents.map(async (a) => {
     const [trades, charter] = await Promise.all([
       get("/agents/" + encodeURIComponent(a.label) + "/trades?limit=50").catch(() => null),
       get("/agents/" + encodeURIComponent(a.label) + "/charter").catch(() => null),
@@ -1906,7 +2106,7 @@ async function boot() {
       state.charters.set(a.name, charter.data);
       cache.charter.set(a.label, { at: Date.now(), p: Promise.resolve(charter.data) });
     }
-  }));
+  })]);
   for (const t of allTrades()) state.seenTrades.set(t.id + ":" + (t.path || ""), t.status);
 
   renderActivity();
