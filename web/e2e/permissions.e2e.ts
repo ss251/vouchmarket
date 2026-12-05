@@ -45,6 +45,8 @@ test("a principal grants an agent a capped, time-boxed permission, sees its buy,
   expect(r.rules[0]!.type).toBe("expiry");
   expect(r.rules[0]!.data.timestamp).toBeGreaterThanOrEqual(before + 86_400 - 5);
   expect(r.rules[0]!.data.timestamp).toBeLessThanOrEqual(before + 86_400 + 60);
+  // Started a minute back, so the grant is usable before the next block's time passes the clock.
+  expect(r.permission.data["startTime"] as number).toBeLessThan(before);
 
   const row = page.getByTestId("permission-row");
   await expect(row).toContainText("$0.00 of $50.00 spent");

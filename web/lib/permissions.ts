@@ -106,6 +106,12 @@ export async function grantPermission(wallet: PermissionWallet, base: string, g:
   if (!p) throw new Error("No browser wallet found. Install MetaMask and switch it to Sepolia.");
   const now = Math.floor(Date.now() / 1000);
   const expiry = now + g.durationSeconds;
+  // The enforcers compare the start with the latest block's time, which trails the clock by up to a
+  // block, so a start of "now" would leave a fresh grant unusable for a few seconds. A minute earlier
+  // fixes that; MetaMask accepts any start from the beginning of today.
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const startTime = Math.max(now - 60, Math.floor(today.getTime() / 1000));
   onStep("Approve the permission in your wallet");
   const granted = await requestGrant(p, {
     chainId: SEPOLIA,
@@ -113,7 +119,7 @@ export async function grantPermission(wallet: PermissionWallet, base: string, g:
     session: g.session as `0x${string}`,
     token: g.config.token.address,
     amount: toUnits(g.amountUsd, g.config.token.decimals),
-    startTime: now,
+    startTime,
     expiry,
     justification: `Let ${g.sessionName} buy ${g.ticker} shares for you on VouchMarket with up to ${g.amountUsd} tUSDC until ${new Date(expiry * 1000).toUTCString()}. You can revoke it at any time.`,
   });
