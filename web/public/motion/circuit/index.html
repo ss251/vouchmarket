@@ -1167,7 +1167,9 @@
           <path id="wireGateToStocks" class="circuit-wire-active on" d="M 305 50 L 390 50"/>
           <path id="wireGateToHolders" class="circuit-wire-active" d="M 250 82 L 250 116"/>
           <path id="wireCloseCircuit" class="circuit-wire-active" d="M 390 144 L 110 144"/>
-          <path id="wireCloseDraw" class="circuit-wire-draw" d="M 390 144 L 110 144" pathLength="1"/>
+
+          <!-- Lit spans: the stretch of wire a packet has travelled, lit behind it -->
+          <g id="circuitLit"></g>
 
           <!-- Packets: one per real event, under the nodes so the gate hides them while it checks -->
           <g id="circuitPackets"></g>

@@ -101,13 +101,25 @@
 
 .circuit-wire-active.rev { animation-name: flowDashReverse; }
 
-.circuit-wire-draw {
+/* Juice's flow dashes march only while a packet travels their wire, and never out of view. */
+.circuit-wire-active:not(.flowing),
+.circuit-panel.is-offscreen .circuit-wire-active,
+.circuit-panel.is-offscreen .pulse-dot {
+  animation-play-state: paused;
+}
+
+/* The stretch of wire a packet has travelled, lit behind it. */
+.lit .lit-core { fill: var(--lime); }
+.lit .lit-glow { fill: var(--lime); opacity: 0.22; }
+.lit.red .lit-core,
+.lit.red .lit-glow { fill: var(--red-bench); }
+.lit rect { transition: fill 160ms ease; }
+
+.impact {
   fill: none;
   stroke: var(--red-bench);
-  stroke-width: 2;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
 }
 
 .node-flash {
