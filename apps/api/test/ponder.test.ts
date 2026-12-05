@@ -197,7 +197,7 @@ describe("the indexer reading Ponder's tables", () => {
     const before = await run(rpcChain());
     const after = await run(ponderChain({ rpc: readsOnly(), rows: memoryRows(), chainId: 11155111, maxLagBlocks: 5n, expect: EXPECT }));
     expect(after.indexer.scanned).toBe(HEAD);
-    expect(before.events.map((e) => e.type)).toEqual(["fleet", "bid", "trade", "trade", "approval", "approval", "agent", "approval", "delisting", "fleet", "agent", "treasury_refused", "price"]);
+    expect(before.events.map((e) => e.type)).toEqual(["fleet", "bid", "trade", "treasury_refused", "trade", "approval", "approval", "approval", "delisting", "fleet", "agent", "agent", "price"]);
     expect(json(after.events)).toBe(json(before.events));
     expect(after.ledgers).toBe(before.ledgers);
     const refused = after.events.find((e) => e.type === "treasury_refused")!.data as { refusal: { code: string }; outcome: string };

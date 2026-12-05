@@ -83,6 +83,9 @@ interface TokenInfo {
 }
 
 type Pending = NewStreamEvent;
+/** Where an event sits on chain: the log's block and index. */
+type At = { block: bigint; index: number };
+const pos = (log: ChainLog): At => ({ block: log.blockNumber, index: log.logIndex });
 
 const lower = (a: string) => a.toLowerCase();
 const logKey = (log: ChainLog) => `${log.transactionHash}:${log.logIndex}:${log.eventName}`;
@@ -130,7 +133,8 @@ export class Indexer {
   private readonly registrations = new Map<string, { at: number; entry: Erc8004Entry }>();
   private readonly reverse = new Map<Address, { at: number; name: string | null }>();
   private nextApproval = 1;
-  private pending: Pending[] = [];
+  /** Events a pass will publish, each with the log that produced it, so a pass publishes them in chain order. */
+  private pending: Array<{ event: Pending; at: At | null }> = [];
   private headTime = 0;
 
   constructor(options: IndexerOptions) {
@@ -336,7 +340,7 @@ export class Indexer {
     this.byTreasury.set(lower(l.treasury), l);
     this.byAuction.set(lower(l.listing.auction), l);
     this.byPool.set(lower(l.listing.poolId), l);
-    this.emit("fleet", name, time, { kind: "spawned", name, previous: this.previousOf(l) });
+    this.emit("fleet", name, time, { kind: "spawned", name, previous: this.previousOf(l) }, pos(log));
   }
 
   private previousOf(l: AgentLedger): string | null {
@@ -347,8 +351,8 @@ export class Indexer {
     return null;
   }
 
-  private emit<T extends NewStreamEvent["type"]>(type: T, agent: string | null, timeSec: number, data: Extract<NewStreamEvent, { type: T }>["data"]): void {
-    this.pending.push({ type, time: isoTime(timeSec * 1000), agent, data } as unknown as Pending);
+  private emit<T extends NewStreamEvent["type"]>(type: T, agent: string | null, timeSec: number, data: Extract<NewStreamEvent, { type: T }>["data"], at: At | null = null): void {
+    this.pending.push({ event: { type, time: isoTime(timeSec * 1000), agent, data } as unknown as Pending, at });
   }
 
   private onBid(log: ChainLog, time: number): void {
@@ -357,7 +361,7 @@ export class Indexer {
     const id = String(log.args["id"]);
     const bid: BidRecord = { id, owner: address(log.args["owner"]), price: bigint(log.args["price"]), amount: bigint(log.args["amount"]), block: log.blockNumber, hash: log.transactionHash, time, filled: null, refund: null, claimed: false };
     l.bids.set(id, bid);
-    this.emit("bid", l.name, time, this.bidObject(l, bid, "active", 0n, 0n, null));
+    this.emit("bid", l.name, time, this.bidObject(l, bid, "active", 0n, 0n, null), pos(log));
   }
 
   private onExit(log: ChainLog): void {
@@ -372,13 +376,13 @@ export class Indexer {
     const l = this.byPool.get(lower(String(log.args["id"])));
     if (!l || l.migration) return;
     l.migration = { block: log.blockNumber, hash: log.transactionHash, time };
-    this.emit("fleet", l.name, time, { kind: "listed", name: l.name, previous: this.previousOf(l) });
-    this.transition(l, "listed", time);
+    this.emit("fleet", l.name, time, { kind: "listed", name: l.name, previous: this.previousOf(l) }, pos(log));
+    this.transition(l, "listed", time, pos(log));
   }
 
-  private transition(l: AgentLedger, status: AgentStatus, time: number): void {
+  private transition(l: AgentLedger, status: AgentStatus, time: number, at: At | null = null): void {
     if (l.status === status) return;
-    this.emit("agent", l.name, time, { agent: l.name, status, previous: l.status });
+    this.emit("agent", l.name, time, { agent: l.name, status, previous: l.status }, at);
     l.status = status;
   }
 
@@ -425,7 +429,7 @@ export class Indexer {
       const trade = link ? l.trades.get(link.tradeId) : undefined;
       if (trade) {
         Object.assign(trade, base, { status: "approved" as const });
-        this.emit("trade", l.name, time, trade);
+        this.emit("trade", l.name, time, trade, pos(log));
       }
       return;
     }
@@ -448,7 +452,7 @@ export class Indexer {
       time: isoTime(time * 1000),
     };
     l.trades.set(id, trade);
-    this.emit("trade", l.name, time, trade);
+    this.emit("trade", l.name, time, trade, pos(log));
   }
 
   private approvalFor(l: AgentLedger, kind: "trade" | "liquidation", time: number, hash: Hex, block: bigint, summary: string, trade: Trade | null): Approval {
@@ -509,8 +513,8 @@ export class Indexer {
     trade.approval = { id: approval.id, status: "pending" };
     l.trades.set(id, trade);
     l.held.set(String(log.args["id"]), { tradeId: id, approvalId: approval.id });
-    this.emit("trade", l.name, time, trade);
-    this.emit("approval", l.name, time, approval);
+    this.emit("trade", l.name, time, trade, pos(log));
+    this.emit("approval", l.name, time, approval, pos(log));
   }
 
   private heldOf(log: ChainLog): { l: AgentLedger; trade: Trade; approval: Approval } | null {
@@ -530,7 +534,7 @@ export class Indexer {
     approvedIn.set(log.transactionHash, bigint(log.args["id"]));
     Object.assign(found.approval, { status: "approved", decidedAt: isoTime(time * 1000), decidedBy: address(log.args["guardian"]), decision: ref(log.transactionHash, log.blockNumber) });
     found.trade.approval = { id: found.approval.id, status: "approved" };
-    this.emit("approval", found.l.name, time, found.approval);
+    this.emit("approval", found.l.name, time, found.approval, pos(log));
   }
 
   private onCancelled(log: ChainLog, time: number): void {
@@ -539,8 +543,8 @@ export class Indexer {
     Object.assign(found.approval, { status: "denied", decidedAt: isoTime(time * 1000), decision: ref(log.transactionHash, log.blockNumber) });
     found.trade.status = "denied";
     found.trade.approval = { id: found.approval.id, status: "denied" };
-    this.emit("approval", found.l.name, time, found.approval);
-    this.emit("trade", found.l.name, time, found.trade);
+    this.emit("approval", found.l.name, time, found.approval, pos(log));
+    this.emit("trade", found.l.name, time, found.trade, pos(log));
   }
 
   private onLiquidated(log: ChainLog, time: number): void {
@@ -574,7 +578,7 @@ export class Indexer {
       time: isoTime(time * 1000),
     };
     l.trades.set(id, trade);
-    this.emit("trade", l.name, time, trade);
+    this.emit("trade", l.name, time, trade, pos(log));
   }
 
   private async onDelisted(log: ChainLog, time: number): Promise<void> {
@@ -586,8 +590,8 @@ export class Indexer {
     this.transition(l, "delisting", time);
     const approval = this.approvalFor(l, "liquidation", time, log.transactionHash, log.blockNumber, `${l.label} was delisted: the guardian approves selling its holdings.`, null);
     l.approvals.set(approval.id, approval);
-    this.emit("approval", l.name, time, approval);
-    this.emit("delisting", l.name, time, this.delistingObject(l, false)!);
+    this.emit("approval", l.name, time, approval, pos(log));
+    this.emit("delisting", l.name, time, this.delistingObject(l, false)!, pos(log));
   }
 
   private onRedemptionOpened(log: ChainLog, time: number): void {
@@ -599,9 +603,9 @@ export class Indexer {
     if (liquidation && liquidation.status === "pending") {
       const settled = l.liquidations[l.liquidations.length - 1]?.time ?? time;
       Object.assign(liquidation, { status: "approved", decidedAt: isoTime(settled * 1000), decision: ref(log.transactionHash, log.blockNumber) });
-      this.emit("approval", l.name, time, liquidation);
+      this.emit("approval", l.name, time, liquidation, pos(log));
     }
-    this.emit("delisting", l.name, time, this.delistingObject(l, true)!);
+    this.emit("delisting", l.name, time, this.delistingObject(l, true)!, pos(log));
   }
 
   private onRedeemed(log: ChainLog, time: number): void {
@@ -609,7 +613,7 @@ export class Indexer {
     if (!l) return;
     l.redeems.push({ holder: address(log.args["holder"]), shares: bigint(log.args["shares"]), payout: bigint(log.args["payout"]), time });
     const d = this.delistingObject(l, true);
-    if (d) this.emit("delisting", l.name, time, d);
+    if (d) this.emit("delisting", l.name, time, d, pos(log));
   }
 
   /** An ENSv2 token id is the label's hash with its low 32 bits replaced by a version, so the name is matched on the rest. */
@@ -621,7 +625,7 @@ export class Indexer {
     if (!l) return;
     l.nameRemoved = { block: log.blockNumber, hash: log.transactionHash, time };
     const d = this.delistingObject(l, l.redemption !== null);
-    if (d) this.emit("delisting", l.name, time, d);
+    if (d) this.emit("delisting", l.name, time, d, pos(log));
   }
 
   private async scanTreasuryCalls(from: bigint, to: bigint, logs: ChainLog[]): Promise<void> {
@@ -643,13 +647,14 @@ export class Indexer {
     for (const item of found.flat().sort((a, b) => Number(a.block - b.block) || a.refusal.id.localeCompare(b.refusal.id))) {
       item.ledger.refusals.set(item.refusal.id, item.refusal);
       if (item.trade) item.ledger.trades.set(item.trade.id, item.trade);
-      this.emit("treasury_refused", item.ledger.name, item.time, item.refusal);
-      if (item.trade) this.emit("trade", item.ledger.name, item.time, item.trade);
+      const at = { block: item.block, index: item.logIndex };
+      this.emit("treasury_refused", item.ledger.name, item.time, item.refusal, at);
+      if (item.trade) this.emit("trade", item.ledger.name, item.time, item.trade, at);
     }
     for (const hash of ordered) this.seenTxs.add(hash);
   }
 
-  private async treasuryCall(hash: Hex): Promise<Array<{ ledger: AgentLedger; refusal: TreasuryRefusal; trade: Trade | null; block: bigint; time: number }>> {
+  private async treasuryCall(hash: Hex): Promise<Array<{ ledger: AgentLedger; refusal: TreasuryRefusal; trade: Trade | null; block: bigint; logIndex: number; time: number }>> {
     const { chain, deployments } = this.o;
     const [receipt, tx] = await Promise.all([chain.receipt(hash), chain.transaction(hash)]);
     const ledger = tx.to ? this.byTreasury.get(lower(tx.to)) : undefined;
@@ -722,7 +727,7 @@ export class Indexer {
           time: out.time,
         };
       }
-      return { ledger, refusal: out, trade, block: receipt.blockNumber, time };
+      return { ledger, refusal: out, trade, block: receipt.blockNumber, logIndex: f.logIndex, time };
     });
   }
 
@@ -917,7 +922,7 @@ export class Indexer {
     store.setAsOf({ block: Number(head), time: isoTime(this.headTime * 1000), stale: failed.length > 0 });
 
     const derived = this.derivedEvents(built, prices);
-    const queue = this.pending.concat(derived);
+    const queue = this.pendingEvents().concat(derived);
     this.pending = [];
     for (const e of queue) bus.publish(e);
     if (failed.length > 0) throw new Error(`${failed.length} agent(s) could not be read`);
@@ -928,6 +933,17 @@ export class Indexer {
    * took effect (statusSince), never the pass's own: a restart's first pass derives every agent's and IPO's status
    * again. NAV and price observations carry the head's time.
    */
+  /**
+   * The pass's events in chain order: a fill and a refusal are numbered together by block and log index, so a feed
+   * read in order never steps back in time. Events with no log keep their emission order, after the positioned ones.
+   */
+  private pendingEvents(): Pending[] {
+    const positioned = this.pending.filter((q) => q.at !== null).map((q, i) => ({ q, i }));
+    positioned.sort((a, b) => Number(a.q.at!.block - b.q.at!.block) || a.q.at!.index - b.q.at!.index || a.i - b.i);
+    const rest = this.pending.filter((q) => q.at === null);
+    return [...positioned.map((x) => x.q.event), ...rest.map((q) => q.event)];
+  }
+
   private derivedEvents(built: Built[], prices: Price[]): Pending[] {
     const out: Pending[] = [];
     const now = isoTime(this.headTime * 1000);
