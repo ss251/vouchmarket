@@ -174,6 +174,7 @@ function renderIpo(ipos) {
   const live = ipos.find((i) => i.status === "auction");
   const next = ipos.filter((i) => i.status === "scheduled").sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
   const pill = K("ipo-pill");
+  [pill, K("ipo-copy").closest("p")].forEach((el) => el.removeAttribute("data-await"));
   const vals = ["ipo-clearing", "ipo-raised", "ipo-bidders", "ipo-left"].map(K);
   vals.forEach((v) => v.classList.toggle("is-live", !!live));
   if (live) {
@@ -235,6 +236,7 @@ function ruleItem(text, i, ok = true, title) {
 
 function renderCharter(data) {
   const ul = $("#charterRules");
+  K("charter-agent").closest("h3").removeAttribute("data-await");
   if (!data.lead || !data.charter) {
     L.setText(K("charter-agent"), "—");
     ul.replaceChildren();
