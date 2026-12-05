@@ -51,6 +51,10 @@ export interface PermissionGrant {
   expiresAt: string | null;
   revoked: boolean;
   status: PermissionStatus;
+  /** Whether the principal's account can be spent from: MetaMask's EIP-7702 smart account code (or a deployed
+   * smart account). A plain EOA can sign the grant, but the DelegationManager cannot redeem it until the
+   * account is upgraded; MetaMask normally does that while granting. */
+  principalReady: boolean;
   delegationManager: Address;
   /** The ERC-7715 permission context. Only the session account can redeem it, so it is not a secret. */
   context: Hex;

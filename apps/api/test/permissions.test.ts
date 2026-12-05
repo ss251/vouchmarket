@@ -184,6 +184,25 @@ describe("registering a principal's grant", () => {
     expect((await register(g, null)).status).toBe(200);
   });
 
+  test("a grant from an account MetaMask has not upgraded yet says so, and no buy is prepared until it is", async () => {
+    const g = await grant({ by: plainKeyPrincipal });
+    const r = await register(g);
+    expect((await r.json()).data).toMatchObject({ status: "active", principalReady: false });
+    const id = hashDelegation(g.delegation);
+    const simulated = chain.simulated.length;
+    const buy = await s.post(`/v1/permissions/${id}/buys/prepare`, { agent: "ai-bull", amountUsd: "1" });
+    expect(buy.status).toBe(403);
+    expect((await buy.json()).error.message).toMatch(/not a MetaMask smart account/);
+    expect(chain.simulated.length).toBe(simulated);
+    // Another wallet's EIP-7702 code is no better: the DelegationManager calls MetaMask's interface.
+    chain.codes.set(plainKeyPrincipal.address.toLowerCase(), delegationDesignator(stranger.address));
+    expect((await (await s.get(`/v1/permissions/${id}`)).json()).data.principalReady).toBe(false);
+    chain.codes.set(plainKeyPrincipal.address.toLowerCase(), delegationDesignator(STATELESS_DELEGATOR));
+    expect((await (await s.get(`/v1/permissions/${id}`)).json()).data.principalReady).toBe(true);
+    expect((await s.post(`/v1/permissions/${id}/buys/prepare`, { agent: "ai-bull", amountUsd: "1" })).status).toBe(200);
+    chain.codes.delete(plainKeyPrincipal.address.toLowerCase());
+  });
+
   test("refuses what the market cannot honour or cannot trust", async () => {
     const cases: Array<[Promise<{ context: Hex; delegation: Delegation }>, number, RegExp]> = [
       [grant({ token: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238" }), 400, /tUSDC/],

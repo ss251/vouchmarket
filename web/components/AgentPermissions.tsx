@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fmtDate, fmtNum, fmtUsd, shortHex } from "@/lib/format";
-import { browserWallet, grantPermission, loadGrants, loadPermissionsConfig, PermissionRequestError, restoreGrants, revokePermission, sharedAccount, type PermissionGrant, type PermissionsConfig } from "@/lib/permissions";
+import { browserWallet, grantPermission, loadGrants, loadPermissionsConfig, PermissionRequestError, restoreGrants, revokePermission, sharedAccount, upgradeAccount, type PermissionGrant, type PermissionsConfig } from "@/lib/permissions";
 import { errorText } from "@/lib/wallet-api";
 import { Countdown } from "./Countdown";
 import { type ActionState, TxResult } from "./TxResult";
@@ -24,11 +24,12 @@ const STATUS: Record<PermissionGrant["status"], { text: string; tone: "live" | "
 
 const OTHER = "other";
 
-function GrantRow({ g, ticker, onRevoke, busy }: { g: PermissionGrant; ticker: string; onRevoke: (g: PermissionGrant) => void; busy: boolean }) {
+function GrantRow({ g, ticker, onRevoke, onUpgrade, busy }: { g: PermissionGrant; ticker: string; onRevoke: (g: PermissionGrant) => void; onUpgrade: (g: PermissionGrant) => void; busy: boolean }) {
   const s = STATUS[g.status];
   const cap = Number(g.capUsd);
   const spent = Number(g.spentUsd);
   const open = !g.revoked && g.status !== "expired";
+  const needsUpgrade = open && g.status !== "spent" && g.principalReady === false;
   return (
     <li className="py-3" data-testid="permission-row">
       <div className="flex items-center justify-between gap-2">
@@ -52,6 +53,12 @@ function GrantRow({ g, ticker, onRevoke, busy }: { g: PermissionGrant; ticker: s
             <li key={r.at + r.amountUsd} className="text-guard">Refused <span className="num">{fmtUsd(Number(r.amountUsd))}</span>: {r.reason}</li>
           ))}
         </ul>
+      ) : null}
+      {needsUpgrade ? (
+        <div className="mt-2 rounded-xl bg-surface-2 p-3 text-[13px]" data-testid="permission-upgrade">
+          <p>Your account is not a MetaMask smart account on Sepolia yet, so the agent cannot use this permission. Upgrading keeps your address and funds; MetaMask asks you to confirm it.</p>
+          <button type="button" onClick={() => onUpgrade(g)} disabled={busy} className="mt-2 h-9 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink disabled:opacity-40">Upgrade account in wallet</button>
+        </div>
       ) : null}
       {open ? (
         <button type="button" onClick={() => onRevoke(g)} disabled={busy} className="mt-2 h-9 rounded-full border border-line px-4 text-[13px] font-semibold hover:border-ink disabled:opacity-40">Revoke</button>
@@ -115,10 +122,24 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
       setPrincipal(who);
       const g = await grantPermission(browserWallet, base, { principal: who, session: target, sessionName: picked?.name ?? shortHex(target), amountUsd: amount, durationSeconds: duration, agent, ticker, config }, (step) => setState({ kind: "busy", step }));
       setGrants((list) => [g, ...list.filter((x) => x.id !== g.id)]);
-      setState({ kind: "done", text: `Granted: up to ${fmtUsd(Number(g.capUsd))} until ${g.expiresAt ? fmtDate(g.expiresAt) : "revoked"}.`, hashes: [] });
+      const until = g.expiresAt ? fmtDate(g.expiresAt) : "revoked";
+      setState({ kind: "done", text: g.principalReady === false ? `Granted: up to ${fmtUsd(Number(g.capUsd))} until ${until}. One more step below: upgrade your account so the agent can use it.` : `Granted: up to ${fmtUsd(Number(g.capUsd))} until ${until}.`, hashes: [] });
     } catch (e) {
       const message = e instanceof PermissionRequestError ? e.message : errorText(e);
       setState({ kind: "error", message });
+    }
+  }
+
+  async function upgrade(g: PermissionGrant) {
+    if (!base) return;
+    try {
+      setState({ kind: "busy", step: "Connecting your wallet" });
+      const who = await browserWallet.connect();
+      const hash = await upgradeAccount(browserWallet, base, who, g.token, g.id, (step) => setState({ kind: "busy", step }));
+      setState({ kind: "done", text: "Your account is now a MetaMask smart account. The agent can use the permission.", hashes: [hash] });
+      await refresh();
+    } catch (e) {
+      setState({ kind: "error", message: errorText(e) });
     }
   }
 
@@ -180,7 +201,7 @@ export function AgentPermissions({ agent, ticker, base }: { agent: string; ticke
         {grants.length ? (
           <div className="mt-5 border-t border-line pt-3">
             <h3 className="text-[14px] font-semibold">Your permissions</h3>
-            <ul className="divide-y divide-line">{grants.map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} busy={busy} />)}</ul>
+            <ul className="divide-y divide-line">{grants.map((g) => <GrantRow key={g.id} g={g} ticker={ticker} onRevoke={revoke} onUpgrade={upgrade} busy={busy} />)}</ul>
           </div>
         ) : null}
         <p className="mt-3 text-[12px] text-muted">MetaMask&apos;s DelegationManager enforces the cap and the end time and stops the agent the moment you revoke. VouchMarket only prepares buys of {ticker} that settle in your wallet, in one transaction.</p>

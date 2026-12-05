@@ -20,6 +20,8 @@ const TUSDC = "0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A";
 const DELEGATION_MANAGER = "0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3";
 type MockGrant = Record<string, unknown> & { id: string; principal: string; trades: unknown[]; refusals: unknown[] };
 const grants: MockGrant[] = [];
+// Set by /__state { permissionNotUpgraded: true }: new grants come from an account MetaMask has not upgraded.
+const permState = { notUpgraded: false };
 const permissionsConfig = { chainId: 11155111, standard: "erc-7715", delegationManager: DELEGATION_MANAGER, token: { address: TUSDC, symbol: "tUSDC", decimals: 6 }, sessionImplementation: "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B", agents: [{ address: SESSION, name: "buyer.vouchmarket.eth", description: "Buys agent shares with your permission." }], wallet: { allowance: "MetaMask 13.32.1 or later", periodic: "MetaMask 13.23.0 or later" }, maxDurationSeconds: 2592000 };
 function permissionsGet(url: URL): unknown {
   if (url.pathname === "/v1/permissions/config") return permissionsConfig;
@@ -30,7 +32,7 @@ function registerGrant(b: Record<string, string>): MockGrant {
   const existing = grants.find((g) => g.context === b.context);
   if (existing) return existing;
   const now = Date.now();
-  const g: MockGrant = { id: "0x" + String(grants.length + 1).padStart(64, "a"), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "50.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "active", delegationManager: DELEGATION_MANAGER, context: b.context, grantedAt: new Date(now).toISOString(), trades: [], refusals: [], checkedAt: new Date(now).toISOString() };
+  const g: MockGrant = { id: "0x" + String(grants.length + 1).padStart(64, "a"), standard: "erc-7715", kind: "allowance", chainId: 11155111, principal: "0x6F7B40Bdc6BcF6963c84d411bf3388E104A1C1c4", session: SESSION, sessionName: "buyer.vouchmarket.eth", agent: "ai-bull.vouchmarket.eth", token: TUSDC, tokenSymbol: "tUSDC", capUsd: "50.000000", spentUsd: "0.000000", remainingUsd: "50.000000", periodSeconds: null, startsAt: new Date(now).toISOString(), expiresAt: new Date(now + 86_400_000).toISOString(), revoked: false, status: "active", principalReady: !permState.notUpgraded, delegationManager: DELEGATION_MANAGER, context: b.context, grantedAt: new Date(now).toISOString(), trades: [], refusals: [], checkedAt: new Date(now).toISOString() };
   grants.unshift(g);
   return g;
 }
@@ -105,6 +107,7 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
     for (const c of state.clients) c.end();
     Object.assign(state, { streamDown: false, streamSilent: false, claimable: false, fresh: false, noSharePrice: false, noErc8004: false, erc8004Inactive: false, liveDetails: false, emitted: [], trades: [] });
     grants.length = 0;
+    permState.notUpgraded = false;
     return {};
   },
   "/__permission-trade": () => {
@@ -114,6 +117,11 @@ const posts: Record<string, (body: Record<string, string>) => unknown> = {
     return g;
   },
   "/v1/permissions": (b) => registerGrant(b),
+  "/__permission-not-upgraded": () => Object.assign(permState, { notUpgraded: true }) && {},
+  "/__permission-upgraded": () => {
+    for (const g of grants) g.principalReady = true;
+    return {};
+  },
   "/__state": (b) => Object.assign(state, b) && {},
   "/__emit": () => emitTrade(),
   "/__emit-ipo": (b) => emitIpo(b.status as Ipo["status"]),

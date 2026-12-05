@@ -213,7 +213,15 @@ export interface PermissionServiceOptions {
 interface LiveState {
   revoked: boolean;
   available: bigint;
+  principalReady: boolean;
   readAt: number;
+}
+
+/** Whether the DelegationManager can call into the principal's account: MetaMask's EIP-7702 code, or a
+ * deployed smart account. An EOA, or one delegating to some other implementation, cannot be spent from. */
+function canBeSpentFrom(code: Hex | undefined): boolean {
+  if (!code || code === "0x") return false;
+  return !code.toLowerCase().startsWith("0xef0100") || isDelegatedTo(code, STATELESS_DELEGATOR);
 }
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -329,7 +337,8 @@ export class PermissionService {
       this.o.chain.read({ address: DELEGATION_MANAGER, abi: delegationManagerAbi as unknown as Abi, functionName: "disabledDelegations", args: [record.id], ...at }) as Promise<boolean>,
       this.o.chain.read({ address: ENFORCERS.ERC20PeriodTransferEnforcer, abi: periodEnforcerAbi as unknown as Abi, functionName: "getAvailableAmount", args: [record.id, DELEGATION_MANAGER, periodTerms(this.parse(record).delegation.caveats)], ...at }) as Promise<readonly [bigint, boolean, bigint]>,
     ]);
-    const s = { revoked, available: available[0] > terms.amount ? terms.amount : available[0], readAt: this.o.clock.now() };
+    const principalReady = canBeSpentFrom(await this.o.chain.code(this.parse(record).delegation.delegator));
+    const s = { revoked, available: available[0] > terms.amount ? terms.amount : available[0], principalReady, readAt: this.o.clock.now() };
     this.live.set(record.id, s);
     await this.syncTrades(record.id).catch(() => undefined);
     return s;
@@ -390,6 +399,7 @@ export class PermissionService {
       expiresAt: terms.expiry === null ? null : iso(terms.expiry),
       revoked: s.revoked,
       status: this.statusOf(terms, s),
+      principalReady: s.principalReady,
       delegationManager: record.delegationManager,
       context: record.context,
       grantedAt: record.grantedAt,
@@ -475,6 +485,7 @@ export class PermissionService {
     if (grant.status === "revoked") throw new ApiException("not_authorized", "The principal revoked this permission.", { status: grant.status });
     if (grant.status === "expired") throw new ApiException("expired", "This permission has expired.", { expiresAt: grant.expiresAt });
     if (grant.status === "scheduled") throw new ApiException("not_authorized", "This permission has not started yet.", { startsAt: grant.startsAt });
+    if (!grant.principalReady) throw new ApiException("not_authorized", "The principal's account is not a MetaMask smart account on Sepolia yet, so the DelegationManager cannot spend from it. The principal upgrades it from the dashboard.", { principal: grant.principal });
     const remaining = parseUnits(grant.remainingUsd, QUOTE_DECIMALS);
     if (amount > remaining) throw new ApiException("insufficient_balance", `The permission has ${usdText(grant.remainingUsd)} tUSDC left.`, { balance: grant.remainingUsd, required: request.amountUsd });
     const balance = (await this.o.chain.read({ address: terms.token, abi: erc20Abi as unknown as Abi, functionName: "balanceOf", args: [delegation.delegator] })) as bigint;

@@ -95,3 +95,33 @@ test("an API that does not serve permissions yet shows no grant card", async ({ 
   await expect(page.getByRole("button", { name: "Grant permission in wallet" })).toHaveCount(0);
   await expect(page.getByTestId("agent-permissions")).toHaveCount(0);
 });
+
+test("a grant from an account MetaMask did not upgrade asks for the upgrade, as an atomic EIP-5792 batch", async ({ page, request }) => {
+  await request.post(`${MOCK}/__permission-not-upgraded`);
+  await page.addInitScript(stubWallet);
+  await page.addInitScript(erc7715);
+  // MetaMask upgrades the account to its smart account and runs the batch; the API then reads the new code.
+  await page.addInitScript(`
+    const prev = window.ethereum.request;
+    window.ethereum.request = async (args) => {
+      if (args.method === "wallet_sendCalls") {
+        window.__calls.push(args);
+        await fetch("${MOCK}/__permission-upgraded", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        return { id: "0xca11" };
+      }
+      if (args.method === "wallet_getCallsStatus") return { status: 200, receipts: [{ transactionHash: "0x" + "9".repeat(64), status: "0x1" }] };
+      return prev(args);
+    };
+  `);
+  await page.goto("/agents/ai-bull");
+  await page.getByRole("button", { name: "Grant permission in wallet" }).click();
+  await expect(page.getByText(/One more step below: upgrade your account/)).toBeVisible();
+  const notice = page.getByTestId("permission-upgrade");
+  await expect(notice).toContainText("not a MetaMask smart account on Sepolia yet");
+  await notice.getByRole("button", { name: "Upgrade account in wallet" }).click();
+  await expect(page.getByText("Your account is now a MetaMask smart account. The agent can use the permission.")).toBeVisible();
+  await expect(page.getByTestId("permission-upgrade")).toHaveCount(0);
+  const batch = await page.evaluate(() => (window as unknown as { __calls: { method: string; params: Array<Record<string, unknown>> }[] }).__calls.find((c) => c.method === "wallet_sendCalls")!.params[0]);
+  expect(batch).toMatchObject({ version: "2.0.0", chainId: "0xaa36a7", atomicRequired: true });
+  expect((batch!["calls"] as Array<{ to: string; data: string }>)[0]).toMatchObject({ to: TUSDC, data: expect.stringMatching(/^0x70a08231/) });
+});

@@ -136,3 +136,35 @@ export async function revokePermission(wallet: PermissionWallet, base: string, p
   await getJson<PermissionGrant>(base, `/v1/permissions/${id}`).catch(() => undefined);
   return hashes;
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Turns the principal's account into MetaMask's EIP-7702 smart account, which the DelegationManager needs
+ * to spend from it. MetaMask normally does this while granting; when it has not, an atomic EIP-5792 batch
+ * makes it: MetaMask upgrades the account and runs the batch (one harmless tUSDC balance read) in one
+ * transaction. Returns that transaction's hash.
+ */
+export async function upgradeAccount(wallet: PermissionWallet, base: string, principal: string, token: string, id: string, onStep: (step: string) => void): Promise<string> {
+  const p = wallet.provider();
+  if (!p) throw new Error("No browser wallet found. Install MetaMask and switch it to Sepolia.");
+  onStep("Approve the smart account upgrade in your wallet");
+  const balanceOf = "0x70a08231" + principal.slice(2).toLowerCase().padStart(64, "0");
+  const sent = (await p.request({
+    method: "wallet_sendCalls",
+    params: [{ version: "2.0.0", chainId: `0x${SEPOLIA.toString(16)}`, from: principal, atomicRequired: true, calls: [{ to: token, data: balanceOf, value: "0x0" }] }],
+  })) as string | { id: string };
+  const callsId = typeof sent === "string" ? sent : sent.id;
+  onStep("Waiting for Sepolia to confirm the upgrade");
+  for (let i = 0; i < 90; i++) {
+    const s = (await p.request({ method: "wallet_getCallsStatus", params: [callsId] }).catch(() => null)) as { status?: number; receipts?: Array<{ transactionHash: string; status?: string }> } | null;
+    if (s && typeof s.status === "number" && s.status >= 400) throw new Error("The upgrade did not go through. Try again from your wallet.");
+    const hash = s?.receipts?.[0]?.transactionHash;
+    if (s?.status === 200 && hash) {
+      await getJson<PermissionGrant>(base, `/v1/permissions/${id}`).catch(() => undefined);
+      return hash;
+    }
+    await sleep(2_000);
+  }
+  throw new Error("Sepolia has not confirmed the upgrade yet. It may still land; check your wallet's activity.");
+}
