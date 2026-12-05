@@ -860,8 +860,8 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     const out = Math.atan2(b.az.target, b.ax.target);
     const hs = [];
     for (let k = 0; k < n; k++) {
-      const a = out + (k - (n - 1) / 2) * (n > 1 ? 1.25 / (n - 1) : 0);
-      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 84, 4, b.az.target + Math.sin(a) * 84), a: 0, s: 0, line: 0, at: Infinity });
+      const a = out + (k - (n - 1) / 2) * (n > 1 ? 1.6 / (n - 1) : 0);
+      hs.push({ pos: new THREE.Vector3(b.ax.target + Math.cos(a) * 96, 4, b.az.target + Math.sin(a) * 84), a: 0, s: 0, line: 0, at: Infinity });
     }
     // Each pay beat sends particles to its holders, in proportion to its share of the pot.
     const pays = beats.map((x, i) => ({ ...x, i })).filter((x) => x.kind === "pay" && x.to > x.from);
@@ -1368,11 +1368,11 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       hm.m.visible = hm.h.visible = !!h && h.a > 0.01;
       if (!hm.m.visible) return;
       hm.m.position.copy(h.pos);
-      hm.m.scale.setScalar(5.5 * h.s);
+      hm.m.scale.setScalar(7 * h.s);
       hm.m.material.uniforms.uOpacity.value = h.a;
       hm.h.position.copy(h.pos);
       hm.h.quaternion.copy(camera.quaternion);
-      hm.h.scale.setScalar(18 * h.s);
+      hm.h.scale.setScalar(24 * h.s);
       hm.h.material.uniforms.uIntensity.value = 0.4 * h.a;
     });
     if (flow) {
