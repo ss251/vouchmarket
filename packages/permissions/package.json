@@ -1,0 +1,23 @@
+{
+  "name": "@agentic-markets/permissions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
+  },
+  "scripts": {
+    "agent": "bun scripts/agent.ts",
+    "test:fork": "FORK_RPC_URL=${FORK_RPC_URL:-http://127.0.0.1:8545} bun test test/fork.test.ts"
+  },
+  "devDependencies": {
+    "@agentic-markets/abis": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@metamask/7715-permission-types": "2.0.0",
+    "@metamask/smart-accounts-kit": "2.0.0"
+  }
+}

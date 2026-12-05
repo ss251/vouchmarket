@@ -15,6 +15,7 @@
     "@agentic-markets/api-types": "workspace:*",
     "@agentic-markets/ens": "workspace:*",
     "@agentic-markets/fleet": "workspace:*",
+    "@agentic-markets/permissions": "workspace:*",
     "@agentic-markets/signals": "workspace:*",
     "@bloxchain/sdk": "2.0.2",
     "@modelcontextprotocol/server": "2.4.0",
