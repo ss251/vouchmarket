@@ -384,14 +384,10 @@ a.refusal-revert:hover { border-color: var(--ink-dim); }
     display: block;
   }
 
-  .leader-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  /* Each card cell names its own column (the ::before label below), so the header row would only be a
+     second, hidden copy laid out past the right edge: "RETURN VS S&P 500" sat at 425–541 px on a
+     390 px screen. The cards carry the headers instead. */
+  .leader-table thead { display: none; }
 
   .leader-table tbody tr {
     display: grid;
@@ -448,3 +444,33 @@ a.refusal-revert:hover { border-color: var(--ink-dim); }
 
   .refusal-revert { transition: none; }
 }
+
+/* ── TAP TARGETS: every control's hit area is at least 44 × 44 px, grown by an invisible ::before
+   centred on it, so the Juice look stays 1:1 ── */
+.brand,
+.nav-links a,
+.footer-links a,
+.wallet-btn,
+.refusal-revert,
+.drawer-close { position: relative; }
+
+.brand::before,
+.nav-links a::before,
+.footer-links a::before,
+.wallet-btn::before,
+.circuit-btn::before,
+.refusal-revert::before,
+.drawer-close::before {
+  content: "";
+  position: absolute;
+  top: min(0px, calc(50% - 22px));
+  bottom: min(0px, calc(50% - 22px));
+  left: min(0px, calc(50% - 22px));
+  right: min(0px, calc(50% - 22px));
+}
+
+/* When the step buttons wrap (narrow screens), their grown hit areas need the rows apart. */
+.circuit-controls { row-gap: 14px; }
+
+/* A held replay: the stamp reads PAUSED and its dot stops pulsing. */
+.circuit-label.is-held .pulse-dot { animation-play-state: paused; }

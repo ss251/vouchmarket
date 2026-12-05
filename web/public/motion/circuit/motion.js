@@ -47,24 +47,38 @@ const istDate = (iso) => { const t = ist(iso); return t.day + " " + t.mon + " " 
 const istTime = (iso) => ist(iso).hm + " IST";
 const istBodyDate = (iso) => { const t = ist(iso); return t.day + " " + t.mon[0] + t.mon.slice(1).toLowerCase() + " " + t.year; };
 
-// A revert as the chain returned it, made readable: addresses shortened, and USDC amounts (6 decimals)
-// in human units for the limit errors, so OverTradeLimit(1500000000, 1000000000) reads (1500, 1000).
-const USDC_ARG_CODES = new Set(["over_limit", "daily_limit"]);
+// A revert, said so a reader can tell what was converted: the error name as the chain returned it, then its
+// arguments in plain units after a "·" (OverTradeLimit(1500000000, 1000000000) reads
+// "OverTradeLimit · 1,500 > 1,000 USDC"). Shapes this page doesn't know are shown verbatim.
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const shortAddr = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const usdcUnits = (a) => {
+  const s = a.padStart(7, "0");
+  return { whole: s.slice(0, -6), frac: s.slice(-6) };
+};
+function usdcPair(a, b) {
+  const shown = (x, dp) => {
+    const { whole, frac } = usdcUnits(x);
+    const f = frac.slice(0, dp).padEnd(dp, "0");
+    return Number(whole).toLocaleString("en-US") + (dp && /[1-9]/.test(f) ? "." + f : "");
+  };
+  for (const dp of [0, 2, 6]) {
+    const sa = shown(a, dp), sb = shown(b, dp);
+    if (sa !== sb || dp === 6) return [sa, sb];
+  }
+}
 function formatRevert(revert, code) {
   const raw = String(revert || "").trim();
   const m = /^([A-Za-z0-9_]+)\((.*)\)$/.exec(raw);
   if (!m) return raw;
   const args = m[2].trim() ? m[2].split(",").map((a) => a.trim()) : [];
-  const shown = args.map((a) => {
-    if (/^0x[0-9a-fA-F]{40}$/.test(a)) return a.slice(0, 6) + "…" + a.slice(-4);
-    if (USDC_ARG_CODES.has(code) && /^\d+$/.test(a)) {
-      const s = a.padStart(7, "0");
-      const frac = s.slice(-6).replace(/0+$/, "");
-      return s.slice(0, -6) + (frac ? "." + frac : "");
-    }
-    return a;
-  });
-  return shown.length ? m[1] + "(" + shown.join(", ") + ")" : m[1];
+  if (!args.length) return m[1];
+  if (args.every((a) => ADDRESS.test(a))) return m[1] + " · " + args.map(shortAddr).join(", ");
+  if (code === "over_limit" && args.length === 2 && args.every((a) => /^\d+$/.test(a)) && BigInt(args[0]) > BigInt(args[1])) {
+    const [amount, limit] = usdcPair(args[0], args[1]);
+    return m[1] + " · " + amount + " > " + limit + " USDC";
+  }
+  return raw;
 }
 
 const MARKS = {
@@ -461,7 +475,11 @@ async function fxRefuse(b, signal) {
     staticLit([[start, buy ? [195, 50] : [305, 50], "red"]]);
     return;
   }
-  const p = packet("lime", weightFor(b.notional, b.limit));
+  const weight = weightFor(b.notional, b.limit);
+  const p = packet("lime", weight);
+  // The impact squash never takes the core under 12 px across.
+  const sx = Math.min(1, 12.4 / (12 + 4 * weight));
+  const hold = Math.max(sx, 0.9);
   const hit = buy ? [195 - p.half - 0.6, 50] : [305 + p.half + 0.6, 50];
   const lit = litWire(start, hit, "lime");
   try {
@@ -471,9 +489,9 @@ async function fxRefuse(b, signal) {
     retoneLit(lit, "red");
     showTail(p, false);
     impactRing(buy ? [195, 50] : [305, 50], p.half * 2);
-    p.core.animate([{ transform: "scale(1, 1)" }, { transform: "scale(0.5, 1.35)", offset: 0.3 }, { transform: "scale(0.82, 1.12)" }], { duration: 280, easing: "ease-out", fill: "forwards" });
+    p.core.animate([{ transform: "scale(1, 1)" }, { transform: "scale(" + sx.toFixed(3) + ", 1.3)", offset: 0.3 }, { transform: "scale(" + hold.toFixed(3) + ", 1.1)" }], { duration: 280, easing: "ease-out", fill: "forwards" });
     await wait(900, signal);
-    p.core.animate([{ transform: "scale(0.82, 1.12)" }, { transform: "scale(1, 1)" }], { duration: 200, easing: "ease-out", fill: "forwards" });
+    p.core.animate([{ transform: "scale(" + hold.toFixed(3) + ", 1.1)" }, { transform: "scale(1, 1)" }], { duration: 200, easing: "ease-out", fill: "forwards" });
     p.rot.setAttribute("transform", "rotate(" + (buy ? 180 : 0) + ")");
     showTail(p, true);
     await leg(p, hit, start, { duration: 600, easing: EASE_IN_OUT, wire: key, lit, retract: true, signal });
@@ -824,16 +842,15 @@ function setReadout(b, mode) {
     box.append(ghost);
     ghost.animate(
       reduced() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-6px)" }],
-      { duration: reduced() ? 120 : 160, easing: "ease-in", fill: "forwards" },
+      { duration: 120, easing: "ease-in", fill: "forwards" },
     ).finished.then(() => ghost.remove(), () => ghost.remove());
   }
   cur.innerHTML = b.html;
+  // The old sentence is gone (120 ms) before the new one fades in, so two never overlap.
   if (animate) {
     cur.animate(
-      reduced()
-        ? [{ opacity: 0 }, { opacity: 1 }]
-        : [{ opacity: 0, transform: "translateY(6px)", filter: "blur(2px)" }, { opacity: 1, transform: "none", filter: "blur(0px)" }],
-      { duration: reduced() ? 150 : 260, delay: reduced() ? 0 : 60, easing: EASE_OUT, fill: "backwards" },
+      reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+      { duration: reduced() ? 150 : 220, delay: 120, easing: EASE_OUT, fill: "backwards" },
     );
   }
   const tagClass = "circuit-tag " + (b.tone || "");
@@ -869,10 +886,19 @@ function setWhen(iso) {
   numberMorph(t, nt, { dir, tint: false });
 }
 
+let stampMode = "replay";
 function setMode(mode) {
-  swapText($("circuitMode"), mode === "live" ? "LIVE" : "REPLAY");
-  const dot = $("circuitDot");
-  dot.classList.toggle("is-live", mode === "live");
+  stampMode = mode;
+  showStamp();
+  $("circuitDot").classList.toggle("is-live", mode === "live");
+}
+// A replay held by the pointer or keyboard focus says so in its stamp, so a still circuit never reads as stuck.
+const held = () => player.pauses.has("hover") || player.pauses.has("focus");
+function showStamp() {
+  const word = held() ? "PAUSED" : stampMode === "live" ? "LIVE" : "REPLAY";
+  const el = $("circuitMode");
+  if (el.textContent !== word) swapText(el, word);
+  $("circuitLabel").classList.toggle("is-held", held());
 }
 
 // A real live event rings the label's dot once.
@@ -1012,6 +1038,7 @@ function pause(reason) {
     player.timer.pause();
     if (player.progress) player.progress.pause();
   }
+  if (player.mode !== "idle") showStamp();
 }
 function resume(reason) {
   if (!player.pauses.delete(reason)) return;
@@ -1019,6 +1046,7 @@ function resume(reason) {
     player.timer.resume();
     if (player.progress) player.progress.play();
   }
+  if (player.mode !== "idle") showStamp();
 }
 
 // The replay's four steps, rebuilt from the API's records whenever they change. The readout keeps
@@ -1612,6 +1640,7 @@ function fillDrawer(a) {
   $("dTrade").href = SITE + "/agents/" + encodeURIComponent(a.label);
   $("dCharter").innerHTML = skeletonList(7);
   $("dHoldings").innerHTML = skeletonList(2);
+  $("dChartTitle").textContent = "Share price vs NAV";
   $("dcPriceLine").setAttribute("points", "");
   $("dcNavLine").setAttribute("points", "");
   $("dcPremArea").setAttribute("d", "");
@@ -1673,8 +1702,21 @@ function renderHoldings(h, { live } = {}) {
 }
 
 // 1d share price against NAV per share; the premium is the filled gap between the two lines.
+// The API's 1d history can hold less than a day (it restarted at 12:56:48Z on 5 Dec), so the title names
+// the span the chart really plots whenever its first point is under 20 hours old.
+function chartSpan(pts) {
+  const first = pts.length ? pts[0].time : null;
+  if (!first || Date.now() - ms(first) >= 20 * 3600e3) return { title: "1D", aria: "over the last day" };
+  const t = ist(first);
+  const sameDay = istDate(first) === istDate(new Date().toISOString());
+  const since = "since " + (sameDay ? "" : t.day + " " + t.mon[0] + t.mon.slice(1).toLowerCase() + " ") + t.hm + " IST";
+  return { title: since, aria: since };
+}
 function renderChart(history, a) {
   const pts = ((history && history.points) || []).filter((p) => p.navPerShareUsd != null);
+  const span = chartSpan(pts);
+  $("dChartTitle").textContent = "Share price vs NAV · " + span.title;
+  $("dChart").setAttribute("aria-label", "Share price against NAV per share " + span.aria);
   if (pts.length < 2) return;
   const W = 400;
   const H = 150;
@@ -1767,6 +1809,13 @@ function openAgent(label, source, { instant = false } = {}) {
   if (!a || D.busy) return;
   if (D.open) closeAgent({ instant: true });
   fillDrawer(a);
+  // A different agent's drawer opens at its header, not where the last one was left scrolled.
+  const fresh = D.last !== a.name;
+  D.last = a.name;
+  const show = () => {
+    D.backdrop.classList.add("open");
+    if (fresh) D.panel.scrollTop = 0;
+  };
   D.open = a.name;
   D.source = source;
   const { mark, name } = sourceParts(source);
@@ -1780,7 +1829,7 @@ function openAgent(label, source, { instant = false } = {}) {
       if (name) { name.style.viewTransitionName = ""; name.classList.add("vt-away"); }
       D.mark.style.viewTransitionName = mark ? "agent-mark" : "";
       D.title.style.viewTransitionName = name ? "agent-name" : "";
-      D.backdrop.classList.add("open");
+      show();
     });
     settled = vt.finished.catch(() => {}).then(() => {
       D.mark.style.viewTransitionName = "";
@@ -1790,7 +1839,7 @@ function openAgent(label, source, { instant = false } = {}) {
   } else {
     if (mark) mark.classList.add("vt-away");
     if (name) name.classList.add("vt-away");
-    D.backdrop.classList.add("open");
+    show();
     if (!instant) {
       D.backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced() ? 150 : 220, easing: "ease-out" });
       if (!reduced()) D.panel.animate([{ transform: "translateX(24px)" }, { transform: "none" }], { duration: 260, easing: EASE_OUT });
