@@ -798,10 +798,10 @@ function refusalCard(t) {
     : L.h("span", { class: "refusal-time", text: L.istStamp(t.time) });
   return L.h(
     "div",
-    { class: "refusal-card sd-card", "data-id": t.id },
+    { class: "refusal-card", "data-id": t.id },
     L.h("div", { class: "refusal-meta" }, L.h("span", { class: "refusal-agent" }, L.h("span", { class: "agent-dot", style: { background: L.agentColor(agent || { label: labelOf(t.agent) }) } }), t.agent), time),
     L.h("div", { class: "refusal-inner-frame" }, L.h("div", { class: "refusal-struck", text: t.reason }), L.h("div", { class: "refusal-reason", text: t.refusal.message })),
-    L.h("div", { class: "revert-code", title: t.refusal.revert }, "revert ", L.h("span", { class: "revert-call", text: L.revertCode(t.refusal) })),
+    L.h("div", { class: "revert-code", title: "revert " + t.refusal.revert }, "revert ", L.h("span", { class: "revert-call", text: L.revertCode(t.refusal) })),
   );
 }
 

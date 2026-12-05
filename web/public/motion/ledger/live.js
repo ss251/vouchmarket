@@ -260,25 +260,15 @@ export const istDate = (iso) => dateFmt.format(new Date(iso)).replace(/,/g, "");
 export const istShortDate = (iso) => shortDateFmt.format(new Date(iso));
 export const istStamp = (iso) => istShortDate(iso) + ", " + istTime(iso);
 
-// The guardian's revert as the treasury raised it, with USDC arguments in whole units (6 decimals)
-// and addresses shortened, as the design writes "OverTradeLimit(1500, 1000)".
-const USDC_ARGS = new Set(["over_limit", "daily_limit"]);
-function usdcUnits(s) {
-  const n = BigInt(s);
-  const frac = (n % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-  return (n / 1000000n).toString() + (frac ? "." + frac : "");
-}
+// The guardian's revert exactly as the chain raised it: numbers stay in the token's own units
+// (USDC has 6 decimals, so 1500000000 is 1,500 USDC); only addresses are shortened, with an ellipsis.
 export function revertCode(refusal) {
   const raw = refusal?.revert?.trim();
   if (!raw) return refusal?.code ?? "";
   const m = /^([A-Za-z_]\w*)\((.*)\)$/.exec(raw);
   if (!m) return raw.length > 48 ? raw.slice(0, 22) + "…" + raw.slice(-8) : raw;
   const args = m[2] ? m[2].split(",").map((a) => a.trim()) : [];
-  const out = args.map((a) => {
-    if (/^0x[0-9a-fA-F]{40}$/.test(a)) return a.slice(0, 6) + "…" + a.slice(-4);
-    if (USDC_ARGS.has(refusal.code) && /^\d+$/.test(a)) return usdcUnits(a);
-    return a;
-  });
+  const out = args.map((a) => (/^0x[0-9a-fA-F]{40}$/.test(a) ? a.slice(0, 6) + "…" + a.slice(-4) : a));
   return m[1] + "(" + out.join(", ") + ")";
 }
 
