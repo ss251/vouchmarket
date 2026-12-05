@@ -294,7 +294,7 @@ function playShot(def, mode) {
       if (rec) { fillHusk(rec, null); stage.setHuskMass(def.agent, null); }
       if (def.kind === "settled" && def.navAfter) { const a = agentBy(state, def.agent); if (a) fillListedCallout(a); }
       if (def.chapter != null) fills[def.chapter].style.transform = "scaleX(1)";
-      stageAfter(SHOT.gap, advance);
+      stage.after(SHOT.gap, advance);
     },
   });
 }
@@ -315,18 +315,6 @@ function setFlash(def) {
   code.replaceChildren("revert", ...(("revert " + def.revert).length > 40 ? [document.createElement("br")] : []), (("revert " + def.revert).length > 40 ? "" : " ") + def.revert);
 }
 
-// Waits on the stage's clock, so a paused or offscreen stage holds the replay where it is.
-let pending = null;
-function stageAfter(ms, fn) {
-  pending = { at: stage.clock + ms, fn };
-  tickPending();
-}
-function tickPending() {
-  if (!pending) return;
-  if (stage.clock >= pending.at && !stage.paused) { const fn = pending.fn; pending = null; fn(); return; }
-  requestAnimationFrame(tickPending);
-  stage.wake();
-}
 
 function advance() {
   if (liveQueue.length) { playShot(liveQueue.shift(), "live"); return; }
@@ -345,7 +333,7 @@ function endCurrent() {
 }
 function jump(i) {
   if (!chapters[i].length) return;
-  pending = null;
+  stage.clearTimers();
   endCurrent();
   stage.stop();
   stage.resetView();
@@ -356,7 +344,7 @@ function jump(i) {
 function interruptLive(def) {
   if (!def) return;
   if (current?.mode === "live" && stage.running) { if (liveQueue.length < 6) liveQueue.push(def); return; }
-  pending = null;
+  stage.clearTimers();
   endCurrent();
   stage.stop();
   playShot(def, "live");
@@ -370,7 +358,6 @@ playBtn.addEventListener("click", () => {
   playBtn.setAttribute("aria-pressed", userPaused ? "true" : "false");
   const now = stampEl.textContent.replace(/^PAUSED · /, "");
   stampEl.textContent = (userPaused ? "PAUSED · " : "") + now;
-  if (!userPaused) tickPending();
 });
 resetBtn.addEventListener("click", () => stage.resetView());
 

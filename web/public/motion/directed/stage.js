@@ -245,6 +245,14 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
 
   const fire = (key, fn) => { if (!shot.fired.has(key)) { shot.fired.add(key); fn?.(); } };
 
+  // Waits measured on the stage's own clock: they hold while the replay is paused, offscreen or hidden.
+  const timers = [];
+  function after(ms, fn) { timers.push({ at: clock + ms, fn }); wake(); }
+  function clearTimers() { timers.length = 0; }
+  function runTimers() {
+    for (let i = timers.length - 1; i >= 0; i--) if (clock >= timers[i].at) timers.splice(i, 1)[0].fn();
+  }
+
   // Packet path in screen space: from the core out along angle a; pass goes through the shell, bounce
   // strikes it and falls back inside. Returns null when the packet is not on screen.
   const PACKET_ANGLE = Math.atan2(-0.38, 0.92);
@@ -305,8 +313,9 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
       if (b.gone && b.vis.x < 0.01 && b.vis.target === 0) { if (b.callout) b.callout.el.style.opacity = "0"; bodies.delete(b.key); }
     }
     const active = runShot();
+    runTimers();
     draw();
-    if (moving || active || user?.dragging) wake();
+    if (moving || active || (timers.length && !paused) || user?.dragging) wake();
   }
 
   // Advances the current shot; fires its hooks at their real beats. Returns true while it runs.
@@ -724,7 +733,8 @@ export function createStage({ wrap, canvas, labelLayer, flash, bottom, top, hud,
   document.addEventListener("visibilitychange", () => { hidden = document.hidden; if (!hidden) wake(); });
 
   return {
-    setAgents, setNumbers, setHuskMass, attachCallout, play, stop, resetView, wake,
+    setAgents, setNumbers, setHuskMass, attachCallout, play, stop, resetView, wake, after, clearTimers,
+    get camera() { return { yaw: cam.yaw.x, pitch: cam.pitch.x, zoom: cam.zoom.x, fx: cam.fx.x, fy: cam.fy.x, fz: cam.fz.x }; },
     setPaused(v) { paused = v; wake(); },
     get paused() { return paused; },
     get narrow() { return narrow; },
