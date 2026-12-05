@@ -242,11 +242,11 @@ function rowHTML(a) {
   return (
     '<td><div class="agent-id"><span class="dot" data-vt="mark" style="background: ' + dotVar(a) + ';"></span><span class="agent-name"><span class="n-label" data-vt="name">' + esc(a.label) + "</span>" + esc(a.name.slice(a.label.length)) + "</span></div>" +
     '<div class="agent-desc">' + esc(a.strategy?.summary || "") + "</div></td>" +
-    '<td class="mono"><span class="num" data-k="price"></span> USDC</td>' +
-    '<td class="mono"><span class="num" data-k="nav"></span></td>' +
-    '<td class="mono" data-k="premCell"><span class="num" data-k="prem"></span></td>' +
-    '<td class="mono"><span class="num" data-k="ret"></span> <span class="val-muted">vs <span class="num" data-k="spy"></span></span></td>' +
-    '<td class="mono"><span class="num" data-k="treasury"></span> USDC</td>'
+    '<td class="mono" data-label="SHARE PRICE"><span class="num" data-k="price"></span> USDC</td>' +
+    '<td class="mono" data-label="NAV / SHARE"><span class="num" data-k="nav"></span></td>' +
+    '<td class="mono" data-k="premCell" data-label="PREMIUM"><span class="num" data-k="prem"></span></td>' +
+    '<td class="mono"><span class="num" data-k="ret" data-label="RETURN"></span> <span class="val-muted" data-label="S&amp;P 500"><span class="vs">vs </span><span class="num" data-k="spy"></span></span></td>' +
+    '<td class="mono" data-label="TREASURY"><span class="num" data-k="treasury"></span> USDC</td>'
   );
 }
 function renderTable(roll) {
