@@ -6,7 +6,7 @@ import { alchemySepolia, indexerPollingInterval, indexerRpc, indexerRpcEndpoints
 import { loadDeployments, registriesOf } from "../src/deployments.ts";
 import { readNav, swapEvent } from "../src/nav.ts";
 import { replayRevert } from "../src/replay.ts";
-import { endpoint, isTransient, RollingLimit, spillover } from "../src/rpc.ts";
+import { endpoint, hideUrls, isTransient, RollingLimit, spillover } from "../src/rpc.ts";
 import { createPublicClient, createTransport, http, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
 
 const root = join(import.meta.dir, "../../..");
@@ -392,6 +392,15 @@ describe("an endpoint's key never reaches an error the indexer logs", () => {
       expect([answer, text.includes(KEY)]).toEqual([answer, false]);
       expect([answer, text.includes(`${origin}/[hidden]`)]).toEqual([answer, true]);
     }
+  });
+
+  test("an error whose message will not take a write leaves it as it is instead of throwing", async () => {
+    const url = `http://127.0.0.1:8545/v2/${KEY}`;
+    const frozen = Object.freeze({ message: `boom ${url}` });
+    const writable = { message: `caused by ${url}`, cause: frozen };
+    expect(hideUrls(writable, [url])).toBe(writable);
+    expect(writable.message).toBe("caused by http://127.0.0.1:8545/[hidden]");
+    expect(frozen.message).toBe(`boom ${url}`);
   });
 
   test("the revert keeps its class and data, so a replay still reads the refusal", async () => {

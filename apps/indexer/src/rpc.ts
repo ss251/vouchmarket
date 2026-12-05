@@ -65,9 +65,17 @@ export const shownUrl = (url: string): string => {
 export function hideUrls<T>(error: T, urls: readonly string[]): T {
   if (urls.length === 0) return error;
   const hide = (text: string) => urls.reduce((t, u) => t.split(u).join(shownUrl(u)), text);
+  /** A field a frozen object (viem's errors can be) refuses to take keeps its text: the error still reads, and nothing throws mid-request. */
+  const put = (o: Record<string, unknown>, key: string, value: unknown) => {
+    try {
+      o[key] = value;
+    } catch {
+      /* readonly */
+    }
+  };
   for (let e = error as Record<string, unknown> | null | undefined, depth = 0; e && typeof e === "object" && depth < 8; e = e["cause"] as typeof e, depth++) {
-    for (const key of ["message", "shortMessage", "details", "url", "stack"]) if (typeof e[key] === "string") e[key] = hide(e[key] as string);
-    if (Array.isArray(e["metaMessages"])) e["metaMessages"] = (e["metaMessages"] as unknown[]).map((m) => (typeof m === "string" ? hide(m) : m));
+    for (const key of ["message", "shortMessage", "details", "url", "stack"]) if (typeof e[key] === "string") put(e, key, hide(e[key] as string));
+    if (Array.isArray(e["metaMessages"])) put(e, "metaMessages", (e["metaMessages"] as unknown[]).map((m) => (typeof m === "string" ? hide(m) : m)));
   }
   return error;
 }

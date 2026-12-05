@@ -19,7 +19,7 @@ describe("Railway service settings", () => {
     expect(existsSync(join(root, settings.instance.dockerfilePath))).toBe(true);
   });
 
-  test("waits an hour for the health check: an rpc rollback re-reads about 123,000 blocks in one pass before /v1/ready is 200", () => {
+  test("waits an hour for the health check: an rpc rollback re-reads 12,369 blocks in one pass (300 more an hour, 2.4% an hour, so 42 hours to the ceiling) before /v1/ready is 200", () => {
     expect(settings.instance.healthcheckTimeout).toBe(3600);
   });
 
