@@ -11,7 +11,7 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: "/motion", destination: `/motion/${ENTRY_MOTION}`, permanent: false },
-      { source: "/", has: [{ type: "host", value: "vouchmarket.vercel.app" }], missing: [{ type: "header", key: "sec-fetch-site", value: "same-origin" }, { type: "header", key: "referer", value: "https://vouchmarket\\.vercel\\.app(/.*)?" }], destination: `/motion/${ENTRY_MOTION}`, permanent: false },
+      { source: "/", has: [{ type: "host", value: "vouchmarket.vercel.app" }], missing: [{ type: "header", key: "sec-fetch-site", value: "same-origin" }, { type: "header", key: "referer", value: "https://vouchmarket\\.vercel\\.app(/.*)?" }, { type: "cookie", key: "vm-site" }], destination: `/motion/${ENTRY_MOTION}`, permanent: false },
     ];
   },
   // The motion-direction pages are static files under public/motion/<dir>/.
