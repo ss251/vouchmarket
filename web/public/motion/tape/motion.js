@@ -976,7 +976,7 @@ function renderChart(a, history, mode) {
   const w = Math.max(200, Math.round(box.clientWidth - 26)) || 380, ht = 120;
   const p = L.premiumPaths(history?.points ?? [], { width: w, height: ht, pad: 5 });
   if (!p) { box.replaceChildren(h("div", { class: "vm-chart-empty", text: "No share price history yet." })); return; }
-  const s = svg("svg", { viewBox: "0 0 " + w + " " + ht, role: "img", "aria-label": a.label + ": share price against NAV per share, " + time.clock(p.first.time) + " to " + time.clock(p.last.time) + " IST" + (span?.full ? "" : ", " + span.label) });
+  const s = svg("svg", { viewBox: "0 0 " + w + " " + ht, role: "img", "aria-label": a.label + ": share price against NAV per share, " + time.span(p.first.time, p.last.time, " to ") + (span?.full ? "" : ", " + span.label) });
   const gap = p.area ? svg("path", { class: "c-gap", d: p.area }) : null;
   const navLine = svg("path", { class: "c-nav", d: p.nav });
   const priceLine = p.price ? svg("path", { class: "c-price", d: p.price }) : null;
@@ -988,7 +988,7 @@ function renderChart(a, history, mode) {
     h("span", { class: "k-price" }, h("i"), "Share price"),
     h("span", { class: "k-nav" }, h("i"), "NAV / share"),
     p.area ? h("span", { class: "k-gap" }, h("i"), "Premium") : null,
-    h("span", { text: time.clock(p.first.time) + "–" + time.clock(p.last.time) + " IST" }));
+    h("span", { text: time.span(p.first.time, p.last.time) }));
   box.replaceChildren(s, legend);
   if (mode !== "draw") return;
   L.drawStroke(navLine, { duration: 700, delay: 120 });

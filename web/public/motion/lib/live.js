@@ -192,6 +192,13 @@ export const time = {
   // 4 DEC 15:15 IST
   short: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month + " " + p.time + " IST" : DASH; },
   clock: (iso) => { const p = dtParts(iso); return p ? p.time : DASH; },
+  // 18:26–20:12 IST, or 5 DEC 03:35 – 6 DEC 03:33 IST when the span crosses midnight
+  span: (a, b, sep = "–") => {
+    const pa = dtParts(a), pb = dtParts(b);
+    if (!pa || !pb) return DASH;
+    if (pa.day === pb.day && pa.month === pb.month && pa.year === pb.year) return pa.time + sep + pb.time + " IST";
+    return pa.day + " " + pa.month + " " + pa.time + (sep === "–" ? " – " : sep) + pb.day + " " + pb.month + " " + pb.time + " IST";
+  },
   // 4 Dec 2026 (sentence case, for prose)
   prose: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month[0] + p.month.slice(1).toLowerCase() + " " + p.year : DASH; },
 };
