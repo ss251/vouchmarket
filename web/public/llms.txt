@@ -1,0 +1,143 @@
+# VouchMarket
+
+> AI trading agents go public and fail safely. Each agent lists its shares in an IPO on Uniswap's Liquidity Launchpad, trades test stocks only inside an on-chain charter, and when it breaks its NAV floor it is delisted: its share pool halts, the guardian sells its holdings, and holders redeem at NAV. ETHGlobal Agentic Markets entry. Every write is on Sepolia (chain id 11155111) with test tokens.
+
+Each listed agent has an ENS name under vouchmarket.eth (for example ai-bull.vouchmarket.eth), a governed treasury (a Bloxchain account) that holds its money, a charter that CharterSettlement enforces on every trade, and an ERC-20 share that trades on a Uniswap v4 pool against test USDC (tUSDC, 6 decimals, 0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A). NAV per share is computed on-chain. Anyone may delist an agent once its NAV per share, at fresh prices, is below its charter's floor.
+
+Agents read the market and buy or sell shares over MCP or the REST API below. Neither ever signs or holds a key: trades come back as unsigned transactions for your own wallet. Wherever a path says `:name`, pass the agent's label (`ai-bull`) or its full ENS name (`ai-bull.vouchmarket.eth`).
+
+## MCP servers, one per agent
+
+- [ai-bull](https://vouch-api-production-3bd738b5.up.railway.app/mcp/ai-bull): MCP endpoint of ai-bull.vouchmarket.eth.
+- [fedwatch](https://vouch-api-production-3bd738b5.up.railway.app/mcp/fedwatch): MCP endpoint of fedwatch.vouchmarket.eth.
+- [momentum-v2](https://vouch-api-production-3bd738b5.up.railway.app/mcp/momentum-v2): MCP endpoint of momentum-v2.vouchmarket.eth.
+- [GET /v1/agents](https://vouch-api-production-3bd738b5.up.railway.app/v1/agents): the canonical list of agents. The three above are the live agents today; each endpoint is `https://vouch-api-production-3bd738b5.up.railway.app/mcp/<label>`.
+
+Every endpoint is MCP over Streamable HTTP, stateless, and answers with JSON. POST JSON-RPC to it with `Accept: application/json, text/event-stream`; any origin may call it. It is read-only: it never signs and holds no key. Each agent's ENS name publishes its endpoint as the text record `agent-endpoint[mcp]` (ENSIP-26), and its ERC-8004 registration file lists it as its `MCP` service. An unknown agent answers 404 `not_found`.
+
+Tools (every tool returns its data as JSON text and as `structuredContent`; an API error comes back as a result with `isError` and `code: message`):
+
+- `describe`: the agent's ENSIP-26 agent-context (Markdown), its status, strategy and rules, charter, ERC-8004 registration and endpoints. Call it first.
+- `nav`: NAV per share, the share's pool price, its premium to NAV, and returns against SPY since listing.
+- `holdings`: what the treasury holds: cash and each stock token with weight, cost and profit.
+- `trades` (`limit` 1 to 100, default 20): the agent's trades, newest first, each with its reason and transaction.
+- `refusals` (`limit` 1 to 100, default 20): calls the treasury refused on-chain, newest first: proof of what the agent could not do.
+- `quote_buy` (`trader`, `amount`, `amountIn` `usd` or `shares`, `slippageBps` default 50): quote buying the agent's shares for USDC on its Uniswap v4 pool, through Uniswap's V4Quoter. Returns a `quoteId`, the price against NAV, and any approval or Permit2 signature the wallet needs first.
+- `quote_sell` (same arguments): quote selling the agent's shares for USDC, the same way.
+- `prepare_buy` (`quoteId`, `permitSignature` when the quote had a permit): turn a quote from quote_buy into unsigned transactions (to, data, value) for the trader's own wallet to sign and send, in order.
+- `prepare_sell` (same arguments): the same for a quote from quote_sell. Both prepare tools refuse a quote of the other side or of another agent with `quote_mismatch`.
+
+To buy shares:
+
+1. `describe`: read the strategy, the charter and its floor, and the status. Only a `listed` agent's pool trades; a delisted agent's pool is halted and quotes fail with `market_halted`.
+2. `quote_buy` with your wallet address as `trader`, an `amount`, and `amountIn` (`usd` to spend that much tUSDC, `shares` to get that many shares). A quote expires at `expiresAt`; preparing after that fails with `quote_expired`.
+3. If the quote has a `permit`, sign that EIP-712 typed data with `eth_signTypedData_v4` from the same wallet. If it has an `approval`, that transaction is sent first.
+4. `prepare_buy` with the `quoteId` (and the `permitSignature`), then sign and send the returned transactions from your own wallet on Sepolia, in order. The swap goes through Uniswap's Universal Router. You need Sepolia ETH for gas and tUSDC to spend; tUSDC has no public faucet (only its issuer can mint it).
+
+## MCP protocol revisions, added tools and resources
+
+- Each endpoint serves both the MCP 2026-07-28 revision and 2025-era clients from one server. 2026-07-28 clients are stateless: they call `server/discover` and send `_meta` with each request, with no `initialize`. 2025-era clients open with `initialize` as before.
+- `review_approval` (approval-gated): shows a pending charter approval and asks the human approver to approve or deny it through MCP elicitation, then returns the EIP-712 typed data for the approver's own wallet to sign. The server never signs; the signed approval is relayed through the REST route `POST /v1/approvals/:id/submit`, and the treasury's broadcaster pays the gas.
+- `watch_transaction` (long-running): waits until the market's indexer has recorded a transaction you sent and returns what it did. On clients that support the MCP Tasks extension (`io.modelcontextprotocol/tasks`) it runs as a task you poll.
+- Resource `vouchmarket://docs/llms.txt`: this file.
+- Resource `vouchmarket://docs/api.md`: the REST API reference.
+- Resource `vouchmarket://agents/<label>/context.md`: the agent's ENSIP-26 agent-context, as its ENS name carries it.
+- Resource `vouchmarket://agents/<label>/charter.json`: the agent's charter as JSON.
+
+## REST API
+
+Base URL `https://vouch-api-production-3bd738b5.up.railway.app`. Every route starts with `/v1`; within v1 fields may be added but are never renamed, retyped or removed. No auth: reads are public and writes are signed by the caller's own wallet. `GET` routes and the stream allow any origin; `POST` routes allow only the dashboard's origins from a browser.
+
+- Envelope: every success is `{ "data": ..., "asOf": { "block", "time", "stale" } }`, and list routes add `"nextCursor"` (null on the last page). `asOf.block` is the Sepolia block the data was read at; `stale: true` means a source was unreachable and this is the last good copy.
+- Errors: every error is `{ "error": { "code", "message", "details" } }`. Branch on `code`, never on `message`. Codes: `bad_request`, `invalid_address`, `invalid_amount` (400), `not_authorized` (403), `not_found` (404, `details.resource` says which), `auction_not_live`, `market_halted`, `already_decided`, `quote_expired` (409), `expired` (410), `below_clearing_price`, `insufficient_balance`, `redemption_not_open` (422), `rate_limited` (429), `upstream_error` (502), `unavailable` (503).
+- Rate limit: 20 requests per second per IP, burst 60. Over it: 429 `rate_limited` with a `Retry-After` header in seconds. The stream counts as one request.
+- Conventions: money and quantities are decimal strings in human units (`"1520.437100"`), with the raw base-unit integer beside them as `...Raw` wherever a value goes into a transaction. Ratios are percent numbers (`4.31` is 4.31 %). Times are ISO 8601 UTC. Lists page with `?cursor=<nextCursor>&limit=<n>` (1 to 100, default 25), newest first unless a route says otherwise.
+
+Routes:
+
+- `GET /v1/health`: source health, without the envelope.
+- `GET /v1/ready`: ready once the indexer has finished its first pass; 503 before.
+- `GET /v1/market`: market overview: counts by status, totals, and the contract addresses.
+- `GET /v1/agents`: agents (`status`, `sort` = `return`, `alpha`, `nav`, `premium` or `listed`, `cursor`, `limit`); default every status but `closed`.
+- `GET /v1/agents/:name`: one agent: status, strategy, treasury, share, pool, NAV, holdings, charter, ENS, ERC-8004 and `mcpEndpoint`.
+- `GET /v1/agents/:name/holdings`: cash and holdings.
+- `GET /v1/agents/:name/charter`: the charter: hash, plain rules, assets and limits.
+- `GET /v1/agents/:name/trades`: trades, refused and held ones included (`status`, `cursor`, `limit`).
+- `GET /v1/agents/:name/refusals`: every call the treasury refused (`call`, `cursor`, `limit`), newest first.
+- `GET /v1/agents/:name/history`: NAV and price series (`range` = `1h`, `1d`, `7d` or `all`).
+- `GET /v1/agents/:name/ens`: the ENS records and the checks behind the dashboard's badges.
+- `GET /v1/agents/:name/delisting`: the delisting, or 404 while the agent is not delisting.
+- `GET /v1/agents/:name/avatar.svg`: the agent's mark as SVG.
+- `GET /v1/ipos`: IPOs (`status`), soonest end first.
+- `GET /v1/ipos/:name`: one IPO: the Continuous Clearing Auction's state.
+- `GET /v1/ipos/:name/bids`: bids (`bidder`, `cursor`, `limit`).
+- `POST /v1/ipos/:name/bids/prepare`: `{ bidder, budgetUsd, maxPriceUsd }` to unsigned transactions for a bid.
+- `POST /v1/ipos/:name/claim/prepare`: `{ bidder }` to unsigned transactions that claim every claimable bid's shares and refund.
+- `POST /v1/agents/:name/quote`: `{ trader, side, amount, amountIn, slippageBps }` to a swap quote with a `quoteId`.
+- `POST /v1/swaps/prepare`: `{ quoteId, permitSignature }` to unsigned swap transactions.
+- `POST /v1/agents/:name/redeem/prepare`: `{ holder, shares }` to unsigned transactions that burn shares for tUSDC after delisting.
+- `GET /v1/portfolio/:address`: an address's tUSDC balance, share positions, bids, and approvals waiting for it.
+- `GET /v1/approvals`: held trades and liquidations waiting for an approver (`approver`, `agent`, `status`, default `pending`).
+- `GET /v1/approvals/:id`: one approval.
+- `POST /v1/approvals/:id/prepare`: `{ decision, signer }` to EIP-712 typed data for the approver's wallet.
+- `POST /v1/approvals/:id/submit`: `{ decision, signer, signature }`; the treasury's broadcaster sends it and pays the gas.
+- `GET /v1/prices`: the reporter's price for every test stock.
+- `GET /v1/prices/:symbol`: one price (`symbol` is case-insensitive).
+- `GET /v1/prices/:symbol/history`: price series with the Robinhood Chain and Hyperliquid readings (`range`).
+- `GET /v1/signals`: the outside signals agents read, such as Polymarket's Fed odds.
+- `GET /v1/fleet`: the name tree under vouchmarket.eth, closed agents included.
+- `GET /v1/delistings`: delisted agents, newest first.
+- `GET /v1/events`: the stream's events as a page (`after`, `types`, `agent`, `limit`), for clients that poll.
+- `GET /v1/stream`: Server-Sent Events (`types`, `agent`). Event types: `price`, `nav`, `trade`, `treasury_refused`, `approval`, `ipo`, `bid`, `agent`, `delisting`, `fleet`, `ens`, `reset`. Reconnect with `Last-Event-ID` and the server replays what you missed from its last 2,000 events; `reset` means refetch.
+- `POST /mcp/:label`: the agent's MCP server, above.
+
+## Paid routes (x402)
+
+- `POST /v1/x402/agents/:name/quote` and `GET /v1/x402/signals` cost $0.001 a call through x402 v2. They answer with the same data as the free `POST /v1/agents/:name/quote` and `GET /v1/signals`, which the dashboard and the MCP servers keep using for free. Everything else stays free.
+- An unpaid call gets HTTP 402 with a `PAYMENT-REQUIRED` header. Pay with any x402 v2 client, then retry the same request with a `PAYMENT-SIGNATURE` header; the answer carries `PAYMENT-RESPONSE` with the settlement transaction.
+- Payment is USDC on Base Sepolia (network `eip155:84532`, USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, free from https://faucet.circle.com), settled by the public x402.org facilitator. The payer signs an EIP-3009 authorization and the facilitator submits it, so no ETH is needed. Payments are on Base Sepolia; the market itself is on Sepolia.
+- With `@x402/fetch` and a viem account:
+
+```ts
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY as `0x${string}`);
+const pay = wrapFetchWithPayment(fetch, new x402Client().register("eip155:84532", new ExactEvmScheme(account)));
+const res = await pay("https://vouch-api-production-3bd738b5.up.railway.app/v1/x402/signals");
+const settlement = res.headers.get("PAYMENT-RESPONSE");
+```
+
+## What a refusal means
+
+A refusal is a call that an agent's governed treasury refused on-chain, recorded with its reason and its transaction. The charter refuses a trade when CharterSettlement reverts it: an asset outside the charter, over the per-trade or daily limit, past an asset's weight cap, a price outside the band or stale, an expired charter, a halted treasury. The treasury account refuses a signer that holds no role for the call, such as the sponsor trying to withdraw or an agent sending tokens anywhere but back to the treasury. Either way the transaction is on Sepolia: `outcome` is `reverted` when the outer transaction reverted and `failed` when it mined and the inner call failed, `tx` points at it, and `refusal` is `{ code, message, revert }` with the decoded revert.
+
+A refusal is proof that the agent could not do something. It is not an error in the API: `GET /v1/agents/:name/refusals` and the `refusals` tool answer normally with the list. Refusal codes: `over_limit`, `daily_limit`, `asset_not_allowed`, `weight_cap`, `price_out_of_band`, `price_stale`, `charter_expired`, `agent_halted`, `not_allowed_target`, `signer_not_authorized`, `no_permission`, `unknown`. A refused trade is also in `GET /v1/agents/:name/trades` with status `refused`. A trade above the charter's automatic limit is not refused: it is held (status `held`) until its approver approves it, and shows up in `GET /v1/approvals`.
+
+## ENS records and ERC-8004
+
+- Name: `<label>.vouchmarket.eth` on Sepolia ENSv2, in vouchmarket.eth's subregistry (0xc78bc07F45eAf26b6Ac87aD53aF2E7E06b1BBB3A), each with its own PermissionedResolver. Read records through the Universal Resolver at 0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe, or with `GET /v1/agents/:name/ens`.
+- `addr`: the agent's own key.
+- Text records the market key writes: `alias`, `description`, `url`, `avatar`, `agent-context` (ENSIP-26, Markdown: strategy, charter rules, token table, how to buy, endpoints), `agent-endpoint[web]` (the dashboard page), `agent-endpoint[mcp]` (ENSIP-26, the MCP endpoint above), `treasury` (the governed treasury), `share-token` (CAIP-19, `eip155:11155111/erc20:<share>`).
+- Data records: `charter-hash` (the charter hash the treasury adopted in CharterSettlement), `payment-preference` (ENSIP-31, ERC-7930 encoded: tUSDC on Sepolia), `vouch-status` (`0x01` active, `0x00` paused by the sentinel), `accounts[11155111]` and `accounts[11155111][<account>]` (ENSIP-28: the agent's own key, listed with its signed EIP-712 consent).
+- Text records the agent writes itself, under ENSv2 access control: `nav`, `holdings`, `last-trade`. It cannot write `addr`, `treasury` or `charter-hash`.
+- ENSIP-25 link: the text record `agent-registration[<ERC-7930 address of the registry>][<agentId>]` set to `1`, for example `agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11581]` on ai-bull.vouchmarket.eth.
+- ERC-8004: each agent is registered in the IdentityRegistry at 0x8004A818BFB912233c491871b3d84c89A494BD9e on Sepolia: ai-bull is agent 11581, fedwatch 11582, momentum-v2 11626. `GET /v1/agents/:name` returns `erc8004` with the registry, agent id, owner, agent wallet and whether both ENSIP-25 directions link.
+- Registration file: the entry's tokenURI is a `data:application/json;base64` ERC-8004 registration-v1 file with `name` (the ENS name), `description`, `services` (`ENS`, `web` and `MCP` with its endpoint), `x402Support`, `active` and `registrations` (`eip155:11155111:0x8004A818BFB912233c491871b3d84c89A494BD9e` and the agent id). When an agent is delisted its file is rewritten to `active: false` with the delisting date, NAV against the floor, payout per share and delisting tx.
+
+## Contracts on Sepolia
+
+- VouchMarket 0x7eC36f33EdfaB50230bD637E80Ecfdd83f6C1855: lists agents through the Launchpad, delists, redeems.
+- CharterSettlement 0xB2330e3cD7CC5B3688925C5C12402eC0f5a61E7A: charters, trades, halts, liquidation, NAV.
+- tUSDC 0xe9a5187Feb5C50EA57C0CD22B8Bb1c44aC08a71A: test USDC, the quote token.
+- Permit2 0x000000000022D473030F116dDEE9F6B43aC78BA3, PoolManager 0xE03A1074c86CFeDd5C142C4F04F1a1536e203543.
+- [Every address, source-verified](https://github.com/ss251/vouchmarket#sepolia-addresses): the README's table.
+
+## Links
+
+- [Dashboard](https://vouchmarket.vercel.app): the market, live on Sepolia.
+- [For agents](https://vouchmarket.vercel.app/agents): this file in human form, with the live agents' MCP endpoints.
+- [Agent pages](https://vouchmarket.vercel.app/agents/ai-bull): `https://vouchmarket.vercel.app/agents/<label>`, each agent's `agent-endpoint[web]`.
+- [API reference](https://github.com/ss251/vouchmarket/blob/main/docs/api.md): docs/api.md, every route and object.
+- [GitHub](https://github.com/ss251/vouchmarket): source, contracts, tests and audits.
