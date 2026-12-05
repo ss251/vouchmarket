@@ -6,7 +6,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { PricesCard } from "@/components/PricesCard";
 import { Card, DemoNote, SectionTitle, Stat } from "@/components/ui";
 import { api, apiBase } from "@/lib/api";
-import type { Trade } from "@/lib/api-types";
+import { feedItems } from "@/lib/feed";
 import { fmtCompactUsd } from "@/lib/format";
 import { n } from "@/lib/num";
 
@@ -18,14 +18,14 @@ export default async function MarketPage() {
     api.ipos("scheduled,auction,ended"),
     api.agents({ status: "listed", sort: "return" }),
     api.delistings(),
-    api.events({ types: "trade,delisting,ipo,fleet", limit: "40" }),
+    api.events({ types: "trade,delisting,ipo,fleet", limit: "200" }),
     api.prices(),
   ]);
   const ipoAgents = await Promise.all(ipos.data.map((i) => api.agent(i.agent).catch(() => null)));
   const histories = await Promise.all(listed.data.map((a) => api.history(a.label, "all")));
   const sparks = Object.fromEntries(listed.data.map((a, i) => [a.name, histories[i].data.points.map((p) => n(p.sharePriceUsd ?? p.navPerShareUsd))]));
-  const feed = [...events.data.events].reverse();
-  const refusedCount = feed.filter((e) => e.type === "trade" && ["refused", "denied"].includes((e.data as Trade).status)).length;
+  const feed = feedItems(events.data.events);
+  const refusedCount = feed.filter(({ event: e }) => e.type === "trade" && ["refused", "denied"].includes(e.data.status)).length;
   const source = [market, ipos, listed, delisted, events, prices].some((x) => x.source === "demo") ? "demo" : "live";
   const previousOf = Object.fromEntries(ipoAgents.filter((a) => a !== null).map((a) => [a.data.name, a.data.lineage.previous]));
   const m = market.data;
@@ -68,7 +68,7 @@ export default async function MarketPage() {
         <section aria-labelledby="feed">
           <SectionTitle id="feed" aside="Trades and refusals, newest first">Live activity</SectionTitle>
           <Card className="px-4 sm:px-5">
-            <ul className="divide-y divide-line">{feed.map((e) => <EventRow key={e.seq} e={e} />)}</ul>
+            <ul className="divide-y divide-line">{feed.map((f) => <EventRow key={f.key} e={f.event} time={f.time} />)}</ul>
           </Card>
         </section>
         <div className="space-y-10">

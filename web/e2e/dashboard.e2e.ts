@@ -155,6 +155,23 @@ test("the live feed words an IPO's opening and its ending as two different event
   await expect(page.getByText(/Cleared at \$1\.1398; 8,000 of 8,000 shares sold, \$9,000 raised/)).toBeVisible();
 });
 
+test("the live feed and an agent's trades show a record once however often the API sends it", async ({ page, request }) => {
+  await request.post(`${MOCK}/__emit-repeats`);
+  await page.goto("/");
+  const feed = page.locator("section[aria-labelledby=feed]");
+  await expect(feed.locator("[data-delisting]")).toHaveCount(1);
+  await expect(feed.getByText(/a share; \$7,400 paid to 14 holders\./)).toBeVisible();
+  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" });
+  await expect(sale).toHaveCount(1);
+  await expect(sale).toContainText("The guardian sold the whole tCOIN balance after delisting.");
+  const listed = feed.locator("li").filter({ has: page.locator("[data-ipo-status=listed]") }).filter({ hasText: "fedwatch" });
+  await expect(listed).toHaveCount(1);
+  await expect(listed.locator("time")).toHaveText("5h ago");
+  await expect(feed.locator("li").filter({ hasText: "fedwatch was listed" })).toHaveCount(0);
+  await page.goto("/agents/momentum");
+  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" })).toHaveCount(1);
+});
+
 test("a listed agent whose share price is not read yet can still be quoted", async ({ page, request }) => {
   await request.post(`${MOCK}/__state`, { data: { noSharePrice: true } });
   await page.goto("/agents/ai-bull");
