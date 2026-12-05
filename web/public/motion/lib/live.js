@@ -80,7 +80,7 @@ export async function refreshListed(state) {
 }
 
 const detailCache = new Map();
-// Charter, holdings and the 1d chart of one agent, cached for 30 s.
+// Charter, holdings, the 1d chart and the ENS records of one agent, cached for 30 s.
 export function loadDetail(name, { force = false } = {}) {
   const hit = detailCache.get(name);
   if (hit && !force && Date.now() - hit.at < 30000) return hit.promise;
@@ -88,8 +88,9 @@ export function loadDetail(name, { force = false } = {}) {
     get("/agents/" + name + "/charter").then((r) => r.data, () => null),
     get("/agents/" + name + "/holdings").then((r) => r.data, () => null),
     get("/agents/" + name + "/history?range=1d").then((r) => r.data, () => null),
-  ]).then(([charter, holdings, history]) => {
-    const value = { charter, holdings, history };
+    get("/agents/" + name + "/ens").then((r) => r.data, () => null),
+  ]).then(([charter, holdings, history, ens]) => {
+    const value = { charter, holdings, history, ens };
     detailCache.set(name, { at: Date.now(), promise, value });
     return value;
   });
@@ -163,8 +164,8 @@ export const time = {
   stamp: (iso) => { const p = dtParts(iso); return p ? p.time + " IST · " + p.day + " " + p.month + " " + p.year : DASH; },
   // 4 DEC 2026
   day: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month + " " + p.year : DASH; },
-  // 4 DEC · 15:15 IST
-  short: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month + " · " + p.time + " IST" : DASH; },
+  // 4 DEC 15:15 IST
+  short: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month + " " + p.time + " IST" : DASH; },
   clock: (iso) => { const p = dtParts(iso); return p ? p.time : DASH; },
   // 4 Dec 2026 (sentence case, for prose)
   prose: (iso) => { const p = dtParts(iso); return p ? p.day + " " + p.month[0] + p.month.slice(1).toLowerCase() + " " + p.year : DASH; },
@@ -388,6 +389,8 @@ export function createReplay({ events = [], interval = 2400, onPlay, onMode = ()
     next() { leaveLive(); step(1); schedule(); },
     prev() { leaveLive(); step(-1); schedule(); },
     playIndex(i) { leaveLive(); play(i); schedule(); },
+    // Moves the cursor to i without playing it; the next step comes a full interval later.
+    seek(i) { leaveLive(); if (i >= 0 && i < list.length) index = i; schedule(); },
     pause() { playing = false; clearTimeout(timer); },
     resume() { playing = true; if (mode === "replay") { step(1); schedule(); } },
     toggle() { this.playing ? this.pause() : this.resume(); return playing; },
@@ -762,17 +765,17 @@ export function createDrawer({ backdrop, panel, openClass = "open", closeButtons
         backdrop.style.viewTransitionName = "vm-backdrop";
         const vt = document.startViewTransition(() => {
           nameParts(from, false);
-          render(name);
           show();
+          render(name);
           nameParts(vtParts(panel), true);
         });
-        afterOpen(name, vt);
+        vt.updateCallbackDone.then(() => afterOpen(name, vt), () => {});
         await vt.finished.catch(() => {});
         nameParts(vtParts(panel), false);
         panel.style.viewTransitionName = backdrop.style.viewTransitionName = "";
       } else {
-        render(name);
         show();
+        render(name);
         afterOpen(name, null);
         backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
         if (!reducedMotion()) panel.animate([{ transform: "translateX(24px)" }, { transform: "none" }], { duration: 260, easing: EASE_OUT });
