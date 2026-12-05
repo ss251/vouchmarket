@@ -1,22 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useConnection, useConnectors } from "wagmi";
 import { primaryNames } from "@/lib/ens-live";
 import { shortHex } from "@/lib/format";
-import { connect, provider } from "@/lib/wallet-api";
+import { browserWallets, connect } from "@/lib/wallet-api";
+import { REOWN_PROJECT_ID } from "@/lib/wagmi";
 
 export function useAccount(): [string | null, () => Promise<void>, boolean] {
-  const [account, setAccount] = useState<string | null>(null);
+  const { address } = useConnection();
+  const connectors = useConnectors();
   const [has, setHas] = useState(false);
-  useEffect(() => {
-    const p = provider();
-    setHas(!!p);
-    if (!p) return;
-    p.request({ method: "eth_accounts" }).then((a) => setAccount((a as string[])[0] ?? null)).catch(() => {});
-    p.on?.("accountsChanged", (a) => setAccount((a as string[])[0] ?? null));
-  }, []);
-  return [account, async () => setAccount(await connect().catch(() => null)), has];
+  useEffect(() => setHas(!!REOWN_PROJECT_ID || browserWallets(connectors).length > 0), [connectors]);
+  return [address ?? null, async () => void (await connect().catch(() => null)), has];
 }
 
 export function WalletButton() {
@@ -28,9 +24,9 @@ export function WalletButton() {
   }, [account]);
   if (account) {
     return (
-      <Link href={`/portfolio?address=${account}`} title={account} className="inline-flex h-9 min-w-0 max-w-[16rem] items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
+      <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="inline-flex h-9 min-w-0 max-w-[16rem] items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
         <span className="truncate">{name ?? shortHex(account)}</span>
-      </Link>
+      </button>
     );
   }
   return (
