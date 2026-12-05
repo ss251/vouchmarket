@@ -5,8 +5,8 @@ import { marketEvents } from "@agentic-markets/api/abi";
 import { alchemySepolia, indexerPollingInterval, indexerRpc, indexerRpcEndpoints, indexerStartBlock, PUBLIC_SEPOLIA } from "../src/env.ts";
 import { loadDeployments, registriesOf } from "../src/deployments.ts";
 import { replayRevert } from "../src/replay.ts";
-import { RollingLimit, spillover } from "../src/rpc.ts";
-import { createTransport, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
+import { isTransient, RollingLimit, spillover } from "../src/rpc.ts";
+import { createTransport, http, HttpRequestError, RpcRequestError, type EIP1193RequestFn, type Transport } from "viem";
 
 const root = join(import.meta.dir, "../../..");
 const deployments = loadDeployments({});
@@ -72,6 +72,36 @@ describe("the indexer's RPC", () => {
   });
 });
 
+describe("which failures count as transient, through viem's real HTTP transport", () => {
+  const answers: Record<string, () => Response> = {
+    "/429": () => new Response("Too Many Requests", { status: 429 }),
+    "/503": () => new Response("unavailable", { status: 503 }),
+    "/limit": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "limit exceeded" } }),
+    "/internal": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32603, message: "internal error" } }),
+    "/range": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32600, message: "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range." } }),
+    "/revert": () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: 3, message: "execution reverted", data: "0xdeadbeef" } }),
+  };
+  const errorFrom = async (path: string) => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => answers[new URL(req.url).pathname]!() });
+    try {
+      await http(`http://127.0.0.1:${server.port}${path}`, { retryCount: 0 })({ retryCount: 0 } as never).request({ method: "eth_getLogs" });
+      throw new Error("no error");
+    } catch (error) {
+      return error;
+    } finally {
+      server.stop(true);
+    }
+  };
+
+  test("throttling, an outage and a node's internal error are transient, even wrapped by viem", async () => {
+    for (const path of ["/429", "/503", "/limit", "/internal"]) expect([path, isTransient(await errorFrom(path))]).toEqual([path, true]);
+  });
+
+  test("a refused span and a revert are not", async () => {
+    for (const path of ["/range", "/revert"]) expect([path, isTransient(await errorFrom(path))]).toEqual([path, false]);
+  });
+});
+
 describe("spilling over down the endpoint list (here Alchemy first, as with PONDER_ALCHEMY_FIRST=1)", () => {
   const fake = (name: string, answers: Array<unknown>, calls: string[]): Transport => () =>
     createTransport({ key: name, name, type: name, retryCount: 0, request: (async () => {
@@ -102,12 +132,37 @@ describe("spilling over down the endpoint list (here Alchemy first, as with POND
     expect(calls).toEqual(["alchemy", "public", "alchemy"]);
   });
 
-  test("hands a revert or a refused block range straight back, without trying elsewhere", async () => {
+  test("hands a revert straight back, without trying elsewhere", async () => {
     const calls: string[] = [];
-    const range = new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code: -32600, message: "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range." } });
-    const t = spillover([{ transport: fake("alchemy", [range], calls), limit: at(10) }, { transport: fake("public", ["0x1"], calls), limit: at(10) }], { retries: 3, delayMs: 0 })({} as never);
-    await expect(t.request({ method: "eth_getLogs" })).rejects.toThrow("10 block range");
+    const revert = new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code: 3, message: "execution reverted", data: "0xdeadbeef" } });
+    const t = spillover([{ transport: fake("alchemy", [revert], calls), limit: at(10) }, { transport: fake("public", ["0x1"], calls), limit: at(10) }], { retries: 3, delayMs: 0 })({} as never);
+    await expect(t.request({ method: "eth_call" })).rejects.toThrow("execution reverted");
     expect(calls).toEqual(["alchemy"]);
+  });
+
+  test("moves an eth_getLogs span one endpoint refuses to the next, and hands the refusal to Ponder only when every endpoint refuses", async () => {
+    const range = () => new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code: -32600, message: "Under the Free tier plan, you can make eth_getLogs requests with up to a 10 block range." } });
+    const calls: string[] = [];
+    const t = spillover([{ transport: fake("alchemy", [range()], calls), limit: at(10) }, { transport: fake("public", [["log"]], calls), limit: at(10) }], { retries: 3, delayMs: 0 })({} as never);
+    expect(await t.request({ method: "eth_getLogs" })).toEqual(["log"]);
+    expect(calls).toEqual(["alchemy", "public"]);
+
+    const both: string[] = [];
+    const waits: number[] = [];
+    const refused = spillover([{ transport: fake("alchemy", [range()], both), limit: at(10) }, { transport: fake("public", [range()], both), limit: at(10) }], { retries: 3, delayMs: 1000, sleep: async (ms) => void waits.push(ms) })({} as never);
+    await expect(refused.request({ method: "eth_getLogs" })).rejects.toThrow("10 block range");
+    expect(both).toEqual(["alchemy", "public"]);
+    expect(waits).toEqual([]);
+  });
+
+  test("a refused span beside a throttled endpoint backs off for the throttled one without asking the refusing one again", async () => {
+    const range = new RpcRequestError({ body: {}, url: "https://rpc.example", error: { code: -32600, message: "block range too large" } });
+    const calls: string[] = [];
+    const waits: number[] = [];
+    const t = spillover([{ transport: fake("public", [throttled(), throttled(), ["log"]], calls), limit: at(100) }, { transport: fake("alchemy", [range], calls), limit: at(100) }], { retries: 4, delayMs: 1000, sleep: async (ms) => void waits.push(ms) })({} as never);
+    expect(await t.request({ method: "eth_getLogs" })).toEqual(["log"]);
+    expect(calls).toEqual(["public", "alchemy", "public", "public"]);
+    expect(waits).toEqual([1000, 2000]);
   });
 
   test("when every endpoint is throttled, backs off 1, 2, 4 and 8 seconds before giving up", async () => {

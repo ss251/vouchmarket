@@ -791,8 +791,7 @@ export class Indexer {
 
   /** Primary names, read at most once every five minutes per address. */
   private async primaryNames(addresses: Address[]): Promise<Record<Address, string>> {
-    const out: Record<Address, string> = {};
-    await Promise.all(
+    const found = await Promise.all(
       [...new Set(addresses.filter((a) => a !== zeroAddress).map((a) => getAddress(a)))].map(async (a) => {
         const cached = this.reverse.get(a);
         let name = cached && this.o.clock.now() - cached.at < 300_000 ? cached.name : undefined;
@@ -801,9 +800,11 @@ export class Indexer {
           name = r?.[0] || null;
           this.reverse.set(a, { at: this.o.clock.now(), name });
         }
-        if (name) out[a] = name;
+        return [a, name] as const;
       }),
     );
+    const out: Record<Address, string> = {};
+    for (const [a, name] of found) if (name) out[a] = name;
     return out;
   }
 
@@ -921,30 +922,32 @@ export class Indexer {
 
   private async readLive(head: bigint): Promise<Map<string, LivePrice>> {
     const m = this.o.deployments.market;
-    const out = new Map<string, LivePrice>();
-    if (!m) return out;
-    await Promise.all(
-      Object.entries(m.stocks).map(async ([symbol, token]) => {
+    if (!m) return new Map();
+    const read = await Promise.all(
+      Object.entries(m.stocks).map(async ([symbol, token]): Promise<[string, LivePrice]> => {
         const [raw, info, slot] = await Promise.all([
           this.read<{ price: bigint; updatedAt: bigint; marketOpen: boolean; stale: boolean }>({ address: m.feed, abi: vouchPriceFeedAbi, functionName: "priceOf", args: [token] }),
           this.token(token),
           m.pools[symbol] ? this.tryRead<readonly [bigint, number, number, number]>({ address: STATE_VIEW, abi: stateViewAbi, functionName: "getSlot0", args: [m.pools[symbol]] }) : Promise.resolve(null),
         ]);
         const stockIsToken0 = lower(token) < lower(m.quote);
-        out.set(symbol, {
+        return [
           symbol,
-          token,
-          info,
-          price: raw.price,
-          updatedAt: Number(raw.updatedAt),
-          marketOpen: raw.marketOpen,
-          stale: raw.stale || this.stale.has(lower(token)),
-          spot: slot && slot[0] > 0n ? spotPrice(slot[0], stockIsToken0) : null,
-          poolId: m.pools[symbol] ?? null,
-        });
+          {
+            symbol,
+            token,
+            info,
+            price: raw.price,
+            updatedAt: Number(raw.updatedAt),
+            marketOpen: raw.marketOpen,
+            stale: raw.stale || this.stale.has(lower(token)),
+            spot: slot && slot[0] > 0n ? spotPrice(slot[0], stockIsToken0) : null,
+            poolId: m.pools[symbol] ?? null,
+          },
+        ];
       }),
     );
-    return out;
+    return new Map(read);
   }
 
   private roleOf(l: AgentLedger, signer: Address, guardian: Address | null, operator: Address | null): TreasuryRefusal["signerRole"] {

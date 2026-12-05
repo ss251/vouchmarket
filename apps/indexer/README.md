@@ -84,9 +84,11 @@ Every endpoint has its own cap on requests in any rolling second: 10 for each pu
 (`PONDER_ALCHEMY_RPS`). Each request goes to the first endpoint, in order, with a free slot, so Alchemy takes
 only a backfill's overflow beyond the public nodes' 20 a second, and whatever they throttle, fail or time out.
 When every endpoint is at its cap the request waits for a slot; when every endpoint failed it transiently, the
-whole list is tried again after 1, 2, 4 and 8 seconds, never hot. A revert or a refused block range goes
-straight back to Ponder, which learns a provider's span cap from its error. Ponder polls for a new block every
-6 s instead of its default 1 s, which would alone cost 86,400 block reads a day.
+whole list is tried again after 1, 2, 4 and 8 seconds, never hot; a provider's error counts as throttling
+whether it arrives as HTTP 429 or as a JSON-RPC -32005 that viem wraps. An eth_getLogs span one endpoint refuses
+(Alchemy's free tier takes at most 10 blocks) moves on to the next, and goes back to Ponder, which splits it,
+only when every endpoint refuses; a revert goes straight back. Ponder polls for a new block every 6 s instead of
+its default 1 s, which would alone cost 86,400 block reads a day.
 
 **Reverted calls.** Ponder 0.18.9 stores reverted transactions in its sync store but drops them when it builds
 account events, and a reverted call to a treasury is exactly a refusal the API reports. `patches/ponder@0.18.9.patch`

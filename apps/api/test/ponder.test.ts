@@ -236,6 +236,39 @@ describe("the indexer reading Ponder's tables", () => {
   });
 });
 
+describe("the same answer from either source, whatever order the RPC reads finish in", () => {
+  const ANT = getAddress("0x00000000000000000000000000000000000000f8");
+  const slow = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  type Read = { functionName: string; args?: readonly unknown[] };
+
+  test("prices are served in the deployments' order, not the order their reads return", async () => {
+    const two = parseDeployments({
+      market: { VouchMarket: MARKET, CharterSettlement: SETTLEMENT, VouchPriceFeed: FEED, PoolManager: POOLS, tUSDC: USDC, tNVDA: NVDA, tANT: ANT },
+      ens: { contracts: {}, names: {}, transactions: [{ block: "100" }] },
+    });
+    const store = new MemoryMarketStore();
+    const read = async (call: Read) => {
+      if (call.functionName === "priceOf" && call.args?.[0] === NVDA) await slow(30);
+      return reads(call);
+    };
+    await new Indexer({ chain: { ...rpcChain(), read } as Chain, deployments: two, store, bus: new RingEventBus(), clock: new ManualClock() }).tick().catch(() => undefined);
+    expect((await store.prices()).map((p) => p.symbol)).toEqual(["tNVDA", "tANT"]);
+  });
+
+  test("an agent's primary names are listed operator, sponsor, guardian, not in the order they resolve", async () => {
+    const names: Record<string, string> = { [SPONSOR]: "sponsor.vouchmarket.eth", [GUARDIAN]: "guardian.vouchmarket.eth" };
+    const read = async (call: Read) => {
+      if (call.functionName !== "reverse") return reads(call);
+      const who = getAddress(call.args![0] as Address);
+      if (who === SPONSOR) await slow(30);
+      return [names[who] ?? "", who, who] as const;
+    };
+    const indexer = new Indexer({ chain: { ...rpcChain(), read } as Chain, deployments, store: new MemoryMarketStore(), bus: new RingEventBus(), clock: new ManualClock() });
+    const primaryNames = (indexer as unknown as { primaryNames(a: Address[]): Promise<Record<Address, string>> }).primaryNames.bind(indexer);
+    expect(Object.keys(await primaryNames([SPONSOR, GUARDIAN, STRANGER]))).toEqual([SPONSOR, GUARDIAN]);
+  });
+});
+
 describe("Ponder checkpoints", () => {
   test("read the block number and time from Ponder's fixed-width checkpoint", () => {
     expect(decodeCheckpoint("1796472000" + "0000000011155111" + "0000000012275776" + "0000000000000003" + "5" + "0000000000000002")).toEqual({ time: 1796472000, chainId: 11155111, block: 12275776n });

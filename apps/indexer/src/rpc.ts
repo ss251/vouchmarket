@@ -1,12 +1,23 @@
 import { createTransport, http, HttpRequestError, RpcRequestError, TimeoutError, type EIP1193RequestFn, type Transport } from "viem";
 
-/** Is this a failure another endpoint, or the same one a little later, might not repeat: throttling, an outage, a timeout? */
+/** JSON-RPC error codes for throttling (429, -32005 "limit exceeded") and a node's internal failure (-32603). */
+const TRANSIENT_CODES = new Set([429, -32005, -32603]);
+
+/**
+ * Is this a failure another endpoint, or the same one a little later, might not repeat: throttling, an outage, a
+ * timeout? viem wraps a provider's error (a JSON-RPC -32005 becomes LimitExceededRpcError over RpcRequestError),
+ * so every error in the cause chain is checked.
+ */
 export function isTransient(error: unknown): boolean {
-  if (error instanceof HttpRequestError) return error.status === undefined || error.status === 408 || error.status === 429 || error.status >= 500;
-  if (error instanceof TimeoutError) return true;
-  if (error instanceof RpcRequestError) return error.code === 429 || error.code === -32005 || error.code === -32603 || /rate|limit exceeded|too many|capacity|unavailable|timeout/i.test(error.details ?? "");
-  const e = error as { name?: string; status?: number } | null;
-  return e?.name === "HttpRequestError" || e?.status === 429;
+  for (let e = error as { cause?: unknown } | null | undefined, depth = 0; e && depth < 8; e = e.cause as typeof e, depth++) {
+    if (e instanceof HttpRequestError) return e.status === undefined || e.status === 408 || e.status === 429 || e.status >= 500;
+    if (e instanceof TimeoutError) return true;
+    const { code, status, name, details } = e as { code?: unknown; status?: unknown; name?: unknown; details?: unknown };
+    if (typeof code === "number" && TRANSIENT_CODES.has(code)) return true;
+    if (status === 429 || name === "HttpRequestError") return true;
+    if (e instanceof RpcRequestError && /rate|limit exceeded|too many|capacity|unavailable|timeout/i.test(String(details ?? ""))) return true;
+  }
+  return false;
 }
 
 /** At most `perSecond` takes in any rolling second. */
@@ -40,8 +51,9 @@ export interface Endpoint {
  * failed it yet: Alchemy takes everything up to its cap, and only the overflow (a backfill) or a request
  * Alchemy throttled, failed or timed out spills to the public nodes. When every endpoint is at its cap the
  * request waits for the first free slot; when every endpoint failed it transiently, the whole list is tried
- * again after `delayMs`, doubling each time, at most `retries` times, so a 429 is never retried hot. Anything
- * else (a revert, a block range the endpoint refuses) goes straight back to Ponder, which handles it.
+ * again after `delayMs`, doubling each time, at most `retries` times, so a 429 is never retried hot. An
+ * eth_getLogs an endpoint refuses (a span over its cap) moves on to the next endpoint, and goes back to Ponder,
+ * which splits the span, only when no endpoint accepted it. Any other error (a revert) goes straight back.
  */
 export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: number; sleep?: (ms: number) => Promise<void> }): Transport {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -54,8 +66,10 @@ export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: 
       retryCount: 0,
       request: (async (args: Parameters<EIP1193RequestFn>[0]) => {
         let last: unknown;
-        for (let attempt = 0; attempt <= o.retries; attempt++) {
-          const failed = new Set<number>();
+        let refused: unknown;
+        const refusedBy = new Set<number>();
+        for (let attempt = 0; attempt <= o.retries && refusedBy.size < live.length; attempt++) {
+          const failed = new Set<number>(refusedBy);
           while (failed.size < live.length) {
             const i = live.findIndex((e, n) => !failed.has(n) && e.limit.take());
             if (i < 0) {
@@ -65,14 +79,15 @@ export function spillover(endpoints: Endpoint[], o: { retries: number; delayMs: 
             try {
               return await live[i]!.request(args);
             } catch (error) {
-              if (!isTransient(error)) throw error;
-              last = error;
+              if (isTransient(error)) last = error;
+              else if (args.method === "eth_getLogs") (refused = error), refusedBy.add(i);
+              else throw error;
               failed.add(i);
             }
           }
-          if (attempt < o.retries) await sleep(o.delayMs * 2 ** attempt);
+          if (attempt < o.retries && refusedBy.size < live.length) await sleep(o.delayMs * 2 ** attempt);
         }
-        throw last;
+        throw refused ?? last;
       }) as EIP1193RequestFn,
     });
   };
