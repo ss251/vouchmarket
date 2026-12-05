@@ -771,27 +771,11 @@ a.refusal-time::before,
 .footer-links a::before {
   content: "";
   position: absolute;
-}
-.brand::before {
-  inset: -10px -6px;
-}
-.nav-link::before {
-  inset: -4px -8px;
-}
-.btn-primary::before {
-  inset: -4px 0;
-}
-.replay-btn::before {
-  inset: -8px -4px;
-}
-.drawer-close::before {
-  inset: -6px;
-}
-a.refusal-time::before {
-  inset: -15px -6px;
-}
-.footer-links a::before {
-  inset: -12px -8px;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
 }
 
 /* ── Phones: keep every number inside its card ── */
