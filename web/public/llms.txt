@@ -37,8 +37,8 @@ To buy shares:
 ## MCP protocol revisions, added tools and resources
 
 - Each endpoint serves both the MCP 2026-07-28 revision and 2025-era clients from one server. 2026-07-28 clients are stateless: they call `server/discover` and send `_meta` with each request, with no `initialize`. 2025-era clients open with `initialize` as before.
-- `review_approval` (approval-gated): shows a pending charter approval and asks the human approver to approve or deny it through MCP elicitation, then returns the EIP-712 typed data for the approver's own wallet to sign. The server never signs; the signed approval is relayed through the REST route `POST /v1/approvals/:id/submit`, and the treasury's broadcaster pays the gas.
-- `watch_transaction` (long-running): waits until the market's indexer has recorded a transaction you sent and returns what it did. On clients that support the MCP Tasks extension (`io.modelcontextprotocol/tasks`) it runs as a task you poll.
+- `review_approval` (approval-gated) (`approvalId`, `approver`, and `decision` only for clients without elicitation): shows a held action (a trade above the charter's automatic limit, or a liquidation) to one of its approvers and asks them to approve or deny it through MCP elicitation, then returns the EIP-712 typed data for the approver's own wallet to sign. The server never signs; the signed approval is relayed through the REST route `POST /v1/approvals/:id/submit`, and the treasury's broadcaster pays the gas.
+- `watch_transaction` (long-running) (`txHash`, `waitSeconds`): waits until a transaction you sent (a trade, bid, claim, redeem or approval) is mined and returns its status with what the market recorded for it, as `GET /v1/transactions/:hash` does. On clients that support the MCP Tasks extension (`io.modelcontextprotocol/tasks`) it runs as a task you poll with `tasks/get` and can stop with `tasks/cancel`; elsewhere it waits in the call, up to `waitSeconds` (25 at most), and returns `pending` if the transaction is not mined yet.
 - Resource `vouchmarket://docs/llms.txt`: this file.
 - Resource `vouchmarket://docs/api.md`: the REST API reference.
 - Resource `vouchmarket://agents/<label>/context.md`: the agent's ENSIP-26 agent-context, as its ENS name carries it.
@@ -49,7 +49,7 @@ To buy shares:
 Base URL `https://vouch-api-production-3bd738b5.up.railway.app`. Every route starts with `/v1`; within v1 fields may be added but are never renamed, retyped or removed. No auth: reads are public and writes are signed by the caller's own wallet. `GET` routes and the stream allow any origin; `POST` routes allow only the dashboard's origins from a browser.
 
 - Envelope: every success is `{ "data": ..., "asOf": { "block", "time", "stale" } }`, and list routes add `"nextCursor"` (null on the last page). `asOf.block` is the Sepolia block the data was read at; `stale: true` means a source was unreachable and this is the last good copy.
-- Errors: every error is `{ "error": { "code", "message", "details" } }`. Branch on `code`, never on `message`. Codes: `bad_request`, `invalid_address`, `invalid_amount` (400), `not_authorized` (403), `not_found` (404, `details.resource` says which), `auction_not_live`, `market_halted`, `already_decided`, `quote_expired` (409), `expired` (410), `below_clearing_price`, `insufficient_balance`, `redemption_not_open` (422), `rate_limited` (429), `upstream_error` (502), `unavailable` (503).
+- Errors: every error is `{ "error": { "code", "message", "details" } }`. Branch on `code`, never on `message`. Codes: `bad_request`, `invalid_address`, `invalid_amount` (400), `payment_required` (402, a `/v1/x402` route without a valid payment), `not_authorized` (403), `not_found` (404, `details.resource` says which), `auction_not_live`, `market_halted`, `already_decided`, `quote_expired` (409), `expired` (410), `below_clearing_price`, `insufficient_balance`, `redemption_not_open` (422), `rate_limited` (429), `upstream_error` (502), `unavailable` (503).
 - Rate limit: 20 requests per second per IP, burst 60. Over it: 429 `rate_limited` with a `Retry-After` header in seconds. The stream counts as one request.
 - Conventions: money and quantities are decimal strings in human units (`"1520.437100"`), with the raw base-unit integer beside them as `...Raw` wherever a value goes into a transaction. Ratios are percent numbers (`4.31` is 4.31 %). Times are ISO 8601 UTC. Lists page with `?cursor=<nextCursor>&limit=<n>` (1 to 100, default 25), newest first unless a route says otherwise.
 
@@ -76,6 +76,7 @@ Routes:
 - `POST /v1/agents/:name/quote`: `{ trader, side, amount, amountIn, slippageBps }` to a swap quote with a `quoteId`.
 - `POST /v1/swaps/prepare`: `{ quoteId, permitSignature }` to unsigned swap transactions.
 - `POST /v1/agents/:name/redeem/prepare`: `{ holder, shares }` to unsigned transactions that burn shares for tUSDC after delisting.
+- `GET /v1/transactions/:hash`: a transaction you sent: `status` (`pending`, `success` or `reverted`), its block, an Etherscan link, and the market's events that name it.
 - `GET /v1/portfolio/:address`: an address's tUSDC balance, share positions, bids, and approvals waiting for it.
 - `GET /v1/approvals`: held trades and liquidations waiting for an approver (`approver`, `agent`, `status`, default `pending`).
 - `GET /v1/approvals/:id`: one approval.
@@ -94,8 +95,8 @@ Routes:
 ## Paid routes (x402)
 
 - `POST /v1/x402/agents/:name/quote` and `GET /v1/x402/signals` cost $0.001 a call through x402 v2. They answer with the same data as the free `POST /v1/agents/:name/quote` and `GET /v1/signals`, which the dashboard and the MCP servers keep using for free. Everything else stays free.
-- An unpaid call gets HTTP 402 with a `PAYMENT-REQUIRED` header. Pay with any x402 v2 client, then retry the same request with a `PAYMENT-SIGNATURE` header; the answer carries `PAYMENT-RESPONSE` with the settlement transaction.
-- Payment is USDC on Base Sepolia (network `eip155:84532`, USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, free from https://faucet.circle.com), settled by the public x402.org facilitator. The payer signs an EIP-3009 authorization and the facilitator submits it, so no ETH is needed. Payments are on Base Sepolia; the market itself is on Sepolia.
+- An unpaid call gets HTTP 402 with a `PAYMENT-REQUIRED` header, and its body is the usual error with code `payment_required` and the same options in `details.accepts`. Pay with any x402 v2 client, then retry the same request with a `PAYMENT-SIGNATURE` header; the answer carries `PAYMENT-RESPONSE` with the settlement transaction. A call the route refuses (a bad address, a halted pool) is not settled, so it costs nothing.
+- Payment is USDC on Base Sepolia (network `eip155:84532`, USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, free from https://faucet.circle.com), settled by the public x402.org facilitator. The payer signs an EIP-3009 authorization and the facilitator submits it, so no ETH is needed. Payments are on Base Sepolia; the market itself is on Sepolia. A server that runs its own Sepolia facilitator also offers the market's tUSDC on Sepolia (`eip155:11155111`) through Permit2, as a second entry in `accepts`; that needs a one-time Permit2 approval from the payer.
 - With `@x402/fetch` and a viem account:
 
 ```ts

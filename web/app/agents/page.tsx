@@ -112,7 +112,7 @@ export default async function ForAgentsPage() {
               <ul className="mt-4 space-y-3">
                 {ADDED_TOOLS.map((t) => (
                   <li key={t.name} data-tool={t.name}>
-                    <div className="flex flex-wrap items-center gap-2"><code className="font-mono text-[14px] font-semibold">{t.name}</code><Pill>{t.kind}</Pill></div>
+                    <div className="flex flex-wrap items-center gap-2"><code className="font-mono text-[14px] font-semibold">{t.name}</code>{t.args ? <span className="font-mono text-[12px] text-muted">({t.args})</span> : null}<Pill>{t.kind}</Pill></div>
                     <p className="mt-1 text-[14px] leading-snug text-muted">{t.does}</p>
                   </li>
                 ))}
@@ -131,12 +131,12 @@ export default async function ForAgentsPage() {
                 {X402.routes.map((r) => (<li key={r.route}><code className={code}>{r.route}</code> <span className="text-muted">pays for the same data as the free <code className={code}>{r.free}</code></span></li>))}
               </ul>
               <ol className="mt-4 list-decimal space-y-2 pl-5 text-[14px] leading-snug">
-                <li>Call the route. Unpaid, it answers HTTP 402 with a <code className={code}>PAYMENT-REQUIRED</code> header.</li>
+                <li>Call the route. Unpaid, it answers HTTP 402 <code className={code}>payment_required</code> with a <code className={code}>PAYMENT-REQUIRED</code> header.</li>
                 <li>Pay with any x402 v2 client in USDC on Base Sepolia (<code className={code}>{X402.network}</code>, <code className={`break-all ${code}`}>{X402.usdc}</code>), free from <ExtLink href={X402.faucet}>faucet.circle.com</ExtLink>. You sign an EIP-3009 authorization and the public x402.org facilitator settles it, so you need no ETH.</li>
                 <li>Retry with the <code className={code}>PAYMENT-SIGNATURE</code> header. The answer carries <code className={code}>PAYMENT-RESPONSE</code> with the settlement transaction.</li>
               </ol>
               <pre className="mt-4 overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-[12px] leading-relaxed">{X402_EXAMPLE}</pre>
-              <p className="mt-3 text-[13px] text-muted">Every other route stays free, and the dashboard and the MCP servers keep using the free routes. Payments are on Base Sepolia; the market itself is on Sepolia.</p>
+              <p className="mt-3 text-[13px] text-muted">Every other route stays free, and the dashboard and the MCP servers keep using the free routes. A call the route refuses is not settled, so it costs nothing. Payments are on Base Sepolia; the market itself is on Sepolia. A server that runs its own Sepolia facilitator also offers the market&apos;s tUSDC through Permit2, as a second entry in <code className={code}>accepts</code>.</p>
             </Card>
           </section>
 

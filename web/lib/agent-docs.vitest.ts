@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ADDED_TOOLS, ENS_RECORDS, ERC8004_REGISTRY, MARKET_REGISTRY, MCP_RESOURCES, MCP_TOOLS, PUBLIC_API, REFUSAL_CODES, UNIVERSAL_RESOLVER, X402 } from "./agent-docs";
+import { ERROR_CODES } from "./api-types";
 
 // public/llms.txt and the /agents page are written by hand; these checks hold them to the API's own
 // tool list, route table, record keys and addresses, so a new tool or route cannot go undocumented.
@@ -43,6 +44,14 @@ describe("llms.txt", () => {
     for (const r of X402.routes) expect(llms).toContain(r.route);
     for (const v of [X402.price, X402.network, X402.usdc, X402.faucet, "PAYMENT-REQUIRED", "PAYMENT-SIGNATURE", "PAYMENT-RESPONSE", "EIP-3009"]) expect(llms).toContain(v);
     for (const c of REFUSAL_CODES) expect(llms).toContain(`\`${c}\``);
+  });
+
+  it("names every error code the API sends, as do the API docs", () => {
+    const api = read("../../docs/api.md");
+    for (const c of ERROR_CODES) {
+      expect(llms, c).toContain(`\`${c}\``);
+      expect(api, c).toContain(`\`${c}\``);
+    }
   });
 
   it("names every ENS record key the page names", () => {

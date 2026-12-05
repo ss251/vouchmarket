@@ -28,8 +28,8 @@ export const MCP_TOOLS: ToolDoc[] = [
 
 /** The tools the MCP 2026-07-28 work adds. */
 export const ADDED_TOOLS: (ToolDoc & { kind: string })[] = [
-  { name: "review_approval", kind: "Approval-gated", does: "Shows a pending charter approval and asks the human approver to approve or deny it through MCP elicitation, then returns the EIP-712 typed data for the approver's own wallet to sign. The signed approval goes to POST /v1/approvals/:id/submit, and the treasury's broadcaster pays the gas." },
-  { name: "watch_transaction", kind: "Long-running", does: "Waits until the market's indexer has recorded a transaction you sent and returns what it did. On clients that support the MCP Tasks extension (io.modelcontextprotocol/tasks) it runs as a task you poll." },
+  { name: "review_approval", kind: "Approval-gated", args: "approvalId, approver, decision", does: "Shows a held action (a trade above the charter's automatic limit, or a liquidation) to one of its approvers and asks them to approve or deny it through MCP elicitation, then returns the EIP-712 typed data for the approver's own wallet to sign. Clients without elicitation pass decision. The signed approval goes to POST /v1/approvals/:id/submit, and the treasury's broadcaster pays the gas." },
+  { name: "watch_transaction", kind: "Long-running", args: "txHash, waitSeconds", does: "Waits until a transaction you sent is mined and returns its status with what the market recorded for it. On clients that support the MCP Tasks extension (io.modelcontextprotocol/tasks) it runs as a task you poll with tasks/get; elsewhere it waits in the call, up to waitSeconds (25 at most)." },
 ];
 
 export const MCP_RESOURCES: { uri: string; is: string }[] = [
