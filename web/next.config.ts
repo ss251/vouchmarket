@@ -9,7 +9,10 @@ const config: NextConfig = {
   turbopack: { root: path.resolve(import.meta.dirname, "..") },
   outputFileTracingRoot: path.resolve(import.meta.dirname, ".."),
   async redirects() {
-    return [{ source: "/motion", destination: `/motion/${ENTRY_MOTION}`, permanent: false }];
+    return [
+      { source: "/motion", destination: `/motion/${ENTRY_MOTION}`, permanent: false },
+      { source: "/", has: [{ type: "host", value: "vouchmarket.vercel.app" }], missing: [{ type: "header", key: "sec-fetch-site", value: "same-origin" }, { type: "header", key: "referer", value: "https://vouchmarket\\.vercel\\.app(/.*)?" }], destination: `/motion/${ENTRY_MOTION}`, permanent: false },
+    ];
   },
   // The motion-direction pages are static files under public/motion/<dir>/.
   async rewrites() {
