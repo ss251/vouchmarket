@@ -17,10 +17,11 @@ export const stubWallet = `
   };
 `;
 
-export type BatchOptions = { paymaster?: boolean; reject?: boolean; refuseBatch?: boolean; refusePaymaster?: boolean };
+export type BatchOptions = { paymaster?: boolean; reject?: boolean; abort?: boolean; refuseBatch?: boolean; refusePaymaster?: boolean; noGas?: boolean };
 
 // The same wallet with EIP-5792: atomic batching on Sepolia, optionally an ERC-7677 paymaster capability, and
-// switches to make it cancel, refuse every batch, or refuse only a batch that carries a paymaster.
+// switches to make it cancel (as a wallet, or as Reown's embedded wallet does when its prompt is closed), hold no ETH for an
+// unsponsored batch, refuse every batch, or refuse only a batch that carries a paymaster.
 export function batchingWallet(o: BatchOptions = {}): string {
   return `
   ${stubWallet}
@@ -35,8 +36,10 @@ export function batchingWallet(o: BatchOptions = {}): string {
     if (method === "wallet_sendCalls") {
       window.__calls.push({ method, params });
       if (opts.reject) throw fail(4001, "User rejected the request.");
+      if (opts.abort) throw new Error("Request was aborted");
       if (opts.refuseBatch) throw fail(5700, "Unsupported non-optional capability.");
       if (opts.refusePaymaster && params[0].capabilities && params[0].capabilities.paymasterService) throw fail(-32000, "Paymaster refused the user operation.");
+      if (opts.noGas && !(params[0].capabilities && params[0].capabilities.paymasterService)) throw new Error("Smart Account does not have sufficient funds to execute the User Operation.");
       return { id: "0x" + "ab".repeat(32) };
     }
     if (method === "wallet_getCallsStatus") {

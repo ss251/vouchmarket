@@ -56,6 +56,17 @@ test("a refused paymaster retries the batch once without it", async ({ page }) =
   expect(named(list, "eth_sendTransaction")).toHaveLength(0);
 });
 
+test("a smart account with no ETH whose paymaster is refused says so after one retry, with no step-by-step fallback", async ({ page }) => {
+  await page.addInitScript(batchingWallet({ paymaster: true, refusePaymaster: true, noGas: true }));
+  await sponsorship(page, true);
+  await page.goto("/agents/momentum-v2");
+  await page.getByRole("button", { name: "Review bid in wallet" }).click();
+  await expect(page.getByText("This wallet needs Sepolia ETH for gas, which VouchMarket couldn't cover here. Nothing was sent.")).toBeVisible();
+  const list = await calls(page);
+  expect(named(list, "wallet_sendCalls")).toHaveLength(2);
+  expect(named(list, "eth_sendTransaction")).toHaveLength(0);
+});
+
 test("a wallet that refuses the batch falls back to one transaction at a time", async ({ page }) => {
   await page.addInitScript(batchingWallet({ refuseBatch: true }));
   await page.goto("/agents/momentum-v2");
@@ -72,6 +83,16 @@ test("cancelling the batch in the wallet sends nothing and does not fall back", 
   await page.getByRole("button", { name: "Review bid in wallet" }).click();
   await expect(page.getByText("You cancelled in the wallet. Nothing was sent.")).toBeVisible();
   expect(named(await calls(page), "eth_sendTransaction")).toHaveLength(0);
+});
+
+test("closing Reown's prompt aborts the request, which counts as a cancel and does not fall back", async ({ page }) => {
+  await page.addInitScript(batchingWallet({ paymaster: true, abort: true }));
+  await page.goto("/agents/momentum-v2");
+  await page.getByRole("button", { name: "Review bid in wallet" }).click();
+  await expect(page.getByText("You cancelled in the wallet. Nothing was sent.")).toBeVisible();
+  const list = await calls(page);
+  expect(named(list, "wallet_sendCalls")).toHaveLength(1);
+  expect(named(list, "eth_sendTransaction")).toHaveLength(0);
 });
 
 test("claim and redeem go through the same batched path", async ({ page, request }) => {

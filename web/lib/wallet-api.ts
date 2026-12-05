@@ -179,7 +179,10 @@ class Submitted extends Error {
   }
 }
 
-const rejected = (e: unknown) => /user rejected|denied|rejected the request|4001/i.test(e instanceof Error ? e.message : String(e)) || (e as { code?: number })?.code === 4001;
+// Reown's embedded wallet rejects with "Request was aborted" when its prompt is closed.
+const rejected = (e: unknown) => /user rejected|denied|rejected the request|request was aborted|4001/i.test(e instanceof Error ? e.message : String(e)) || (e as { code?: number })?.code === 4001;
+// A smart account with no ETH whose gas nobody covers fails the same way however its steps are sent.
+const noGas = (e: unknown) => /does not have sufficient funds|insufficient funds|AA21/i.test(e instanceof Error ? e.message : String(e));
 const short = (h: string) => `${h.slice(0, 10)}…`;
 
 async function sendBatch(account: Address, txs: Tx[], paymaster: string | null, onStep: (s: string) => void): Promise<string[]> {
@@ -251,7 +254,7 @@ export async function sendAll(from: string, txs: Tx[], onStep: (s: string) => vo
         return await sendBatch(account, txs, pm, onStep);
       } catch (e) {
         if (e instanceof Submitted) throw e.inner;
-        if (rejected(e)) throw e;
+        if (rejected(e) || (pm === null && noGas(e))) throw e;
       }
     }
   }
@@ -270,5 +273,6 @@ export function errorText(e: unknown): string {
   }
   const m = e instanceof Error ? e.message : String(e);
   if (rejected(e)) return "You cancelled in the wallet. Nothing was sent.";
+  if (noGas(e)) return "This wallet needs Sepolia ETH for gas, which VouchMarket couldn't cover here. Nothing was sent.";
   return m.split("\n")[0]!;
 }
