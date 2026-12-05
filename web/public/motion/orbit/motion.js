@@ -199,9 +199,11 @@ const field = createField({
   palette,
   getObstacles: obstacles,
   onPick: (name) => pickAgent(name),
+  onHold: (on) => setHold("drag", on),
 });
 new ResizeObserver(() => field.refresh()).observe($(".spatial-hud-top"));
 new ResizeObserver(() => field.refresh()).observe($(".spatial-hud-bottom"));
+new ResizeObserver(() => field.refresh()).observe(hudMode);
 new ResizeObserver(() => fieldEl.classList.toggle("is-narrow", fieldEl.clientWidth < 560)).observe(fieldEl);
 
 // ── Body labels ──
@@ -417,9 +419,11 @@ let steps = [];
 let stepIndex = -1;
 let mode = "idle";
 let stepToken = 0;
-const holds = { user: false, hover: false, focus: false, hidden: document.visibilityState === "hidden", offscreen: false, drawer: false };
+// What holds the replay: the pause button, a drag or arrow key on the field (until 1.5 s after it lets go), the
+// open drawer, a hidden tab or the field scrolled away. Hovering and focus hold nothing.
+const holds = { user: false, drag: false, hidden: document.visibilityState === "hidden", offscreen: false, drawer: false };
 const clock = { fn: null, left: 0, at: 0, h: 0 };
-const held = () => holds.user || holds.hover || holds.focus || holds.hidden || holds.offscreen || holds.drawer;
+const held = () => holds.user || holds.drag || holds.hidden || holds.offscreen || holds.drawer;
 function schedule(ms, fn) {
   clearTimeout(clock.h);
   clock.h = 0;
@@ -482,12 +486,14 @@ let modeTime = null;
 let modeDateOnly = false;
 function renderMode() {
   const live = mode === "live";
+  // A pause the visitor can see says so: the pause button's, and a drag's until the replay resumes.
+  const paused = !live && (holds.user || holds.drag);
   hudMode.classList.toggle("is-live", live);
-  hudMode.classList.toggle("is-paused", !live && holds.user);
+  hudMode.classList.toggle("is-paused", paused);
   hudMode.setAttribute("aria-pressed", String(!live && holds.user));
-  hudMode.title = live ? "Back to the replay" : holds.user ? "Resume the replay" : "Pause the replay";
+  hudMode.title = live ? "Back to the replay" : holds.user ? "Resume the replay" : holds.drag ? "The replay resumes when you let go" : "Pause the replay";
   const when = modeTime ? (modeDateOnly ? istDate(modeTime) : istDate(modeTime) + " · " + istTime(modeTime)) : "";
-  const label = live ? "LIVE" : holds.user ? "REPLAY PAUSED" : "REPLAY";
+  const label = live ? "LIVE" : paused ? "REPLAY PAUSED" : "REPLAY";
   hudModeText.textContent = when ? label + " · " + when : label;
 }
 
@@ -629,10 +635,6 @@ hudMode.addEventListener("click", () => {
   }
   setHold("user", !holds.user);
 });
-stage.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && setHold("hover", true));
-stage.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && setHold("hover", false));
-stage.addEventListener("focusin", () => setHold("focus", true));
-stage.addEventListener("focusout", (e) => !stage.contains(e.relatedTarget) && setHold("focus", false));
 document.addEventListener("visibilitychange", () => setHold("hidden", document.visibilityState === "hidden"));
 new IntersectionObserver((en) => setHold("offscreen", !en[en.length - 1].isIntersecting)).observe(stage);
 

@@ -15,7 +15,8 @@ const R_UNIT = 20; // core radius of a 10,000 USDC treasury; area is proportiona
 const SHELL = 1.32; // Juice's charter ring sits at 1.32x the body
 const BASE_H = 42; // world units per 1 % of return over the S&P 500
 const MAX_H = 118;
-const DRIFT = 0.026; // rad/s of ambient camera drift (off under reduced motion, paused on hover)
+const DRIFT = 0.026; // rad/s of ambient camera drift (off under reduced motion; held while the view is dragged)
+const RESUME_MS = 1500; // the drift and the replay resume this long after a drag or an arrow key lets go
 const TRAIL_LIFE = 1.6; // s a NAV trail shows where a body's height came from
 const TRAIL_LIFE_REDUCED = 1.2;
 const WIDE_PITCH = 0.32; // Juice's camera
@@ -85,7 +86,7 @@ export class Spring {
   }
 }
 
-export function createField({ field, canvas, labelLayer, palette, getObstacles, onPick }) {
+export function createField({ field, canvas, labelLayer, palette, getObstacles, onPick, onHold }) {
   const mq = matchMedia("(prefers-reduced-motion: reduce)");
   let reduced = mq.matches;
   const P = { ink: rgb(palette.ink), muted: rgb(palette.muted), lime: rgb(palette.lime), red: rgb(palette.red), husk: rgb(palette.husk) };
@@ -485,8 +486,27 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
   let drag = null;
   let suppressClick = 0;
   let hovered = null;
-  let inside = false;
   let paused = false;
+
+  // A drag (or an arrow key) holds the drift and the replay; they resume RESUME_MS after it lets go. Hovering
+  // holds nothing, so the field keeps playing under a resting pointer.
+  let interacting = false;
+  let resumeTimer = 0;
+  function interact(on) {
+    clearTimeout(resumeTimer);
+    if (on) {
+      if (!interacting) {
+        interacting = true;
+        onHold?.(true);
+      }
+      return;
+    }
+    resumeTimer = setTimeout(() => {
+      interacting = false;
+      onHold?.(false);
+      wake();
+    }, RESUME_MS);
+  }
 
   function pickAt(clientX, clientY) {
     const rect = field.getBoundingClientRect();
@@ -543,6 +563,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
         canvas.setPointerCapture(e.pointerId);
       } catch {}
       field.classList.add("is-dragging");
+      interact(true);
       setHover(null);
       getSelection()?.removeAllRanges();
     }
@@ -568,6 +589,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
     drag = null;
     field.classList.remove("is-dragging");
     if (d.active) {
+      interact(false);
       suppressClick = performance.now() + 300;
       if (!cancelled && !reduced) {
         const s = d.samples;
@@ -593,18 +615,6 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
   canvas.addEventListener("pointercancel", (e) => endDrag(e, true));
   canvas.addEventListener("lostpointercapture", (e) => endDrag(e, true));
   canvas.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && !drag && setHover(null));
-  field.addEventListener("pointerenter", (e) => {
-    if (e.pointerType === "mouse") {
-      inside = true;
-      wake();
-    }
-  });
-  field.addEventListener("pointerleave", (e) => {
-    if (e.pointerType === "mouse") {
-      inside = false;
-      wake();
-    }
-  });
   canvas.addEventListener("dragstart", (e) => e.preventDefault());
 
   // Effects: each writes plain numbers into a body; the renderer reads them.
@@ -913,7 +923,7 @@ export function createField({ field, canvas, labelLayer, palette, getObstacles, 
       if (Math.abs(view.yawVel) < 0.003) view.yawVel = 0;
       busy = true;
     }
-    const wantDrift = !reduced && !drag && !inside && !paused && Math.abs(view.yawVel) < 0.05;
+    const wantDrift = !reduced && !drag && !interacting && !paused && Math.abs(view.yawVel) < 0.05;
     view.drift.to(wantDrift ? 1 : 0);
     if (view.drift.step(dt)) busy = true;
     view.yaw -= DRIFT * view.drift.x * dt;
