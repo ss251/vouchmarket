@@ -18,8 +18,16 @@
     "@agentic-markets/permissions": "workspace:*",
     "@agentic-markets/signals": "workspace:*",
     "@bloxchain/sdk": "2.0.2",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@x402/core": "2.33.0",
+    "@x402/evm": "2.33.0",
     "viem": "2.58.8",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/ext-tasks": "0.2.3",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@x402/fetch": "2.33.0"
   }
 }

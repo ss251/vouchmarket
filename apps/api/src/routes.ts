@@ -1,6 +1,7 @@
 import { AGENT_SORTS, AGENT_STATUSES, APPROVAL_DECISIONS, APPROVAL_STATUSES, HISTORY_RANGES, IPO_STATUSES, REFUSED_CALLS, TRADE_SIDES, TRADE_STATUSES } from "@agentic-markets/api-types";
 import type { Agent, AgentSummary, Approval, AgentSort, Ipo } from "@agentic-markets/api-types";
 import { avatarSvg } from "./avatar.ts";
+import type { Chain } from "./chain.ts";
 import type { Clock, Scheduler } from "./clock.ts";
 import { ApiException, badRequest, notFound } from "./errors.ts";
 import type { EventBus } from "./events.ts";
@@ -30,6 +31,8 @@ export interface Deps {
   preparer: Preparer | undefined;
   /** Principal-granted agent permissions; absent without a chain. */
   permissions?: PermissionService | undefined;
+  /** Reads receipts for GET /v1/transactions/:hash. */
+  chain?: Pick<Chain, "receipt"> | undefined;
   clock: Clock;
   scheduler: Scheduler;
   /** The parent name of the fleet, such as `vouchmarket.eth`. */
@@ -375,6 +378,26 @@ const handlers: Array<{ method: "GET" | "POST"; path: string; handle: Handler }>
     },
   },
   { method: "GET", path: "/v1/signals", handle: async (c) => list(await c.deps.store.signals(), (s) => s.id, c) },
+  {
+    method: "GET",
+    path: "/v1/transactions/:hash",
+    handle: async (c) => {
+      const raw = decodeURIComponent(c.params["hash"]!);
+      if (!/^0x[0-9a-fA-F]{64}$/.test(raw)) throw badRequest("hash", `${raw} is not a 32-byte transaction hash.`);
+      const hash = raw.toLowerCase() as `0x${string}`;
+      const events = c.deps.bus.since(0).filter((e) => JSON.stringify(e.data).toLowerCase().includes(hash));
+      let receipt: { status: "success" | "reverted"; blockNumber: bigint } | null = null;
+      if (c.deps.chain) {
+        try {
+          receipt = await c.deps.chain.receipt(hash);
+        } catch (error) {
+          if (!/not be found|not found/i.test((error as Error).message ?? "")) throw new ApiException("upstream_error", "The chain could not be read for this transaction.", { hash });
+        }
+      }
+      const status = receipt ? receipt.status : events.length > 0 ? "success" : "pending";
+      return ok({ hash, status, block: receipt ? Number(receipt.blockNumber) : null, url: `https://sepolia.etherscan.io/tx/${hash}`, events });
+    },
+  },
   {
     method: "GET",
     path: "/v1/fleet",

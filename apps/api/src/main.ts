@@ -14,6 +14,7 @@ import { IndexerRunner } from "./runner.ts";
 import { SignalPoller } from "./signals.ts";
 import { startServer } from "./server.ts";
 import { MemoryMarketStore } from "./store.ts";
+import { loadX402 } from "./x402.ts";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
@@ -29,6 +30,7 @@ const deployments = await loadDeployments(deploymentsFile).catch((error: Error) 
   return null;
 });
 const chain = config.rpcUrls.length > 0 ? connect(config.rpcUrls) : null;
+const x402 = loadX402(process.env, { tusdc: deployments?.market?.quote, rpcUrls: config.rpcUrls });
 
 const server = startServer({
   store,
@@ -39,10 +41,13 @@ const server = startServer({
   trustProxy: config.trustProxy,
   redact: hide,
   ...(config.clientIpHeader ? { clientIpHeader: config.clientIpHeader } : {}),
+  ...(chain ? { chain } : {}),
+  x402,
   ...(chain && deployments ? { preparer: new ChainPreparer({ chain, store, deployments, clock: systemClock }) } : {}),
   ...(chain && deployments ? { permissions: permissionServiceFromEnv(process.env, { rpcUrls: config.rpcUrls, store, market: deployments.market, clock: systemClock }) } : {}),
 });
 log(`VouchMarket API listening on ${config.host}:${server.port}`);
+log(`x402: /v1/x402 routes cost ${x402.priceUsd} USDC, paid to ${x402.payTo} in Base Sepolia USDC${x402.sepolia ? " or Sepolia tUSDC through Permit2" : ""}.`);
 
 if (!chain) log("RPC_URL is not set: serving without chain data.");
 else if (deployments) {
