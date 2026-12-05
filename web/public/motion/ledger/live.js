@@ -1,4 +1,5 @@
 // Live data and motion helpers for the ledger page. Plain ES module, no build step.
+import { dedupeFills } from "../lib/records.js";
 
 export const API =
   document.querySelector('meta[name="vouch-api"]')?.content?.replace(/\/$/, "") ||
@@ -70,7 +71,7 @@ export async function load() {
       .sort((a, b) => Date.parse(b.delisting.triggeredAt) - Date.parse(a.delisting.triggeredAt))[0] || null;
   const last = head.data.last ?? 0;
   const [tradeLists, charter, delistedCharter, recent] = await Promise.all([
-    Promise.all(everyone.map((a) => get("/agents/" + a.label + "/trades?limit=50").then((r) => [a.name, r.data]))),
+    Promise.all(everyone.map((a) => get("/agents/" + a.label + "/trades?limit=50").then((r) => [a.name, dedupeFills(r.data)]))),
     lead ? get("/agents/" + lead.label + "/charter") : null,
     latestDelisted ? get("/agents/" + latestDelisted.label + "/charter") : null,
     last > 0 ? get("/events?after=" + Math.max(0, last - 160) + "&limit=200") : null,

@@ -1,5 +1,6 @@
 // VouchMarket motion pages: live data, replay and motion helpers.
 // A plain ES module with no build step, shared by /motion/<dir>/motion.js.
+import { dedupeFills } from "./records.js";
 
 const DEFAULT_API = "https://vouch-api-production-3bd738b5.up.railway.app/v1";
 const hasDOM = typeof document !== "undefined";
@@ -54,7 +55,7 @@ export async function load({ trades = true, charters = true, tradeLimit = 50 } =
   const rows = await Promise.all(
     agents.map(async (a) => {
       const [tr, ch] = await Promise.all([
-        trades ? get("/agents/" + a.name + "/trades?limit=" + tradeLimit).then((r) => r.data, () => []) : [],
+        trades ? get("/agents/" + a.name + "/trades?limit=" + tradeLimit).then((r) => dedupeFills(r.data), () => []) : [],
         charters ? get("/agents/" + a.name + "/charter").then((r) => r.data, () => null) : null,
       ]);
       return [a.name, tr, ch];

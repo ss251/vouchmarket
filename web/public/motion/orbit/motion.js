@@ -3,6 +3,7 @@
 // and the replay choreography are this page's own.
 import { get, load, connect, loadDetail, cachedDetail, createDrawer, registerDrawer, snapshot, SITE, EASE_OUT, EASE_IN_OUT } from "../lib/live.js";
 import { createField, DELIST_T } from "./field.js";
+import { dedupeFills } from "../lib/records.js";
 import { pct, usd, px4, notional, qty, tone, istDate, istDateTitle, istTime, revertShort, revertName, labelOf, stripPeriod, countWord } from "./fmt.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -116,7 +117,7 @@ async function loadAll() {
     async (r) => {
       const off = r.data;
       const [trades, charters] = await Promise.all([
-        Promise.all(off.map((a) => get("/agents/" + a.name + "/trades?limit=50").then((x) => x.data, () => []))),
+        Promise.all(off.map((a) => get("/agents/" + a.name + "/trades?limit=50").then((x) => dedupeFills(x.data), () => []))),
         Promise.all(off.map((a) => get("/agents/" + a.name + "/charter").then((x) => x.data, () => null))),
       ]);
       return { off, trades, charters };

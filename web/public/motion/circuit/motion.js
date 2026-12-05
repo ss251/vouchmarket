@@ -6,6 +6,7 @@ import {
   API, SITE, get, connectStream, numberMorph, swapText, springScaleX, flip, PausableTimer, motionPref,
   EASE_OUT, EASE_IN_OUT, EASE_IN,
 } from "/motion/circuit/live.js";
+import { dedupeFills } from "/motion/lib/records.js";
 
 const $ = (id) => document.getElementById(id);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -1900,7 +1901,7 @@ async function boot() {
       get("/agents/" + encodeURIComponent(a.label) + "/trades?limit=50").catch(() => null),
       get("/agents/" + encodeURIComponent(a.label) + "/charter").catch(() => null),
     ]);
-    state.trades.set(a.name, ((trades && trades.data) || []).map((t) => (t.agent ? t : { ...t, agent: a.name })));
+    state.trades.set(a.name, dedupeFills(((trades && trades.data) || []).map((t) => (t.agent ? t : { ...t, agent: a.name }))));
     if (charter) {
       state.charters.set(a.name, charter.data);
       cache.charter.set(a.label, { at: Date.now(), p: Promise.resolve(charter.data) });
