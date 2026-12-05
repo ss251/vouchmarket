@@ -213,3 +213,26 @@ describe("app/api/faucet/route.ts", () => {
     expect((await route.POST(post({ "content-type": "application/json" }))).status).toBe(503);
   });
 });
+
+describe("finding 12: the hourly cap counts drips, not requests", () => {
+  const addr = (i: number) => getAddress(`0x${i.toString(16).padStart(40, "0")}`);
+  const v6 = (network: number) => `2001:db9:${network.toString(16)}:1::1`;
+
+  it("asks about wallets that already hold a drip never spend the faucet's hour", async () => {
+    const funded = getAddress(`0x${"ab".repeat(20)}`);
+    const c = chain({ balanceOf: vi.fn(async (a: string) => (a === funded ? 0n : 1_000_000_000n)) });
+    const f = new Faucet(c);
+    for (let i = 1; i <= PER_HOUR + 5; i++) expect((await f.drip(addr(i), v6(i))).status).toBe(409);
+    expect(c.transfer).not.toHaveBeenCalled();
+    const real = await f.drip(funded, v6(99));
+    expect(real.status).toBe(200);
+    expect(c.transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it("still stops the whole faucet once real drips reach the cap", async () => {
+    const c = chain();
+    const f = new Faucet(c);
+    for (let i = 1; i <= PER_HOUR; i++) expect((await f.drip(addr(i), v6(i))).status).toBe(200);
+    expect((await f.drip(addr(PER_HOUR + 1), v6(PER_HOUR + 1))).status).toBe(429);
+  });
+});
