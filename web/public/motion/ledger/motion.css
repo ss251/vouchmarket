@@ -748,6 +748,11 @@ html.vt-drawer .drawer-panel {
   color: var(--muted-777);
 }
 
+/* ── 01 · The IPO panel hugs its own content beside the taller charter card ── */
+#ipoPanel {
+  align-self: start;
+}
+
 /* ── Phones: keep every number inside its card ── */
 @media (max-width: 1080px) {
   .payout-card {
