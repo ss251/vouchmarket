@@ -17,10 +17,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createPublicClient, createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
-import { getAddress, parseUnits } from "viem";
-import { readSelfBatch } from "../src/execute.ts";
-import { readRouterPaidSwap } from "../src/router.ts";
-import { DELEGATION_MANAGER, STATELESS_DELEGATOR, UNIVERSAL_ROUTER } from "../src/sepolia.ts";
+import { checkPreparedBuy } from "../src/guard.ts";
 import type { PermissionBuyPrepared, PermissionGrant } from "../src/types.ts";
 
 const { values: args } = parseArgs({
@@ -75,38 +72,11 @@ async function round(mcp: Client): Promise<void> {
       continue;
     }
     const p = prep.structuredContent as PermissionBuyPrepared;
-    // Sign nothing the API could turn into a grant to itself: the code target is MetaMask's StatelessDeleGator,
-    // and the transaction is this grant's redemption plus a swap into the router, as this agent builds it.
-    if (p.authorization && !same(p.authorization.contractAddress, STATELESS_DELEGATOR)) {
-      log(`refusing: the prepared authorization would delegate this key's code to ${p.authorization.contractAddress}, not MetaMask's StatelessDeleGator`);
-      continue;
-    }
-    if (!same(p.transaction.to, account.address)) {
-      log(`refusing: the prepared transaction is to ${p.transaction.to}, not to this session account`);
-      continue;
-    }
-    const calls = (() => {
-      try {
-        return readSelfBatch(p.transaction.data);
-      } catch {
-        return [];
-      }
-    })();
-    const redeem = calls[0];
-    if (calls.length !== 2 || !redeem || !same(redeem.target, DELEGATION_MANAGER) || !same(calls[1]!.target, UNIVERSAL_ROUTER)) {
-      log("refusing: the prepared transaction is not this grant's redemption followed by one router swap");
-      continue;
-    }
-    let swap: ReturnType<typeof readRouterPaidSwap>;
-    try {
-      swap = readRouterPaidSwap(calls[1]!.callData);
-    } catch (e) {
-      log(`refusing: ${String((e as Error).message ?? e)}`);
-      continue;
-    }
-    const remaining = parseUnits(g.remainingUsd, 6);
-    if (!same(swap.tokenIn, g.token) || same(swap.tokenOut, g.token) || !same(swap.recipient, g.principal) || swap.amountIn > remaining) {
-      log(`refusing: the swap does not pay the principal their shares for at most ${g.remainingUsd} ${g.tokenSymbol}, from their own ${g.tokenSymbol}`);
+    // Sign nothing the API could turn into a grant to itself: one function checks the authorization's target,
+    // the redemption's amount and payee, and the swap's payer, recipient and size.
+    const refusal = checkPreparedBuy({ prepared: p, session: account.address, grant: g });
+    if (refusal) {
+      log(`refusing: ${refusal}`);
       continue;
     }
     const authorizationList = p.authorization ? [await wallet.signAuthorization({ contractAddress: p.authorization.contractAddress, executor: "self" })] : undefined;
@@ -122,8 +92,6 @@ async function round(mcp: Client): Promise<void> {
     await fetch(new URL(`/v1/permissions/${g.id}/trades`, args.api), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ txHash: hash }) }).catch(() => undefined);
   }
 }
-
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 const mcp = new Client({ name: "vouchmarket-permission-agent", version: "1.0.0" });
 await mcp.connect(new StreamableHTTPClientTransport(new URL(`/mcp/${args.agent}`, args.api)));

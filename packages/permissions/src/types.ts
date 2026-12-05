@@ -25,9 +25,16 @@ export interface PermissionTrade {
   at: string;
 }
 
-/** A buy the API refused to prepare with this permission: what the agent asked for and why not. */
+/**
+ * A buy the API refused to prepare with this permission: what was asked for and why not. These are requests
+ * to the API, not proof the agent made them: the prepare route needs no authentication, so anyone can ask
+ * with any permission's context. Read them as "someone asked the API for this and it said no".
+ */
 export interface PermissionRefusal {
   at: string;
+  /** Always "request": the API refused a request. Only an agent's own log proves the agent tried. */
+  source: "request";
+  /** The agent the request named, which the API checks against the permission's own limit. */
   agent: string;
   amountUsd: string;
   code: string;

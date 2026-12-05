@@ -240,7 +240,7 @@ createServer(async (req, res) => {
         const g = grants.find((x) => x.id === revoke[1]);
         if (!g) throw new ApiError(404, "not_found", "No permission.");
         Object.assign(g, { revoked: true, status: "revoked" });
-        g.refusals.unshift({ at: new Date().toISOString(), agent: "ai-bull.vouchmarket.eth", amountUsd: "10", code: "not_authorized", reason: "The principal revoked this permission." });
+        g.refusals.unshift({ at: new Date().toISOString(), source: "request", agent: "ai-bull.vouchmarket.eth", amountUsd: "10", code: "not_authorized", reason: "The principal revoked this permission." });
         return res.end(JSON.stringify({ data: { chainId: 11155111, transactions: [{ step: "revoke", description: "Revoke the agent's permission.", to: DELEGATION_MANAGER, data: "0x49934047", value: "0" }], quote: { permission: g.id, principal: g.principal } }, asOf: asOf() }));
       }
       const h = posts[url.pathname];

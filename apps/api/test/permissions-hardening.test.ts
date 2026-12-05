@@ -63,12 +63,13 @@ class Chain implements PermissionChain {
   scans: Array<{ fromBlock: bigint; toBlock: bigint }> = [];
   readBlocks: Array<bigint | undefined> = [];
   codes = new Map<string, Hex>();
+  revoked = new Set<string>();
   known = new Map<string, Delegation>();
   async read({ functionName, args = [], blockNumber }: { functionName: string; args?: readonly unknown[]; blockNumber?: bigint }): Promise<unknown> {
     this.readBlocks.push(blockNumber);
     switch (functionName) {
       case "disabledDelegations":
-        return false;
+        return this.revoked.has(String(args[0]).toLowerCase());
       case "getAvailableAmount": {
         const terms = args[2] as Hex;
         const cap = BigInt("0x" + terms.slice(42, 106));
@@ -289,5 +290,72 @@ describe("FIR-162, the decoded context", () => {
     expect(decodeContext(g.context).length).toBe(1);
     expect(records.get(g.id)!.principal).toBe(g.delegation.delegator);
     expect(delegationDesignator(STATELESS_DELEGATOR)).toStartWith("0xef0100");
+  });
+});
+
+describe("FIR-162 follow-ups: dead grants never crowd out live ones", () => {
+  /** A service with a store of `maxRecords` and its own records, so a test can fill it. */
+  function small(maxRecords: number) {
+    const own = new MemoryPermissionRecords();
+    const svc = new PermissionService({ chain, store: seedStore(), market, clock: new ManualClock(), records: own, agents: [{ address: SESSION, name: "buyer.vouchmarket.eth", description: "test" }], statusTtlMs: 0, maxRecords });
+    return { svc, own };
+  }
+
+  test("an expired grant is dropped when a live one would not fit", async () => {
+    const { svc, own } = small(1);
+    const old = await grant({ expiry: now + 60 });
+    await svc.register({ context: old.context, delegationManager: DELEGATION_MANAGER }, "ai-bull.vouchmarket.eth");
+    expect(own.list()).toHaveLength(1);
+    // A minute later the first grant has expired and a second principal's grant must still fit.
+    const clock = new ManualClock(NOW + 120_000);
+    const later = new PermissionService({ chain, store: seedStore(), market, clock, records: own, statusTtlMs: 0, maxRecords: 1 });
+    const fresh = await grant({ by: privateKeyToAccount(generatePrivateKey()), expiry: now + 3_600 });
+    const got = await later.register({ context: fresh.context, delegationManager: DELEGATION_MANAGER }, null);
+    expect(got.status).toBe("active");
+    expect(own.list().map((r) => r.id)).toEqual([fresh.id]);
+  });
+
+  test("a revoked grant is dropped when a live one would not fit", async () => {
+    const { svc, own } = small(1);
+    const first = await grant();
+    await svc.register({ context: first.context, delegationManager: DELEGATION_MANAGER }, "ai-bull.vouchmarket.eth");
+    // The stranger revokes it and the service reads that state, as a principal's card would.
+    chain.revoked.add(first.id.toLowerCase());
+    expect((await svc.get(first.id)).revoked).toBe(true);
+    const second = await grant({ by: privateKeyToAccount(generatePrivateKey()) });
+    expect((await svc.register({ context: second.context, delegationManager: DELEGATION_MANAGER }, null)).status).toBe("active");
+    expect(own.list().map((r) => r.id)).toEqual([second.id]);
+    chain.revoked.delete(first.id.toLowerCase());
+  });
+
+  test("when every record is live the store still says it is full", async () => {
+    const { svc } = small(1);
+    await svc.register({ context: (await grant()).context, delegationManager: DELEGATION_MANAGER }, null);
+    const extra = await grant({ by: privateKeyToAccount(generatePrivateKey()) });
+    const refused = await svc.register({ context: extra.context, delegationManager: DELEGATION_MANAGER }, null).catch((e) => e);
+    expect(refused.code).toBe("unavailable");
+  });
+
+  test("the per-principal limit counts only live grants", async () => {
+    const { svc, own } = small(1_000);
+    const by = privateKeyToAccount(generatePrivateKey());
+    for (let i = 0; i < 25; i++) await svc.register({ context: (await grant({ by, expiry: now + 60 })).context, delegationManager: DELEGATION_MANAGER }, null);
+    expect(own.list()).toHaveLength(25);
+    // Two minutes on, all 25 have expired: they stay in the store (it is not full), but they no longer count.
+    const later = new PermissionService({ chain, store: seedStore(), market, clock: new ManualClock(NOW + 120_000), records: own, statusTtlMs: 0 });
+    const fresh = await grant({ by, expiry: now + 3_600 });
+    expect((await later.register({ context: fresh.context, delegationManager: DELEGATION_MANAGER }, null)).status).toBe("active");
+  });
+});
+
+describe("FIR-162 follow-up: a refusal is labelled as a request to the API", () => {
+  test("a refused prepare records where it came from", async () => {
+    const g = await grant({ by: privateKeyToAccount(generatePrivateKey()) });
+    expect((await register(g, "ai-bull.vouchmarket.eth")).status).toBe(200);
+    chain.revoked.add(g.id.toLowerCase());
+    const refused = await s.post(`/v1/permissions/${g.id}/buys/prepare`, { agent: "ai-bull.vouchmarket.eth", amountUsd: "1" });
+    expect(refused.status).toBe(403);
+    expect((await (await s.get(`/v1/permissions/${g.id}`)).json()).data.refusals[0]).toMatchObject({ source: "request", code: "not_authorized", amountUsd: "1" });
+    chain.revoked.delete(g.id.toLowerCase());
   });
 });
