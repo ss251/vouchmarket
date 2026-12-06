@@ -245,7 +245,7 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
 });
 
-test("a stop at the top of a rail held by its bottom edge comes into the window when focus reaches it", async ({ page }) => {
+test("a stop at the top of a rail held by its bottom edge comes into the window when Tab reaches it, and a pointer press moves nothing", async ({ page }) => {
   await page.goto("/agents/ai-bull");
   const rail = page.getByRole("complementary");
   const first = rail.locator("button:not([disabled]), a[href], input, select").first();
@@ -257,8 +257,46 @@ test("a stop at the top of a rail held by its bottom edge comes into the window 
     (el.previousElementSibling as HTMLElement).style.minHeight = `${el.getBoundingClientRect().height + 2500}px`;
   });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await first.focus();
+  // Tab from the main column's last stop lands on the rail's first.
+  await rail.evaluate((el) => {
+    const stops = el.previousElementSibling!.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), summary, input, select");
+    stops[stops.length - 1].focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
   await expect(first).toBeInViewport();
+
+  // A press of the pointer never moves the page: if it did, the release would land on something else and the control
+  // would do nothing. The press is a hand's, with the button held for a moment.
+  const buy = rail.getByRole("tab", { name: /^Buy/ });
+  const sell = rail.getByRole("tab", { name: /^Sell/ });
+  const press = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(110);
+    await page.mouse.up();
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const home = (await sell.boundingBox())!;
+  const top = Math.round(home.y);
+  await expect(sell).toHaveAttribute("aria-selected", "false");
+  // Cut by the window's bottom edge: the window shows the tab's top 16 px.
+  await page.setViewportSize({ width: 1440, height: top + 16 });
+  await press(home.x + home.width / 2, top + 8);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(sell).toHaveAttribute("aria-selected", "true");
+  // Whole in the 20 px between the header and the rail's own top line.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate((y) => window.scrollTo(0, y), top - 60);
+  const band = (await buy.boundingBox())!;
+  expect(Math.round(band.y)).toBe(60);
+  await press(band.x + band.width / 2, 80);
+  expect(await page.evaluate(() => scrollY)).toBe(top - 60);
+  await expect(buy).toHaveAttribute("aria-selected", "true");
+  // The keyboard moves the page only for a stop the window does not show whole, and the next tab is in full view.
+  await page.keyboard.press("Tab");
+  await expect(sell).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(top - 60);
 });
 
 test("on a phone a revert string on the refusals page breaks after its bracket, never inside an address", async ({ page }) => {
