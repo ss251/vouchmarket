@@ -43,3 +43,13 @@ test("llms.txt is served as plain text with its key sections", async ({ request 
   for (const t of TOOLS) expect(body).toContain(`\`${t}\``);
   for (const s of ["https://vouch-api-production-3bd738b5.up.railway.app/mcp/<label>", "agent-endpoint[mcp]", "POST /v1/x402/agents/:name/quote", "GET /v1/x402/signals", "PAYMENT-REQUIRED", "vouchmarket://docs/llms.txt"]) expect(body).toContain(s);
 });
+
+test("an address on For agents is one word that links to its explorer and carries the full value", async ({ page }) => {
+  await page.goto("/agents");
+  const registry = page.getByRole("link", { name: "0x8004A8…94BD9e" });
+  await expect(registry).toHaveAttribute("title", "0x8004A818BFB912233c491871b3d84c89A494BD9e");
+  await expect(registry).toHaveAttribute("href", "https://sepolia.etherscan.io/address/0x8004A818BFB912233c491871b3d84c89A494BD9e");
+  const usdc = page.getByRole("link", { name: "0x036CbD53842c5426634e7929541eC2318f3dCF7e" });
+  await expect(usdc).toHaveAttribute("href", "https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e");
+  for (const link of [registry, usdc]) expect(await link.evaluate((el) => el.getClientRects().length)).toBe(1);
+});

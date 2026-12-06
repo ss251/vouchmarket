@@ -4,6 +4,7 @@ import type { Trade } from "@/lib/api-types";
 import { fmtPrice, fmtStamp, fmtUsdc } from "@/lib/format";
 import { n } from "@/lib/num";
 import { refusalTitle } from "@/lib/refusals";
+import { Revert } from "./Revert";
 import { AgentMark } from "./ui";
 
 // A quantity the way the feeds write it: up to four places, no trailing zeros.
@@ -24,7 +25,8 @@ export function StoppedRow({ t, index, delisted = false }: { t: Trade; index: nu
   const delay = 40 + Math.min(index, 6) * 50;
   const hasTx = t.tx && !t.tx.hash.startsWith("0xdeadbeef");
   const price = n(t.fillPriceUsd ?? t.reporterPriceUsd);
-  const facts = [qty > 0 ? `${QTY.format(qty)} ${t.symbol}${price > 0 ? ` near ${fmtPrice(price)}` : ""}` : "", t.refusal?.revert ?? ""].filter(Boolean);
+  const filled = qty > 0 ? `${QTY.format(qty)} ${t.symbol}${price > 0 ? ` near ${fmtPrice(price)}` : ""}` : "";
+  const revert = t.refusal?.revert ?? "";
   return (
     <li className={`vm-stopped-row ${held ? "vm-is-held" : ""}`} data-trade-status={t.status} style={{ animationDelay: `${delay}ms` }}>
       <div className="vm-stopped-top">
@@ -44,7 +46,7 @@ export function StoppedRow({ t, index, delisted = false }: { t: Trade; index: nu
         {t.refusal ? <span className="vm-charter-quote">“{t.refusal.message}”</span> : held ? <span className="vm-charter-quote">Above the automatic limit. The treasury holds this trade until the sponsor approves or denies it.</span> : null}
         {hasTx ? <a href={t.tx.url} target="_blank" rel="noreferrer" className="vm-tx-link" title={held ? "The request transaction" : "The reverted transaction"}>Tx {t.tx.hash.slice(0, 10)}…</a> : null}
       </div>
-      {facts.length ? <div className="vm-stopped-facts">{facts.join(" · ")}</div> : null}
+      {filled || revert ? <div className="vm-stopped-facts">{filled}{filled && revert ? " · " : ""}{revert ? <Revert text={revert} /> : null}</div> : null}
       {t.reason.replace(/\.$/, "") !== action ? <div className="vm-charter-quote">Agent&apos;s reason: {t.reason}</div> : null}
     </li>
   );

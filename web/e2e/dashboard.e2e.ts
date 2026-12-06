@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { fmtStamp } from "../lib/format";
 import { stubWallet } from "./wallet";
 
@@ -243,4 +243,128 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await page.goto(`/portfolio?address=${SPONSOR}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("principal.vouchmarket.eth");
   await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
+});
+
+// The rail answers a focus on the next frame, so a check of where the page is waits for that frame to pass.
+const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+test("a stop at the top of a rail held by its bottom edge comes into the window when Tab reaches it, and a pointer press moves nothing", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  const rail = page.getByRole("complementary");
+  const first = rail.locator("button:not([disabled]), a[href], input, select").first();
+  await expect(first).toBeVisible();
+  // The fault needs a rail taller than the window and a main column that runs well past it, so the rail stays held
+  // while the page scrolls back up. The mock's main column is short, so it is stretched.
+  expect(await rail.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(900);
+  await rail.evaluate((el) => {
+    (el.previousElementSibling as HTMLElement).style.minHeight = `${el.getBoundingClientRect().height + 2500}px`;
+  });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // Tab from the main column's last stop lands on the rail's first.
+  await rail.evaluate((el) => {
+    const stops = el.previousElementSibling!.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), summary, input, select");
+    stops[stops.length - 1].focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+
+  // A press of the pointer never moves the page: if it did, the release would land on something else and the control
+  // would do nothing. The press is a hand's, with the button held for a moment.
+  const buy = rail.getByRole("tab", { name: /^Buy/ });
+  const sell = rail.getByRole("tab", { name: /^Sell/ });
+  const press = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(110);
+    await page.mouse.up();
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const home = (await sell.boundingBox())!;
+  const top = Math.round(home.y);
+  await expect(sell).toHaveAttribute("aria-selected", "false");
+  // Cut by the window's bottom edge: the window shows the tab's top 16 px.
+  await page.setViewportSize({ width: 1440, height: top + 16 });
+  await press(home.x + home.width / 2, top + 8);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(sell).toHaveAttribute("aria-selected", "true");
+  // Whole in the 20 px between the header and the rail's own top line.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate((y) => window.scrollTo(0, y), top - 60);
+  const band = (await buy.boundingBox())!;
+  expect(Math.round(band.y)).toBe(60);
+  await press(band.x + band.width / 2, 80);
+  expect(await page.evaluate(() => scrollY)).toBe(top - 60);
+  await expect(buy).toHaveAttribute("aria-selected", "true");
+  // The keyboard moves the page only for a stop the window does not show whole, and the next tab is in full view.
+  await page.keyboard.press("Tab");
+  await expect(sell).toBeFocused();
+  await twoFrames(page);
+  expect(await page.evaluate(() => scrollY)).toBe(top - 60);
+});
+
+test("the page stays where it was left when its tab is shown again, though a rail stop holds the focus out of the window", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto("/agents/ai-bull");
+  const rail = page.getByRole("complementary");
+  const spend = rail.locator("input").first();
+  const sell = rail.getByRole("tab", { name: /^Sell/ });
+  await expect(spend).toBeVisible();
+  // Playwright keeps every page focused. With that off, another tab brought to the front takes the focus for real, and
+  // the browser hands it back to the same stop when this tab returns.
+  const session = await context.newCDPSession(page);
+  await session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  const leaveAndReturn = async () => {
+    const other = await context.newPage();
+    await other.bringToFront();
+    await page.waitForTimeout(300);
+    await page.bringToFront();
+    await other.close();
+    await page.waitForTimeout(500);
+  };
+  const holdsFocus = (el: Element) => document.activeElement === el;
+  // A field that was typed in, then scrolled out of the window.
+  await spend.click();
+  await page.keyboard.type("5");
+  const left = Math.round((await spend.boundingBox())!.y) + 100;
+  await page.evaluate((y) => window.scrollTo(0, y), left);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
+  await expect(spend).not.toBeInViewport();
+  await leaveAndReturn();
+  expect(await spend.evaluate(holdsFocus)).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
+  // A stop that Tab reached, then scrolled out of the window.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await rail.getByRole("tab", { name: /^Buy/ }).focus();
+  await page.keyboard.press("Tab");
+  expect(await sell.evaluate(holdsFocus)).toBe(true);
+  await twoFrames(page);
+  await page.evaluate((y) => window.scrollTo(0, y), left);
+  await expect(sell).not.toBeInViewport();
+  await leaveAndReturn();
+  expect(await sell.evaluate(holdsFocus)).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
+});
+
+test("on a phone a revert string on the refusals page breaks after its bracket, never inside an address", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/safety");
+  await expect(page.locator("[data-trade-status=refused]")).toHaveCount(4);
+  const lines = await page.evaluate(() => {
+    const out: number[] = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const m of (node.textContent ?? "").matchAll(/0x[0-9a-fA-F]{40}\)/g)) {
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        // The page's own data script holds the same strings; only a string that is drawn has a place on a line.
+        const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (tops.size) out.push(tops.size);
+      }
+    }
+    return out;
+  });
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  expect(lines).toEqual(lines.map(() => 1));
 });

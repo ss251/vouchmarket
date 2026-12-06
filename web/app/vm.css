@@ -831,6 +831,24 @@ text-decoration: underline;
 text-underline-offset: 3px;
 }
 
+.vm-ens-links a:hover {
+color: var(--ink-primary);
+}
+
+/* An address in running text: one unbreakable mono word that links to the explorer. */
+.vm-addr {
+font-family: var(--font-mono);
+white-space: nowrap;
+text-decoration: underline;
+text-decoration-color: var(--border-bright);
+text-underline-offset: 3px;
+}
+
+.vm-addr:hover {
+color: var(--lime);
+text-decoration-color: currentColor;
+}
+
 .vm-record-tags {
 display: flex;
 flex-wrap: wrap;
