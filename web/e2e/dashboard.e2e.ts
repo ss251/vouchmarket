@@ -101,7 +101,7 @@ test("a sponsor approves a held trade without gas", async ({ page }) => {
 test("a holder redeems a delisted agent at NAV", async ({ page }) => {
   await page.goto(`/portfolio?address=${HOLDER}`);
   await page.getByRole("button", { name: /Redeem \$385.60/ }).click();
-  await expect(page.getByText(/Redeemed 500 shares for \$385.60/)).toBeVisible();
+  await expect(page.getByText(/Redeemed 500 shares for 385\.60 USDC/)).toBeVisible();
 });
 
 test("the refusals page lists every stopped trade with its rule", async ({ page }) => {
@@ -162,7 +162,7 @@ test("the live feed and an agent's trades show a record once however often the A
   const feed = page.locator("section[aria-labelledby=feed]");
   await expect(feed.locator("[data-delisting]")).toHaveCount(1);
   await expect(feed.getByText(/a share; \$7,400 paid to 14 holders\./)).toBeVisible();
-  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" });
+  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.3483 tCOIN" });
   await expect(sale).toHaveCount(1);
   await expect(sale).toContainText("The guardian sold the whole tCOIN balance after delisting.");
   const listed = feed.locator("li").filter({ has: page.locator("[data-ipo-status=listed]") }).filter({ hasText: "fedwatch" });
@@ -170,7 +170,7 @@ test("the live feed and an agent's trades show a record once however often the A
   await expect(listed.locator("time")).toHaveText("5h ago");
   await expect(feed.locator("li").filter({ hasText: "fedwatch was listed" })).toHaveCount(0);
   await page.goto("/agents/momentum");
-  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" })).toHaveCount(1);
+  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.3483 tCOIN" })).toHaveCount(1);
 });
 
 test("a listed agent whose share price is not read yet can still be quoted", async ({ page, request }) => {
