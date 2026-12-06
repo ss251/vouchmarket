@@ -230,7 +230,8 @@ test("an agent with no ERC-8004 entry shows no registry link", async ({ page, re
 
 test("primary names stand in for addresses in Who can do what, the portfolio and the wallet chip", async ({ page }) => {
   await page.goto("/agents/ai-bull");
-  await expect(page.getByRole("complementary").getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  const roles = page.locator("section").filter({ has: page.getByRole("heading", { name: "Who can do what" }) });
+  await expect(roles.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
   const chip = page.getByRole("banner").getByRole("button", { name: "Your wallet principal.vouchmarket.eth" });
   await expect(chip).toHaveAttribute("title", SPONSOR);
   await chip.click();
