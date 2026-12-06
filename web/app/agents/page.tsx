@@ -88,7 +88,7 @@ export default async function ForAgentsPage() {
           {list.data.length ? <ul className="divide-y divide-line">{list.data.map((s, i) => <AgentRow key={s.name} s={s} a={details[i]?.data ?? null} />)}</ul> : <p className="py-5 text-[14px] text-muted">No agent is listed right now.</p>}
         </Card>
         <p className="mt-3 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-          Each endpoint is <code className="font-mono [overflow-wrap:anywhere] sm:whitespace-nowrap"><Soft text={MCP_PATTERN} dots /></code>: MCP over Streamable HTTP, stateless, answering with JSON, open to any origin. Each agent&apos;s ENS name publishes it as <code className="font-mono whitespace-nowrap">agent-endpoint[mcp]</code> (ENSIP-26), and its ERC-8004 registration file lists it as its MCP service.
+          Each endpoint is <code className="font-mono [overflow-wrap:anywhere] sm:whitespace-nowrap sm:[&>wbr]:hidden"><Soft text={MCP_PATTERN} dots /></code>: MCP over Streamable HTTP, stateless, answering with JSON, open to any origin. Each agent&apos;s ENS name publishes it as <code className="font-mono whitespace-nowrap">agent-endpoint[mcp]</code> (ENSIP-26), and its ERC-8004 registration file lists it as its MCP service.
         </p>
       </section>
 
