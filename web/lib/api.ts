@@ -94,10 +94,16 @@ export function fixtureGet(path: string, now = Date.now()): Envelope<unknown> {
   return notFound("route");
 }
 
+/** Headers for the server's own reads of the API (page renders, the paymaster's IPO list; never the /api/v1 proxy). VOUCH_API_KEY is server-only; it exempts these reads from the API's per-IP rate limit, which every visitor's page render would otherwise share through Vercel's outbound addresses. */
+export function apiHeaders(): Record<string, string> {
+  const key = process.env.VOUCH_API_KEY?.trim();
+  return key ? { accept: "application/json", "x-vouch-web-key": key } : { accept: "application/json" };
+}
+
 async function get<T>(path: string, base = apiBase()): Promise<Loaded<T>> {
   if (base) {
     try {
-      const res = await fetch(new URL(path, base), { cache: "no-store" });
+      const res = await fetch(new URL(path, base), { cache: "no-store", headers: apiHeaders() });
       const body = await res.json();
       if (!res.ok) {
         const e = body?.error ?? {};

@@ -2,6 +2,7 @@
 // room of visitors from one cached copy.
 // The API limits each client IP (20 a second, burst 60) and every visitor behind this proxy shares Vercel's egress IP,
 // so only the read paths those pages use pass, only successes are cached, and identical reads share one upstream fetch.
+// It sends no VOUCH_API_KEY: it passes on any visitor's read, so that key would let every client past the limit.
 import { apiBase } from "./api";
 
 export const DIRECT_API = "https://vouch-api-production-3bd738b5.up.railway.app";

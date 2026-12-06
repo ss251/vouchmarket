@@ -21,6 +21,8 @@ export interface Config {
   trustProxy: boolean;
   /** Header that carries the client address when the request arrives from loopback, such as `cf-connecting-ip` (`API_CLIENT_IP_HEADER`). */
   clientIpHeader: string | undefined;
+  /** Secret the dashboard sends as `x-vouch-web-key` with its server-side reads, which then skip the rate limiter (`API_WEB_KEY`, at least 32 characters); never printed. */
+  webKey: string | undefined;
   /** Sepolia RPC URLs (`RPC_URL`, comma separated), tried in order when one fails or rate-limits; never printed. */
   rpcUrls: string[];
   /** Path of the deployments file (`DEPLOYMENTS_FILE`); the repository's own when unset. */
@@ -48,6 +50,13 @@ const checkOrigin = (origin: string): string => {
   return origin;
 };
 
+const webKey = (value: string | undefined): string | undefined => {
+  const key = value?.trim();
+  if (!key) return undefined;
+  if (key.length < 32) throw new Error("API_WEB_KEY must be at least 32 characters.");
+  return key;
+};
+
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const origins = env["API_ALLOWED_ORIGINS"];
   const start = env["INDEXER_START_BLOCK"];
@@ -61,6 +70,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, VERCEL_ORIGIN, PREVIEW_ORIGINS, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean).map(checkOrigin),
     trustProxy: env["API_TRUST_PROXY"] === "1",
     clientIpHeader: env["API_CLIENT_IP_HEADER"]?.trim().toLowerCase() || undefined,
+    webKey: webKey(env["API_WEB_KEY"]),
     rpcUrls: (env["RPC_URL"] ?? "").split(",").map((u) => u.trim()).filter(Boolean),
     deploymentsFile: env["DEPLOYMENTS_FILE"]?.trim() || undefined,
     startBlock: start === undefined || start === "" ? undefined : BigInt(whole("INDEXER_START_BLOCK", start, Number.MAX_SAFE_INTEGER)),
