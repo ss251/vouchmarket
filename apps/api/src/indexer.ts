@@ -555,7 +555,7 @@ export class Indexer {
     const asset = address(log.args["asset"]);
     const amountIn = bigint(log.args["amountIn"]);
     const amountOut = bigint(log.args["amountOut"]);
-    l.liquidations.push({ asset, amountIn, amountOut, block: log.blockNumber, time });
+    l.liquidations.push({ asset, amountIn, amountOut, block: log.blockNumber, hash: log.transactionHash, time });
     const symbol = this.symbolOfStock(asset) ?? asset;
     const id = `${log.transactionHash}:${log.logIndex}`;
     const price = amountIn === 0n ? 0n : (amountOut * SHARE) / amountIn;
@@ -603,8 +603,8 @@ export class Indexer {
     this.transition(l, "redeemable", time, pos(log));
     const liquidation = [...l.approvals.values()].find((a) => a.kind === "liquidation");
     if (liquidation && liquidation.status === "pending") {
-      const settled = l.liquidations[l.liquidations.length - 1]?.time ?? time;
-      Object.assign(liquidation, { status: "approved", decidedAt: isoTime(settled * 1000), decision: ref(log.transactionHash, log.blockNumber) });
+      const sale = l.liquidations[l.liquidations.length - 1];
+      Object.assign(liquidation, { status: "approved", decidedAt: isoTime((sale?.time ?? time) * 1000), decision: sale ? ref(sale.hash, sale.block) : null });
       this.emit("approval", l.name, time, liquidation, pos(log));
     }
     this.emit("delisting", l.name, time, this.delistingObject(l, true)!, pos(log));
