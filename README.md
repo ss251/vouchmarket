@@ -35,7 +35,7 @@ Solidity 0.8, Foundry, Uniswap v4. Source in [`contracts/src`](contracts/src); e
 
 ### Sepolia addresses
 
-Deployed from `604729a` and compiled with solc 0.8.37. Every contract below is source-verified on Sourcify, and the Blockscout links show the verified source. The machine-readable list, with the stock pools and the listing approvals, is `market` in [`deployments/sepolia.json`](deployments/sepolia.json).
+Deployed from `604729a` and compiled with solc 0.8.37. Every contract below is source-verified on Sourcify as a partial match (its creation and runtime bytecode match apart from the metadata hash), and the Source column links each record. Blockscout has verified only StockPoolHook, also as a partial match, so read the others' source on Sourcify. The machine-readable list, with the stock pools and the listing approvals, is `market` in [`deployments/sepolia.json`](deployments/sepolia.json).
 
 | Contract | Address | Source | Role |
 |---|---|---|---|
