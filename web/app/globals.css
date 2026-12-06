@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./vm.css";
 @import "./vm-shell.css";
+@import "./vm-polish.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -18,7 +19,7 @@
   --border-bright: #362a33;
 
   --ink-primary: #e9e7e9;
-  --ink-muted: #928691;
+  --ink-muted: #a39aa3;
 
   --lime: #b7ff50;
   --lime-acid: #aaff00;

@@ -64,9 +64,9 @@ function Token({ t }: { t: string }) {
   const url = t.match(/^(https?:\/\/)(.*)$/);
   if (url) {
     const segs = url[2].split(/(?<=\/)|(?=\.)/);
-    return <span className="font-mono text-[11px]" title={t}>{segs.map((s, i) => <Fragment key={i}>{i ? <wbr /> : null}<span className="whitespace-nowrap">{i ? s : url[1] + s}</span></Fragment>)}</span>;
+    return <span className="font-mono text-[12px]" title={t}>{segs.map((s, i) => <Fragment key={i}>{i ? <wbr /> : null}<span className="whitespace-nowrap">{i ? s : url[1] + s}</span></Fragment>)}</span>;
   }
-  if (t.startsWith("0x")) return <span className="num whitespace-nowrap font-mono text-[11px]" title={t.includes(".") || t.includes("…") ? undefined : t}>{t.includes("...") ? t.replace("...", "…") : shortHex(t)}</span>;
+  if (t.startsWith("0x")) return <span className="num whitespace-nowrap font-mono text-[12px]" title={t.includes(".") || t.includes("…") ? undefined : t}>{t.includes("...") ? t.replace("...", "…") : shortHex(t)}</span>;
   return <span className="whitespace-nowrap">{t}</span>;
 }
 

@@ -424,3 +424,44 @@ test("the ENS links and an address ease their colour under the pointer, as every
   await page.goto("/agents");
   expect(await page.getByRole("link", { name: "0x8004A8…94BD9e" }).evaluate(eases)).toMatch(/^color\b.* 0\.14s/);
 });
+
+test("no words on any page are set smaller than 11.5 px", async ({ page }) => {
+  for (const path of ["/", "/agents/ai-bull", "/safety", "/portfolio", "/agents"]) {
+    await page.goto(path);
+    const small = await page.evaluate(() => {
+      const found = new Set<string>();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        const words = node.textContent?.trim();
+        if (!el || !words || el.closest("script, style, noscript") || !el.getClientRects().length) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 11.5) found.add(`${size}px "${words.slice(0, 30)}"`);
+      }
+      return [...found];
+    });
+    expect(small, path).toEqual([]);
+  }
+});
+
+test("at desktop width the header's mark and its wallet button stand on the page's own edges", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const mark = await banner.getByRole("link", { name: "VouchMarket" }).boundingBox();
+  const wallet = await banner.getByRole("button", { name: /wallet/i }).boundingBox();
+  const content = await page.getByRole("main").evaluate((main) => {
+    const pad = parseFloat(getComputedStyle(main).paddingLeft);
+    const box = main.getBoundingClientRect();
+    return { left: box.left + pad, right: box.right - pad };
+  });
+  expect(Math.abs(mark!.x - content.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wallet!.x + wallet!.width - content.right)).toBeLessThanOrEqual(1);
+});
+
+test("a live dot beats twice when it arrives and then rests", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  const beats = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).animationName === "vm-pulseDot").map((el) => getComputedStyle(el).animationIterationCount));
+  expect(beats.length).toBeGreaterThan(0);
+  expect([...new Set(beats)]).toEqual(["2"]);
+});

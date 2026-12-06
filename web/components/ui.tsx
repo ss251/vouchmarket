@@ -7,11 +7,12 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <section className={`vm-panel ${className}`}>{children}</section>;
 }
 
-export function SectionTitle({ children, aside, id }: { children: ReactNode; aside?: ReactNode; id?: string }) {
+// `literal` keeps an aside in its own letters: a route or a file name is case-sensitive, so it is never set in capitals.
+export function SectionTitle({ children, aside, id, literal }: { children: ReactNode; aside?: ReactNode; id?: string; literal?: boolean }) {
   return (
     <div className="vm-section-head">
       <h2 id={id} className="vm-section-title">{children}</h2>
-      {aside ? <div className="vm-section-meta">{aside}</div> : null}
+      {aside ? <div className={literal ? "vm-section-meta vm-meta-literal" : "vm-section-meta"}>{aside}</div> : null}
     </div>
   );
 }

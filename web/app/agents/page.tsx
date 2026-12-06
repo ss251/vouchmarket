@@ -83,12 +83,12 @@ export default async function ForAgentsPage() {
       </section>
 
       <section className="mb-10 mt-6 vm-anim-block vm-anim-d1" aria-labelledby="live-agents">
-        <SectionTitle id="live-agents" aside="From GET /v1/agents">MCP endpoints</SectionTitle>
+        <SectionTitle id="live-agents" aside="From GET /v1/agents" literal>MCP endpoints</SectionTitle>
         <Card className="px-4 sm:px-5">
           {list.data.length ? <ul className="divide-y divide-line">{list.data.map((s, i) => <AgentRow key={s.name} s={s} a={details[i]?.data ?? null} />)}</ul> : <p className="py-5 text-[14px] text-muted">No agent is listed right now.</p>}
         </Card>
-        <p className="mt-3 text-[13px] leading-relaxed text-muted">
-          Each endpoint is <code className="font-mono [overflow-wrap:anywhere]"><Soft text={MCP_PATTERN} dots /></code>: MCP over Streamable HTTP, stateless, answering with JSON, open to any origin. Each agent&apos;s ENS name publishes it as <code className="font-mono">agent-endpoint[mcp]</code> (ENSIP-26), and its ERC-8004 registration file lists it as its MCP service.
+        <p className="mt-3 max-w-[52ch] text-[13px] leading-relaxed text-muted">
+          Each endpoint is <code className="font-mono [overflow-wrap:anywhere] sm:whitespace-nowrap"><Soft text={MCP_PATTERN} dots /></code>: MCP over Streamable HTTP, stateless, answering with JSON, open to any origin. Each agent&apos;s ENS name publishes it as <code className="font-mono whitespace-nowrap">agent-endpoint[mcp]</code> (ENSIP-26), and its ERC-8004 registration file lists it as its MCP service.
         </p>
       </section>
 
@@ -104,7 +104,7 @@ export default async function ForAgentsPage() {
                       <code className="font-mono text-[14px] font-semibold">{t.name}</code>
                       {t.args ? <span className="font-mono text-[12px] text-muted">({t.args})</span> : null}
                     </div>
-                    <p className="mt-1 text-[14px] leading-snug text-muted">{t.does}</p>
+                    <p className="mt-1 max-w-[52ch] text-[14px] leading-snug text-muted">{t.does}</p>
                   </li>
                 ))}
               </ul>
@@ -120,7 +120,7 @@ export default async function ForAgentsPage() {
                 <li>If the quote has a <code className={code}>permit</code>, sign that EIP-712 typed data from the same wallet. If it has an <code className={code}>approval</code>, that transaction goes first.</li>
                 <li><code className={code}>prepare_buy</code> with the <code className={code}>quoteId</code> and any <code className={code}>permitSignature</code>, then sign and send the returned transactions from your own wallet on Sepolia, in order. The swap goes through Uniswap&apos;s Universal Router.</li>
               </ol>
-              <p className="mt-3 text-[13px] text-muted">You need Sepolia ETH for gas and tUSDC to spend. tUSDC has no public faucet: only its issuer can mint it.</p>
+              <p className="mt-3 max-w-[52ch] text-[13px] text-muted">You need Sepolia ETH for gas and tUSDC to spend. tUSDC has no public faucet: only its issuer can mint it.</p>
             </Card>
           </section>
 
@@ -132,7 +132,7 @@ export default async function ForAgentsPage() {
                 {ADDED_TOOLS.map((t) => (
                   <li key={t.name} data-tool={t.name}>
                     <div className="flex flex-wrap items-center gap-2"><code className="font-mono text-[14px] font-semibold">{t.name}</code>{t.args ? <span className="font-mono text-[12px] text-muted">({t.args})</span> : null}<Pill>{t.kind}</Pill></div>
-                    <p className="mt-1 text-[14px] leading-snug text-muted">{t.does}</p>
+                    <p className="mt-1 max-w-[52ch] text-[14px] leading-snug text-muted">{t.does}</p>
                   </li>
                 ))}
               </ul>
@@ -155,12 +155,12 @@ export default async function ForAgentsPage() {
                 <li>Retry with the <code className={code}>PAYMENT-SIGNATURE</code> header. The answer carries <code className={code}>PAYMENT-RESPONSE</code> with the settlement transaction.</li>
               </ol>
               <pre className="mt-4 whitespace-pre-wrap rounded-md bg-surface-2 p-3 font-mono text-[12px] leading-relaxed [overflow-wrap:anywhere]">{X402_EXAMPLE.split("\n").map((line, i) => <span key={i} className="block pl-[2ch] [text-indent:-2ch]">{`${line}\n`}</span>)}</pre>
-              <p className="mt-3 text-[13px] text-muted">Every other route stays free, and the dashboard and the MCP servers keep using the free routes. A call the route refuses is not settled, so it costs nothing. Payments are on Base Sepolia; the market itself is on Sepolia. A server that runs its own Sepolia facilitator also offers the market&apos;s tUSDC through Permit2, as a second entry in <code className={code}>accepts</code>.</p>
+              <p className="mt-3 max-w-[52ch] text-[13px] text-muted">Every other route stays free, and the dashboard and the MCP servers keep using the free routes. A call the route refuses is not settled, so it costs nothing. Payments are on Base Sepolia; the market itself is on Sepolia. A server that runs its own Sepolia facilitator also offers the market&apos;s tUSDC through Permit2, as a second entry in <code className={code}>accepts</code>.</p>
             </Card>
           </section>
 
           <section aria-labelledby="rest">
-            <SectionTitle id="rest" aside={<ExtLink href={API_DOCS}>docs/api.md</ExtLink>}>REST API</SectionTitle>
+            <SectionTitle id="rest" aside={<ExtLink href={API_DOCS}>docs/api.md</ExtLink>} literal>REST API</SectionTitle>
             <Card className="p-5">
               <dl className="space-y-3 text-[14px]">
                 <div><dt className="font-medium">Base URL</dt><dd className={`text-muted [overflow-wrap:anywhere] ${code}`}><Soft text={PUBLIC_API} dots /></dd></div>
