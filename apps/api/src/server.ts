@@ -36,7 +36,7 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Take the client address from this header, but only for a request whose socket address is loopback. */
   clientIpHeader?: string;
-  /** Requests whose `x-vouch-web-key` header carries this secret skip the rate limiter: the dashboard's server-side reads, which leave from addresses every visitor shares. */
+  /** Reads (`GET`, `HEAD`) whose `x-vouch-web-key` header carries this secret skip the rate limiter: the dashboard's server-side reads, which leave from addresses every visitor shares. */
   webKey?: string;
   /** Hides secrets (such as a keyed RPC URL) in what the server logs. */
   redact?: (text: string) => string;
@@ -84,7 +84,7 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const webKey = options.webKey ? Buffer.from(options.webKey) : null;
   const fromWeb = (req: Request) => {
     const sent = req.headers.get(WEB_KEY_HEADER);
-    if (!webKey || !sent) return false;
+    if (!webKey || !sent || (req.method !== "GET" && req.method !== "HEAD")) return false;
     const given = Buffer.from(sent);
     return given.length === webKey.length && timingSafeEqual(given, webKey);
   };

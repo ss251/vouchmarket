@@ -385,6 +385,13 @@ describe("the dashboard's server key", () => {
     expect((await t.get("/v1/health")).status).toBe(429);
     t.stop();
   });
+  test("the key exempts reads only: a write carrying it still counts against the limit", async () => {
+    const t = startTestServer({ webKey: KEY, rateLimit: { ratePerSecond: 20, burst: 1 } });
+    expect((await t.post("/v1/agents/ai-bull/quote", {}, { "X-Vouch-Web-Key": KEY })).status).not.toBe(429);
+    expect((await t.post("/v1/agents/ai-bull/quote", {}, { "X-Vouch-Web-Key": KEY })).status).toBe(429);
+    expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY })).status).toBe(200);
+    t.stop();
+  });
   test("without a configured key the header changes nothing", async () => {
     const t = startTestServer({ rateLimit: { ratePerSecond: 20, burst: 1 } });
     expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY })).status).toBe(200);
