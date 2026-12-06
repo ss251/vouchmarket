@@ -20,7 +20,7 @@ import { loadX402 } from "./x402.ts";
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
 const config = loadConfig(process.env);
-const secrets = [...config.rpcUrls, ...(config.ponder ? [config.ponder.databaseUrl] : [])];
+const secrets = [...config.rpcUrls, ...(config.ponder ? [config.ponder.databaseUrl] : []), ...(config.webKey ? [config.webKey] : [])];
 const hide = (text: string) => hideRpcUrls(text, secrets);
 const deploymentsFile = config.deploymentsFile ?? resolve(import.meta.dir, "../../../deployments/sepolia.json");
 const store = new MemoryMarketStore();
@@ -48,6 +48,7 @@ const server = startServer({
   trustProxy: config.trustProxy,
   redact: hide,
   ...(config.clientIpHeader ? { clientIpHeader: config.clientIpHeader } : {}),
+  ...(config.webKey ? { webKey: config.webKey } : {}),
   ...(chain ? { chain } : {}),
   x402,
   ...(chain && deployments ? { preparer: new ChainPreparer({ chain, store, deployments, clock: systemClock }) } : {}),

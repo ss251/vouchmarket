@@ -320,7 +320,7 @@ function harness(o: HarnessOptions = {}) {
     const text = await res.text();
     return { res, text, json: JSON.parse(text) };
   };
-  return { pm, post, upstream, apiCalls, logs, advance: (ms: number) => (clock += ms) };
+  return { pm, post, upstream, apiCalls, logs, fetchMock, advance: (ms: number) => (clock += ms) };
 }
 
 const userOp = (callData: Hex, sender: Address = SENDER) => ({ sender, nonce: "0x0", callData, maxFeePerGas: "0x3b9aca00", maxPriorityFeePerGas: "0x3b9aca00", callGasLimit: "0x0", verificationGasLimit: "0x0", preVerificationGas: "0x0", signature: "0x" });
@@ -740,5 +740,20 @@ describe("the accounts VouchMarket sponsors", () => {
     expect(onV8.json.error).toEqual(ERRORS.wrongEntryPoint);
     expect(JSON.parse(await harness().pm.get().text()).entryPoints).toEqual([EP7, EP6]);
     expect(h.upstream).toHaveLength(0);
+  });
+});
+
+describe("the paymaster's IPO list read", () => {
+  it("carries VOUCH_API_KEY as x-vouch-web-key, so a drained rate limit cannot shrink what it sponsors", async () => {
+    vi.stubEnv("VOUCH_API_KEY", "k".repeat(40));
+    try {
+      const h = harness();
+      expect((await h.post(stub(enc.executeBatchTuple(bidCalls())))).res.status).toBe(200);
+      const read = h.fetchMock.mock.calls.find(([input]) => String(input).startsWith(API));
+      expect(read).toBeDefined();
+      expect(new Headers(read?.[1]?.headers).get("x-vouch-web-key")).toBe("k".repeat(40));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
