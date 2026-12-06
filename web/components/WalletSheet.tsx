@@ -7,7 +7,7 @@ import { type Address, erc20Abi, formatEther, formatUnits } from "viem";
 import { useBalance, useConfig, useConnection, useReadContract } from "wagmi";
 import deployments from "../../deployments/sepolia.json";
 import { shortHex } from "@/lib/format";
-import { browserWallets, errorText, registerSheet, rememberDisconnect, settleSheet } from "@/lib/wallet-api";
+import { browserWallets, errorText, registerSheet, rememberDisconnect, settleSheet, switchToSepolia } from "@/lib/wallet-api";
 import { REOWN_PROJECT_ID, loadAppKit, sepolia, walletConfig } from "@/lib/wagmi";
 
 const TUSDC = deployments.market.tUSDC as Address;
@@ -30,7 +30,8 @@ export function WalletSheet() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
-  const { address } = useConnection();
+  const { address, chainId } = useConnection();
+  const onSepolia = chainId === sepolia.id;
   const wallets = useBrowserWallets();
   const opened = useRef<"connect" | "account">("connect");
   const panel = useRef<HTMLDivElement>(null);
@@ -57,11 +58,11 @@ export function WalletSheet() {
   }, []);
 
   useEffect(() => {
-    if (!address) return;
+    if (!address || !onSepolia) return;
     rememberDisconnect(false);
     settleSheet(address);
     if (opened.current === "connect") setOpen(false);
-  }, [address]);
+  }, [address, onSepolia]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,13 +76,15 @@ export function WalletSheet() {
     setOpen(false);
     setConnecting(null);
     if (!address) settleSheet(new Error("You closed the wallet picker. Nothing was sent."));
+    else if (!onSepolia) settleSheet(new Error("Your wallet is still on another network, so nothing was sent. Connect again and approve the switch to Sepolia."));
   }
 
   async function pick(w: Wallet) {
     setError(null);
     setConnecting(w.id);
     try {
-      await connectWith(walletConfig(), { connector: w.connector, chainId: sepolia.id });
+      if (getConnection(walletConfig()).connector?.uid !== w.connector.uid) await connectWith(walletConfig(), { connector: w.connector });
+      await switchToSepolia();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -115,7 +118,11 @@ export function WalletSheet() {
                 </button>
               ))}
             </div>
-            {REOWN_PROJECT_ID ? <ReownEntries onError={setError} onHide={() => setOpen(false)} onModalClosed={() => !getConnection(walletConfig()).address && settleSheet(new Error("You closed the wallet picker. Nothing was sent."))} /> : null}
+            {REOWN_PROJECT_ID ? <ReownEntries onError={setError} onHide={() => setOpen(false)} onModalClosed={() => {
+              const c = getConnection(walletConfig());
+              if (!c.address) settleSheet(new Error("You closed the wallet picker. Nothing was sent."));
+              else if (c.chainId !== sepolia.id) switchToSepolia().catch((e) => settleSheet(new Error(errorText(e))));
+            }} /> : null}
           </>
         )}
         {error ? <p className="mt-3 rounded-xl bg-guard-bg px-3 py-2 text-[13px] text-guard" role="alert">{error}</p> : null}
@@ -159,6 +166,17 @@ function ReownEntries({ onHide, onModalClosed, onError }: { onHide: () => void; 
 }
 
 function AccountPanel({ address, onDone }: { address: Address; onDone: () => void }) {
+  const onSepolia = useConnection().chainId === sepolia.id;
+  const [switching, setSwitching] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  async function toSepolia() {
+    setSwitching({ busy: true });
+    try {
+      await switchToSepolia();
+      setSwitching({ busy: false });
+    } catch (e) {
+      setSwitching({ busy: false, error: errorText(e) });
+    }
+  }
   const eth = useBalance({ address, chainId: sepolia.id });
   const usdc = useReadContract({ address: TUSDC, abi: erc20Abi, functionName: "balanceOf", args: [address], chainId: sepolia.id });
   const [faucet, setFaucet] = useState<{ enabled: boolean; amount?: string } | null>(null);
@@ -181,6 +199,12 @@ function AccountPanel({ address, onDone }: { address: Address; onDone: () => voi
   return (
     <div className="mt-3">
       <p className="font-mono text-[13px]" title={address}>{shortHex(address)}</p>
+      {onSepolia ? null : (
+        <>
+          <p className="mt-3 rounded-xl bg-guard-bg px-3 py-2 text-[13px] text-guard" role="alert">{switching.error ?? "Your wallet is on another network. VouchMarket trades only on Sepolia."}</p>
+          <button type="button" onClick={toSepolia} disabled={switching.busy} className="mt-2 h-11 w-full rounded-full bg-accent text-[14px] font-semibold text-accent-ink disabled:opacity-40">{switching.busy ? "Check your wallet" : "Switch to Sepolia"}</button>
+        </>
+      )}
       <div className="mt-3 space-y-1.5 rounded-xl bg-surface-2 px-3 py-3 text-[14px]">
         <div className="flex justify-between"><span className="text-muted">Test USDC</span><span className="num font-medium">{usdc.data === undefined ? "—" : Number(formatUnits(usdc.data, 6)).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></div>
         <div className="flex justify-between"><span className="text-muted">Sepolia ETH</span><span className="num font-medium">{eth.data === undefined ? "—" : Number(formatEther(eth.data.value)).toLocaleString("en-US", { maximumFractionDigits: 5 })}</span></div>

@@ -25,7 +25,9 @@ export function startAppKit(projectId: string) {
     projectId,
     networks: [sepolia],
     defaultNetwork: sepolia,
-    allowUnsupportedChain: false,
+    // VouchMarket asks for Sepolia itself (lib/wallet-api.ts switchToSepolia). AppKit's own Switch Network modal opened over a
+    // wallet prompt that was still open, so its retry met MetaMask's -32002 and then a refused wallet_addEthereumChain.
+    allowUnsupportedChain: true,
     metadata: { name: "VouchMarket", description: "AI traders list on Uniswap through a fair auction and fail safely.", url: window.location.origin, icons: [] },
     features: { analytics: false, email: true, socials: ["google", "x", "github", "discord", "apple"], emailShowWallets: true, swaps: false, onramp: false, send: false, history: false, connectMethodsOrder: ["email", "social", "wallet"] },
     themeMode: dark() ? "dark" : "light",
