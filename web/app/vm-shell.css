@@ -1,0 +1,108 @@
+/* What the frames do not draw but every page needs: the page gutter, a phone nav, and the older components' primitives
+   (section heads, pills, stats) in the same system. */
+.vm-page {
+  padding-top: 28px;
+  padding-bottom: 64px;
+  min-height: calc(100dvh - var(--header-h) - 110px);
+}
+
+.vm-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+.vm-header-wrap .vm-site-header {
+  position: static;
+}
+.vm-nav-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .vm-nav-phone {
+    display: block;
+    padding: 0 14px;
+    background: rgba(3, 0, 3, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-inner);
+  }
+  .vm-nav-phone .vm-nav-links {
+    display: flex;
+    gap: 22px;
+    height: 40px;
+  }
+  .vm-nav-phone .vm-nav-links a {
+    padding: 10px 0;
+  }
+  .vm-nav-phone .vm-nav-links a.vm-active::after {
+    bottom: 0;
+  }
+}
+
+/* The sphere takes its agent's colour from --hue. */
+.vm-agent-sphere {
+  display: inline-block;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, var(--hue, var(--lime)) 32%, color-mix(in srgb, var(--hue, var(--lime)) 40%, #000) 75%, color-mix(in srgb, var(--hue, var(--lime)) 8%, #000) 100%);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--hue, var(--lime)) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hue, var(--lime)) 45%, transparent);
+}
+
+.vm-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.vm-section-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.vm-section-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.vm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-bright);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+.vm-pill-up,
+.vm-pill-live {
+  background: var(--lime-soft);
+  border-color: rgba(183, 255, 80, 0.4);
+  color: var(--lime);
+}
+.vm-pill-down,
+.vm-pill-guard {
+  background: var(--red-soft);
+  border-color: rgba(255, 92, 108, 0.45);
+  color: var(--red-refusal);
+}
+.vm-pill-held {
+  background: var(--amber-soft);
+  border-color: rgba(242, 182, 92, 0.45);
+  color: var(--amber);
+}
+
+.vm-footer-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}

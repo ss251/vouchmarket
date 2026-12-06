@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./vm.css";
+@import "./vm-shell.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

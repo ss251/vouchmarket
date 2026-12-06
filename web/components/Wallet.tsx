@@ -24,14 +24,14 @@ export function WalletButton() {
   }, [account]);
   if (account) {
     return (
-      <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="inline-flex h-9 min-w-0 max-w-[16rem] items-center rounded-full border border-line px-3 font-mono text-[12px] font-medium">
+      <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="vm-wallet-btn vm-connected vm-mono min-w-0 max-w-[16rem]">
         <span className="truncate">{name ?? shortHex(account)}</span>
       </button>
     );
   }
   return (
-    <button type="button" onClick={doConnect} disabled={!has} title={has ? "Connect a wallet on Sepolia" : "No browser wallet found"} className="inline-flex h-9 items-center rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink disabled:opacity-50">
-      Connect
+    <button type="button" onClick={doConnect} disabled={!has} title={has ? "Connect a wallet on Sepolia" : "No browser wallet found"} className="vm-wallet-btn disabled:opacity-50">
+      Connect wallet
     </button>
   );
 }
