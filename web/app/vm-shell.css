@@ -154,3 +154,54 @@
 .vm-rail-head h2 {
   font: inherit;
 }
+
+/* A page's head when it has no agent sphere: the title, a status pill beside it and one paragraph. */
+.vm-page-head {
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--border-inner);
+}
+.vm-page-head .vm-back-link {
+  margin-bottom: 14px;
+}
+.vm-page-h1 {
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+.vm-page-head .vm-head-desc {
+  color: var(--ink-muted);
+  max-width: 720px;
+}
+.vm-page-eyebrow {
+  display: block;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.vm-section {
+  margin-top: 32px;
+}
+/* A button that sits in a row keeps its own width. */
+.vm-btn-inline {
+  width: auto;
+  padding-left: 18px;
+  padding-right: 18px;
+  white-space: nowrap;
+}
+.vm-primary-btn:disabled,
+.vm-secondary-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .vm-page-h1 {
+    font-size: 26px;
+    line-height: 30px;
+  }
+}

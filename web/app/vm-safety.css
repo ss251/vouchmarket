@@ -1,23 +1,6 @@
 /* The refusals page, from the Juice frame "refusals": the classes it adds to web/app/vm.css. */
 
-/* ── 1. PAGE HEAD ── */
-.vm-page-head {
-  padding: 0 0 24px;
-  border-bottom: 1px solid var(--border-inner);
-}
-
-.vm-page-head .vm-back-link {
-  margin-bottom: 14px;
-}
-
-.vm-page-h1 {
-  font-size: 32px;
-  line-height: 36px;
-  font-weight: 600;
-  letter-spacing: -1px;
-  color: var(--ink-primary);
-}
-
+/* ── 1. PAGE HEAD (its title and paragraph are the shell's) ── */
 .vm-red-pill {
   display: inline-flex;
   align-items: center;
@@ -38,11 +21,6 @@
   border-radius: 50%;
   background: var(--red-refusal);
   box-shadow: 0 0 8px var(--red-refusal);
-}
-
-.vm-page-head .vm-head-desc {
-  color: var(--ink-muted);
-  max-width: 720px;
 }
 
 /* ── 2. STOPPED TRADES FEED ── */
@@ -329,10 +307,6 @@
 }
 
 @media (max-width: 640px) {
-  .vm-page-h1 {
-    font-size: 26px;
-    line-height: 30px;
-  }
   .vm-stopped-row {
     padding: 14px 14px;
   }

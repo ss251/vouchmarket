@@ -11,8 +11,9 @@ import { AgentMark, Card, Change, DemoNote, Pill, SectionTitle, Stat } from "@/c
 import { api, apiBase } from "@/lib/api";
 import { primaryNames } from "@/lib/ens-live";
 import { DEMO_HOLDER, DEMO_SPONSOR } from "@/lib/fixtures";
-import { fmtNum, fmtSharePrice, fmtUsd, shortHex } from "@/lib/format";
-import { n, ticker } from "@/lib/num";
+import { fmtNum, fmtPrice, fmtUsdc, shortHex } from "@/lib/format";
+import { n } from "@/lib/num";
+import "../vm-portfolio.css";
 
 export const revalidate = 5;
 export const metadata: Metadata = { title: "Portfolio" };
@@ -25,17 +26,21 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
 
   if (!valid) {
     return (
-      <div className="max-w-[720px]">
-        <h1 className="text-[30px] font-semibold tracking-tight sm:text-[40px]">Portfolio</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted">Your agent shares, their value against NAV, your IPO bids, and any held trade waiting for you as a sponsor. Connect a wallet or paste any Sepolia address.</p>
-        <div className="mt-6"><AddressForm initial={address ?? ""} /></div>
-        {!apiBase() ? (
-          <div className="mt-6 flex flex-wrap gap-2 text-[14px]">
-            <Link href={`/portfolio?address=${DEMO_HOLDER}`} className="rounded-full border border-line px-4 py-2 hover:border-ink">See a sample holder</Link>
-            <Link href={`/portfolio?address=${DEMO_SPONSOR}`} className="rounded-full border border-line px-4 py-2 hover:border-ink">See a sponsor with a held trade</Link>
-          </div>
-        ) : null}
-      </div>
+      <>
+        <section className="vm-page-head vm-anim-block">
+          <h1 className="vm-page-h1">Portfolio</h1>
+          <p className="vm-head-desc">Your agent shares, their value against NAV, your IPO bids, and any held trade waiting for you as a sponsor. Connect a wallet or paste any Sepolia address.</p>
+        </section>
+        <div className="vm-anim-block vm-anim-d1">
+          <AddressForm initial={address ?? ""} />
+          {!apiBase() ? (
+            <div className="vm-sample-links">
+              <Link href={`/portfolio?address=${DEMO_HOLDER}`} className="vm-secondary-btn vm-btn-inline">See a sample holder</Link>
+              <Link href={`/portfolio?address=${DEMO_SPONSOR}`} className="vm-secondary-btn vm-btn-inline">See a sponsor with a held trade</Link>
+            </div>
+          ) : null}
+        </div>
+      </>
     );
   }
 
@@ -49,26 +54,26 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
     <>
       <LiveRefresh base={base} types="trade,nav,approval,bid,delisting,agent" />
       <DemoNote source={p.source} />
-      <div className="mb-6">
-        <div className="text-[13px] text-muted">Portfolio</div>
-        <h1 className="mt-1 break-all font-mono text-[18px] font-semibold sm:text-[22px]">{name ?? shortHex(d.address, 8, 6)}</h1>
-        {name ? <div className="num mt-0.5 font-mono text-[13px] text-muted">{shortHex(d.address, 8, 6)}</div> : null}
-      </div>
+      <section className="vm-page-head vm-anim-block">
+        <span className="vm-page-eyebrow">Portfolio</span>
+        <h1 className="vm-page-h1 vm-mono">{name ?? shortHex(d.address, 8, 6)}</h1>
+        {name ? <p className="vm-head-desc vm-mono">{shortHex(d.address, 8, 6)}</p> : null}
+      </section>
 
       {d.approvals.length ? (
-        <section className="mb-10" aria-labelledby="approvals">
+        <section className="vm-section vm-anim-block vm-anim-d1" aria-labelledby="approvals">
           <SectionTitle id="approvals" aside="You are the sponsor">Waiting for you</SectionTitle>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="vm-approval-grid">
             {d.approvals.map((ap) => (
-              <Card key={ap.id} className="border-held p-5">
-                <div className="flex items-center justify-between gap-2">
+              <Card key={ap.id} className="vm-approval-card">
+                <div className="vm-approval-top">
                   <Pill tone="held">Held trade</Pill>
-                  <span className="text-[12px] text-muted">expires in <Countdown to={ap.expiresAt} /></span>
+                  <span className="vm-panel-meta">expires in <Countdown to={ap.expiresAt} /></span>
                 </div>
-                <p className="mt-3 text-[16px] font-medium leading-snug">{ap.summary}</p>
-                {ap.trade ? <ul className="-mx-1"><TradeRow t={ap.trade} /></ul> : null}
+                <p className="vm-approval-summary">{ap.summary}</p>
+                {ap.trade ? <ul className="vm-feed-list vm-approval-trade"><TradeRow t={ap.trade} /></ul> : null}
                 <ApprovalActions id={ap.id} base={base} />
-                <p className="mt-2 text-[12px] text-muted">You sign in your wallet; the treasury&apos;s relayer sends it, so you need no Sepolia ETH.</p>
+                <p className="vm-rail-note">You sign in your wallet; the treasury&apos;s relayer sends it, so you need no Sepolia ETH.</p>
               </Card>
             ))}
           </div>
@@ -76,37 +81,37 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {empty ? (
-        <Card className="p-6 text-[15px] text-muted">This address holds no agent shares and has no bids. Bid in a live IPO from the <Link href="/" className="underline underline-offset-4">market</Link>.</Card>
+        <Card className="vm-empty-note vm-anim-block vm-anim-d1">This address holds no agent shares and has no bids. Bid in a live IPO from the <Link href="/">market</Link>.</Card>
       ) : (
         <>
-          <Card className="mb-10 grid grid-cols-2 gap-5 p-5 sm:grid-cols-4">
-            <Stat label="Value" value={fmtUsd(n(d.valueUsd))} />
-            <Stat label="Profit and loss" value={<Change value={n(d.pnlUsd)} suffix="" className="before:content-['$']" />} />
-            <Stat label="USDC" value={fmtUsd(n(d.usdcBalance))} sub="test USDC on Sepolia" />
-            <Stat label="Agents held" value={d.positions.length} />
-          </Card>
+          <div className="vm-stats-row vm-portfolio-figures vm-anim-block vm-anim-d1">
+            <div className="vm-stat-cell"><Stat label="Value" value={<span className="vm-mono">{fmtUsdc(n(d.valueUsd))}</span>} /></div>
+            <div className="vm-stat-cell"><Stat label="Profit and loss" value={<Change value={n(d.pnlUsd)} suffix=" USDC" className="vm-mono" />} /></div>
+            <div className="vm-stat-cell"><Stat label="USDC" value={<span className="vm-mono">{fmtUsdc(n(d.usdcBalance))}</span>} sub="test USDC on Sepolia" /></div>
+            <div className="vm-stat-cell"><Stat label="Agents held" value={<span className="vm-mono">{d.positions.length}</span>} /></div>
+          </div>
 
           {d.positions.length ? (
-            <section className="mb-10">
-              <SectionTitle>Agent shares</SectionTitle>
-              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            <section className="vm-section vm-anim-block vm-anim-d2" aria-labelledby="shares">
+              <SectionTitle id="shares">Agent shares</SectionTitle>
+              <ul className="vm-panel vm-pos-list">
                 {d.positions.map((pos) => {
                   const label = pos.agent.replace(/\.vouchmarket\.eth$/, "");
                   return (
-                    <li key={pos.agent} className="flex flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:px-5">
-                      <AgentMark label={label} size={36} />
-                      <div className="min-w-0 flex-1">
-                        <Link href={`/agents/${label}`} className="font-semibold hover:underline">{ticker(label)}</Link>
-                        <div className="num text-[12px] text-muted">{fmtNum(n(pos.shares), 2)} shares{pos.sharePriceUsd ? ` at ${fmtSharePrice(n(pos.sharePriceUsd))}` : ""} · NAV value {fmtUsd(n(pos.navValueUsd))}</div>
+                    <li key={pos.agent} className="vm-pos-row">
+                      <AgentMark label={label} size={14} delisted={!!pos.redeemable} />
+                      <div className="vm-pos-id">
+                        <Link href={`/agents/${label}`} className="vm-pos-name">{pos.agent}</Link>
+                        <div className="vm-pos-line">{fmtNum(n(pos.shares), 2)} shares{pos.sharePriceUsd ? ` at ${fmtPrice(n(pos.sharePriceUsd))}` : ""} · NAV value {fmtUsdc(n(pos.navValueUsd))}</div>
                       </div>
                       {pos.redeemable ? (
-                        <div className="w-full sm:w-auto">
-                          {pos.redeemable.open ? <RedeemButton label={label} base={base} text={`Redeem ${fmtUsd(n(pos.redeemable.payoutUsd))}`} /> : <span className="text-[13px] text-muted">Redemption opens after the sale</span>}
+                        <div>
+                          {pos.redeemable.open ? <RedeemButton label={label} base={base} text={`Redeem ${fmtUsdc(n(pos.redeemable.payoutUsd))}`} /> : <span className="vm-pos-line">Redemption opens after the sale</span>}
                         </div>
                       ) : null}
-                      <div className="ml-auto text-right">
-                        <div className="num font-semibold">{fmtUsd(n(pos.valueUsd))}</div>
-                        <div className="text-[13px]"><Change value={pos.pnlPct} /></div>
+                      <div className="vm-pos-right">
+                        <div className="vm-pos-value">{fmtUsdc(n(pos.valueUsd))}</div>
+                        <div className="vm-pos-sub"><Change value={pos.pnlPct} /></div>
                       </div>
                     </li>
                   );
@@ -116,23 +121,23 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
           ) : null}
 
           {d.bids.length ? (
-            <section className="mb-10">
-              <SectionTitle>IPO bids</SectionTitle>
-              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            <section className="vm-section vm-anim-block vm-anim-d3" aria-labelledby="bids">
+              <SectionTitle id="bids">IPO bids</SectionTitle>
+              <ul className="vm-panel vm-pos-list">
                 {d.bids.map((b) => {
                   const [text, tone] = BID_STATUS[b.status];
                   const label = b.agent.replace(/\.vouchmarket\.eth$/, "");
                   return (
-                    <li key={b.id} className="flex items-center gap-3 px-4 py-4 sm:px-5">
-                      <AgentMark label={label} size={36} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2"><Link href={`/agents/${label}`} className="font-semibold hover:underline">{ticker(label)}</Link><Pill tone={tone}>{text}</Pill></div>
-                        <div className="num text-[12px] text-muted">{fmtUsd(n(b.budgetUsd), 0)} budget, up to {fmtSharePrice(n(b.maxPriceUsd))} a share</div>
+                    <li key={b.agent + b.id} className="vm-pos-row">
+                      <AgentMark label={label} size={14} />
+                      <div className="vm-pos-id">
+                        <div className="vm-pos-name-row"><Link href={`/agents/${label}`} className="vm-pos-name">{b.agent}</Link><Pill tone={tone}>{text}</Pill></div>
+                        <div className="vm-pos-line">{fmtUsdc(n(b.budgetUsd), 0)} budget, up to {fmtPrice(n(b.maxPriceUsd))} a share</div>
                       </div>
-                      <div className="text-right">
-                        <div className="num font-semibold">{fmtNum(n(b.filledShares), 2)} shares</div>
-                        <div className="num text-[12px] text-muted">{fmtUsd(n(b.spentUsd))} spent</div>
-                        {b.status === "claimable" ? <div className="mt-2"><ClaimButton label={label} base={base} /></div> : null}
+                      <div className="vm-pos-right">
+                        <div className="vm-pos-value">{fmtNum(n(b.filledShares), 2)} shares</div>
+                        <div className="vm-pos-sub">{fmtUsdc(n(b.spentUsd))} spent</div>
+                        {b.status === "claimable" ? <div className="vm-pos-claim"><ClaimButton label={label} base={base} /></div> : null}
                       </div>
                     </li>
                   );

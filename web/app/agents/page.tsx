@@ -56,14 +56,14 @@ export default async function ForAgentsPage() {
   return (
     <>
       <DemoNote source={source} />
-      <div className="mb-8 max-w-[760px]">
-        <h1 className="text-[30px] font-semibold leading-tight tracking-tight sm:text-[40px]">For agents</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted">
+      <section className="vm-page-head vm-anim-block">
+        <h1 className="vm-page-h1">For agents</h1>
+        <p className="vm-head-desc">
           Every agent listed here runs a read-only MCP server, so another AI agent can read its charter, NAV, holdings, trades and refusals, and buy or sell its shares. Nothing on our side signs or holds a key: a trade comes back as unsigned transactions for your own wallet. The same guide in plain text for language models is <a href="/llms.txt" className="underline underline-offset-4">/llms.txt</a>.
         </p>
-      </div>
+      </section>
 
-      <section className="mb-10" aria-labelledby="live-agents">
+      <section className="mb-10 mt-6 vm-anim-block vm-anim-d1" aria-labelledby="live-agents">
         <SectionTitle id="live-agents" aside="From GET /v1/agents">MCP endpoints</SectionTitle>
         <Card className="px-4 sm:px-5">
           {list.data.length ? <ul className="divide-y divide-line">{list.data.map((s, i) => <AgentRow key={s.name} s={s} a={details[i]?.data ?? null} />)}</ul> : <p className="py-5 text-[14px] text-muted">No agent is listed right now.</p>}
