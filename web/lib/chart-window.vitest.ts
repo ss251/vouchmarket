@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DELISTED_AT, IPO_PRICE, NAV_FLOOR, afterHalt, livePoints, momentum, traded } from "./chart-fixtures";
-import { CHART, chartGeometry, defaultRange, lastFinite, linePath, nearestIndex, offeredRanges, seriesOf, steppedPath, tradedWindow, tradedWindows, xAt } from "./chart-window";
+import { CHART, CHART_NARROW, chartGeometry, defaultRange, lastFinite, linePath, nearestIndex, offeredRanges, seriesOf, steppedPath, tradedWindow, tradedWindows, xAt } from "./chart-window";
 
 const vertices = (d: string) => [...d.matchAll(/([ML])(-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ cmd: m[1], x: Number(m[2]), y: Number(m[3]) }));
 const all = momentum.histories.all.points;
@@ -181,5 +181,52 @@ describe("seriesOf", () => {
     expect(s.nav).toEqual([1.084228, 1.08398]);
     expect(lastFinite(s.price)).toBe(0);
     expect(lastFinite([Number.NaN])).toBe(-1);
+  });
+});
+
+describe("the narrow layout", () => {
+  const narrow = chartGeometry(traded, IPO_PRICE, NAV_FLOOR, CHART_NARROW);
+
+  it("spans its own width and keeps every mark inside its own panels", () => {
+    expect(narrow.x(0)).toBe(CHART_NARROW.left);
+    expect(narrow.x(traded.length - 1)).toBe(CHART_NARROW.right);
+    const { top, height } = CHART_NARROW.performance;
+    for (const { y } of [...vertices(narrow.performance.nav), ...vertices(narrow.performance.spy), ...narrow.performance.ticks, narrow.performance.floor!]) {
+      expect(y).toBeGreaterThanOrEqual(top);
+      expect(y).toBeLessThanOrEqual(top + height);
+    }
+    for (const { y } of vertices(narrow.market.price)) {
+      expect(y).toBeGreaterThanOrEqual(CHART_NARROW.market.top);
+      expect(y).toBeLessThanOrEqual(CHART_NARROW.market.top + CHART_NARROW.market.height);
+    }
+  });
+
+  it("dates the two ends of its axis, where the wide layout also dates the middle", () => {
+    expect(narrow.axis).toEqual([0, traded.length - 1]);
+    expect(chartGeometry(traded, IPO_PRICE, NAV_FLOOR).axis).toEqual([0, 21, traded.length - 1]);
+  });
+
+  it("finds the point under a pointer in its own units", () => {
+    expect(nearestIndex(CHART_NARROW.left, 42, CHART_NARROW)).toBe(0);
+    expect(nearestIndex(CHART_NARROW.right, 42, CHART_NARROW)).toBe(41);
+    expect(nearestIndex(CHART_NARROW.width, 42, CHART_NARROW)).toBe(41);
+    expect(nearestIndex((CHART_NARROW.left + CHART_NARROW.right) / 2, 41, CHART_NARROW)).toBe(20);
+    expect(xAt(41, 42, CHART_NARROW)).toBe(CHART_NARROW.right);
+  });
+
+  it("drops a tick whose label would touch the floor's own label, and keeps one that clears it", () => {
+    // NAV and the index run from 1.00 to 1.10, so the scale is 0.992 to 1.108 and the middle tick sits at y 89 of the
+    // narrow panel. A floor 13 units under it would print over it; one 15 units under it has room.
+    const run = [{ ...traded[0], navPerShareUsd: "1", spyIndex: "1" }, { ...traded[1], navPerShareUsd: "1.1", spyIndex: "1.1" }];
+    const touching = chartGeometry(run, null, 1.039947, CHART_NARROW).performance;
+    expect(touching.floor!.y).toBeCloseTo(102, 1);
+    expect(touching.ticks.map((t) => t.label)).toEqual(["1.1080", "0.9920"]);
+    const clear = chartGeometry(run, null, 1.0384, CHART_NARROW).performance;
+    expect(clear.floor!.y).toBeCloseTo(104, 1);
+    expect(clear.ticks.map((t) => t.label)).toEqual(["1.1080", "1.0500", "0.9920"]);
+  });
+
+  it("leaves the wide layout as the default", () => {
+    expect(chartGeometry(traded, IPO_PRICE, NAV_FLOOR).x(traded.length - 1)).toBe(CHART.right);
   });
 });

@@ -5,8 +5,10 @@ export type Range = History["range"];
 export const RANGE_LABELS: Record<Range, string> = { "1h": "1H", "1d": "1D", "7d": "1W", all: "All" };
 const RANGES = Object.keys(RANGE_LABELS) as Range[];
 
+export type Layout = { width: number; height: number; left: number; right: number; performance: Panel; market: Panel; split: number; divider: number; axis: number; axisTicks: 2 | 3 };
+
 // The Juice frame's drawing in viewBox units: two panels on one time axis, each with its scale in the right gutter.
-export const CHART = {
+export const CHART: Layout = {
   width: 760,
   height: 350,
   left: 8,
@@ -16,7 +18,27 @@ export const CHART = {
   split: 206,
   divider: 212,
   axis: 342,
-} as const;
+  axisTicks: 3,
+};
+
+// The same two panels for a phone. The frame scaled the wide drawing down to fit, which left every label about four
+// pixels tall. This one is laid out in fewer units and is taller in proportion, so its text is read at its own size,
+// and it dates only the two ends of the axis.
+export const CHART_NARROW: Layout = {
+  width: 320,
+  height: 300,
+  left: 6,
+  right: 268,
+  performance: { top: 14, height: 150 },
+  market: { top: 193, height: 76 },
+  split: 171,
+  divider: 177,
+  axis: 291,
+  axisTicks: 2,
+};
+
+// A scale label's box in viewBox units. A tick closer than this to the floor's own label would touch it, so it is dropped.
+const LABEL_HEIGHT = 14;
 
 export type Series = { price: number[]; nav: number[]; spy: number[] };
 export type Tick = { value: number; y: number; label: string };
@@ -89,27 +111,28 @@ export function steppedPath(values: number[], x: (i: number) => number, y: (v: n
   return d;
 }
 
-export function xAt(i: number, count: number): number {
-  return CHART.left + (i / Math.max(1, count - 1)) * (CHART.right - CHART.left);
+export function xAt(i: number, count: number, layout: Layout = CHART): number {
+  return layout.left + (i / Math.max(1, count - 1)) * (layout.right - layout.left);
 }
 
-export function nearestIndex(x: number, count: number): number {
-  const t = (Math.min(CHART.right, Math.max(CHART.left, x)) - CHART.left) / (CHART.right - CHART.left);
+export function nearestIndex(x: number, count: number, layout: Layout = CHART): number {
+  const t = (Math.min(layout.right, Math.max(layout.left, x)) - layout.left) / (layout.right - layout.left);
   return Math.round(t * Math.max(0, count - 1));
 }
 
-export function chartGeometry(points: HistoryPoint[], ipoPrice: number | null, navFloor: number | null) {
+export function chartGeometry(points: HistoryPoint[], ipoPrice: number | null, navFloor: number | null, layout: Layout = CHART) {
   const series = seriesOf(points);
-  const x = (i: number) => xAt(i, points.length);
+  const x = (i: number) => xAt(i, points.length, layout);
+  const last = points.length - 1;
   const tick = (y: (v: number) => number) => (value: number): Tick => ({ value, y: y(value), label: fmtPrice(value) });
 
   const perf = scaleOf([...series.nav, ...series.spy, ...(ipoPrice ? [ipoPrice] : []), ...(navFloor ? [navFloor] : [])], 0.08, 0.0002);
-  const perfY = yIn(CHART.performance, perf);
+  const perfY = yIn(layout.performance, perf);
   const floor = navFloor ? tick(perfY)(navFloor) : null;
-  const perfTicks = perf ? [perf.max, (perf.max + perf.min) / 2, perf.min].map(tick(perfY)).filter((t) => !floor || Math.abs(t.y - floor.y) >= 12) : [];
+  const perfTicks = perf ? [perf.max, (perf.max + perf.min) / 2, perf.min].map(tick(perfY)).filter((t) => !floor || Math.abs(t.y - floor.y) >= LABEL_HEIGHT) : [];
 
   const market = scaleOf(series.price, 0.095, 0.005);
-  const marketY = yIn(CHART.market, market);
+  const marketY = yIn(layout.market, market);
   const marketTicks = market ? (market.flat ? [(market.max + market.min) / 2] : [market.max, market.min]).map(tick(marketY)) : [];
 
   return {
@@ -117,6 +140,6 @@ export function chartGeometry(points: HistoryPoint[], ipoPrice: number | null, n
     x,
     performance: { y: perfY, ticks: perfTicks, nav: linePath(series.nav, x, perfY), spy: linePath(series.spy, x, perfY), ipoY: ipoPrice ? perfY(ipoPrice) : null, floor },
     market: { y: marketY, ticks: marketTicks, price: steppedPath(series.price, x, marketY), priced: series.price.filter(Number.isFinite).length, end: lastFinite(series.price) },
-    axis: [...new Set([0, Math.floor(points.length / 2), points.length - 1])],
+    axis: [...new Set(layout.axisTicks === 2 ? [0, last] : [0, Math.floor(points.length / 2), last])],
   };
 }

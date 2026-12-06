@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { afterHalt, history, live, livePoints, momentum, traded } from "@/lib/chart-fixtures";
-import { CHART } from "@/lib/chart-window";
+import { CHART, CHART_NARROW } from "@/lib/chart-window";
 import { PriceChart } from "./PriceChart";
 
 const render = (props: Parameters<typeof PriceChart>[0]) => renderToStaticMarkup(createElement(PriceChart, props));
@@ -17,7 +17,10 @@ const hook = (html: string, id: string) => {
 const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
 const xs = (tag: string) => [...(attr(tag, "d") ?? "").matchAll(/[ML](-?[\d.]+),/g)].map((m) => Number(m[1]));
 const tabs = (html: string) => hooks(html, "chart-tab").map((t) => t.text);
-const panels = (html: string) => html.split("<svg").slice(1);
+// The chart is drawn twice from the same functions, wide and narrow, and CSS shows the one that fits its width. Every
+// block but the last reads the wide drawing, the frame's own.
+const drawings = (html: string) => html.split(/<div[^>]*data-testid="chart-drawing(?:-narrow)?"/).slice(1);
+const panels = (html: string, drawing = 0) => (drawings(html)[drawing] ?? "").split("<svg").slice(1);
 const visibleText = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ");
 
 describe("PriceChart, a delisted agent (momentum)", () => {
@@ -187,5 +190,48 @@ describe("PriceChart, edge cases", () => {
     const html = render({ ...live, ipoPrice: null });
     expect(hooks(html, "ipo-line")).toHaveLength(0);
     expect(visibleText(html)).not.toContain("IPO price");
+  });
+});
+
+describe("PriceChart, the narrow drawing a phone is shown", () => {
+  it.each([["the delisted agent", momentum], ["the live agent", live]] as const)("draws %s a second time in the narrow layout: the same points, edge to edge", (_, props) => {
+    const html = render(props);
+    expect(drawings(html)).toHaveLength(2);
+    for (const id of ["price-line", "nav-line", "spy-line"]) {
+      const wide = hook(html, id).tag;
+      const narrow = hook(html, `${id}-narrow`).tag;
+      expect(attr(narrow, "data-points"), id).toBe(attr(wide, "data-points"));
+      expect(xs(narrow), id).toHaveLength(xs(wide).length);
+      expect(xs(narrow)[0], id).toBe(CHART_NARROW.left);
+      expect(xs(narrow).at(-1), id).toBe(CHART_NARROW.right);
+    }
+    const [performance, market] = panels(html, 1);
+    expect(panels(html, 1)).toHaveLength(2);
+    expect(attr(performance, "viewBox")).toBe(`0 0 ${CHART_NARROW.width} ${CHART_NARROW.split}`);
+    expect(attr(market, "viewBox")).toBe(`0 ${CHART_NARROW.split} ${CHART_NARROW.width} ${CHART_NARROW.height - CHART_NARROW.split}`);
+    expect(attr(performance, "aria-label")).toBe(attr(panels(html)[0], "aria-label"));
+  });
+
+  it("keeps every mark of the delisted agent, with its chips inside the narrow drawing", () => {
+    const html = render(momentum);
+    for (const id of ["floor-line-narrow", "ipo-line-narrow", "delisted-marker-narrow", "halted-chip-narrow"]) expect(hooks(html, id), id).toHaveLength(1);
+    const chips = [...drawings(html)[1].matchAll(/<rect[^>]*>/g)].map((m) => ({ x: Number(attr(m[0], "x")), width: Number(attr(m[0], "width")) }));
+    expect(chips).toHaveLength(2);
+    for (const chip of chips) {
+      expect(chip.x).toBeGreaterThanOrEqual(CHART_NARROW.left);
+      expect(chip.x + chip.width).toBeLessThanOrEqual(CHART_NARROW.right);
+    }
+  });
+
+  it("dates only the two ends of the narrow axis, where the wide one also dates the middle", () => {
+    const dates = (svg: string) => [...svg.matchAll(/<text[^>]*text-anchor="(start|middle|end)"[^>]*>\d+ [A-Z][a-z]{2} \d\d:\d\d<\/text>/g)].map((m) => m[1]);
+    const html = render(live);
+    expect(dates(panels(html)[1])).toEqual(["start", "middle", "end"]);
+    expect(dates(panels(html, 1)[1])).toEqual(["start", "end"]);
+  });
+
+  it("captions the lower panel as each frame does: stepped for a live agent, plain for a delisted one", () => {
+    expect(visibleText(render(live))).toContain("NAV vs S&amp;P 500 (top) · Stepped Share Price (bottom)");
+    expect(visibleText(render(momentum))).toContain("NAV vs S&amp;P 500 (top) · Share Price (bottom)");
   });
 });
