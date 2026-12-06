@@ -40,6 +40,13 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
             </div>
           ) : null}
         </div>
+        <div className="vm-stats-row vm-portfolio-figures vm-anim-block vm-anim-d2">
+          {["Value", "Profit and loss", "USDC", "Agents held"].map((label) => <div key={label} className="vm-stat-cell"><Stat label={label} value={<span className="vm-mono vm-val-muted">—</span>} /></div>)}
+        </div>
+        <section className="vm-section vm-anim-block vm-anim-d3" aria-labelledby="shares">
+          <SectionTitle id="shares">Agent shares</SectionTitle>
+          <Card className="vm-empty-note">No address yet. Its shares, IPO bids and payouts are listed here once you connect a wallet or paste one above.</Card>
+        </section>
       </>
     );
   }

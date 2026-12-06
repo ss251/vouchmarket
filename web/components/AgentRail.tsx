@@ -82,10 +82,13 @@ function recordTag(id: string, key: string, label = key.replace(/0x[0-9a-fA-F]{1
   return { id, label, title: label === key ? undefined : key };
 }
 
+function sortedRecords(e: Agent["ens"]) {
+  return { text: Object.entries(e.records.text).sort(([x], [y]) => (KNOWN.indexOf(x) + 1 || 99) - (KNOWN.indexOf(y) + 1 || 99)), data: Object.entries(e.records.data) };
+}
+
 export function EnsCard({ a }: { a: Agent }) {
   const e = a.ens;
-  const text = Object.entries(e.records.text).sort(([x], [y]) => (KNOWN.indexOf(x) + 1 || 99) - (KNOWN.indexOf(y) + 1 || 99));
-  const data = Object.entries(e.records.data);
+  const { text, data } = sortedRecords(e);
   const avatar = e.records.text.avatar?.startsWith("https://") ? e.records.text.avatar : null;
   const alias = e.records.text.alias;
   const removedAt = a.delisting?.nameRemovedAt ?? null;
@@ -123,6 +126,21 @@ export function EnsCard({ a }: { a: Agent }) {
           {tags.map((t) => <span key={t.id} className="vm-record-tag" title={t.title}>{t.label}</span>)}
         </div>
       ) : null}
+    </section>
+  );
+}
+
+// What the name proves, under the rules in the main column. The frame's ENS card stops at the record tags; the checks,
+// the records and the browser's own re-read made the real rail run far past the main column, so they sit here.
+export function EnsChecks({ a }: { a: Agent }) {
+  const e = a.ens;
+  const { text, data } = sortedRecords(e);
+  return (
+    <section className="vm-panel vm-roles-panel vm-ens-checks">
+      <div className="vm-panel-head">
+        <h2 className="vm-panel-title">What the ENS name proves</h2>
+        <span className="vm-panel-meta">ENS on Sepolia</span>
+      </div>
       {e.checks.length ? (
         <ul className="vm-role-list">
           {e.checks.map((c) => {
@@ -133,7 +151,7 @@ export function EnsCard({ a }: { a: Agent }) {
             return (
               <li key={c.id} className="vm-role-item" data-check={c.id} title={detail}>
                 <div className="vm-role-top vm-role-top-start">
-                  <span>{label}</span>
+                  <span className="vm-role-name">{label}</span>
                   <span role="img" aria-label={mark} className={`vm-mono vm-check-mark ${tone}`}>{mark}</span>
                 </div>
                 <div className="vm-role-desc"><Detail text={detail} /></div>
@@ -142,15 +160,17 @@ export function EnsCard({ a }: { a: Agent }) {
           })}
         </ul>
       ) : null}
-      <details className="vm-rail-sub vm-records">
-        <summary>Records the name carries <span aria-hidden="true" className="vm-mono"><span className="vm-records-plus">+</span><span className="vm-records-minus">−</span></span></summary>
-        <dl>
-          {e.records.addr ? (<div><dt>addr</dt><dd>{e.records.addr}</dd></div>) : null}
-          {text.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd className={v.includes("\n") ? "vm-records-long" : undefined} tabIndex={v.includes("\n") ? 0 : undefined}>{v}</dd></div>))}
-          {data.map(([k, v]) => (<div key={k}><dt>data: {k}</dt><dd>{v}</dd></div>))}
-        </dl>
-      </details>
-      <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} expect={a.erc8004 ? { [registrationKey(a.erc8004)]: "1" } : {}} />
+      <div className="vm-rail-card vm-ens-checks-foot">
+        <details className="vm-rail-sub vm-records">
+          <summary>Records the name carries <span aria-hidden="true" className="vm-mono"><span className="vm-records-plus">+</span><span className="vm-records-minus">−</span></span></summary>
+          <dl>
+            {e.records.addr ? (<div><dt>addr</dt><dd>{e.records.addr}</dd></div>) : null}
+            {text.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd className={v.includes("\n") ? "vm-records-long" : undefined} tabIndex={v.includes("\n") ? 0 : undefined}>{v}</dd></div>))}
+            {data.map(([k, v]) => (<div key={k}><dt>data: {k}</dt><dd>{v}</dd></div>))}
+          </dl>
+        </details>
+        <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} expect={a.erc8004 ? { [registrationKey(a.erc8004)]: "1" } : {}} />
+      </div>
     </section>
   );
 }
@@ -164,9 +184,9 @@ export function TreasuryCard({ a, names = {} }: { a: Agent; names?: Record<strin
   ];
   if (a.share) rows.push(["Share token", a.share.token, `${a.share.symbol}, ${Number(a.share.outstanding).toLocaleString("en-US")} outstanding`]);
   return (
-    <section className="vm-panel vm-rail-card">
-      <div className="vm-rail-head">
-        <h2>Who can do what</h2>
+    <section className="vm-panel vm-roles-panel">
+      <div className="vm-panel-head">
+        <h2 className="vm-panel-title">Who can do what</h2>
       </div>
       <ul className="vm-role-list">
         {rows.map(([k, addr, note]) => {

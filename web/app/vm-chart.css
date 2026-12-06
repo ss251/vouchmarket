@@ -240,7 +240,7 @@ fill: var(--ink-muted);
 }
 .vm-chart-panel .vm-chart-svg .vm-chart-red { fill: var(--red-refusal); }
 .vm-chart-panel .vm-chart-svg .vm-chart-halo { paint-order: stroke; stroke: var(--bg-card); stroke-width: 3px; stroke-linejoin: round; }
-.vm-chart-panel .vm-chart-svg .vm-chart-small { font-size: 10px; }
+.vm-chart-panel .vm-chart-svg .vm-chart-small { font-size: 10.5px; }
 
 .vm-chart-grid { stroke: var(--border-inner); stroke-width: 1; }
 .vm-chart-divider { stroke: var(--border); stroke-width: 1; }

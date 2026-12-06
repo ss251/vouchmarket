@@ -621,6 +621,10 @@
   .vm-reporter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* An odd count leaves one cell alone on the last row; it takes the row, where the frame drew a filler block. */
+  .vm-reporter-grid > .vm-reporter-cell:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .vm-ipo-grid {
     grid-template-columns: 1fr;
   }

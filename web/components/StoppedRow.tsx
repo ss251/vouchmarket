@@ -1,10 +1,13 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { Trade } from "@/lib/api-types";
-import { fmtNum, fmtPrice, fmtStamp, fmtUsdc } from "@/lib/format";
+import { fmtPrice, fmtStamp, fmtUsdc } from "@/lib/format";
 import { n } from "@/lib/num";
 import { refusalTitle } from "@/lib/refusals";
 import { AgentMark } from "./ui";
+
+// A quantity the way the feeds write it: up to four places, no trailing zeros.
+const QTY = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 
 export function stoppedRule(t: Trade): string {
   if (t.refusal) return refusalTitle(t.refusal.code);
@@ -21,7 +24,7 @@ export function StoppedRow({ t, index, delisted = false }: { t: Trade; index: nu
   const delay = 40 + Math.min(index, 6) * 50;
   const hasTx = t.tx && !t.tx.hash.startsWith("0xdeadbeef");
   const price = n(t.fillPriceUsd ?? t.reporterPriceUsd);
-  const facts = [qty > 0 ? `${Number.isInteger(qty) ? fmtNum(qty) : fmtNum(qty, 2)} ${t.symbol}${price > 0 ? ` near ${fmtPrice(price)}` : ""}` : "", t.refusal?.revert ?? ""].filter(Boolean);
+  const facts = [qty > 0 ? `${QTY.format(qty)} ${t.symbol}${price > 0 ? ` near ${fmtPrice(price)}` : ""}` : "", t.refusal?.revert ?? ""].filter(Boolean);
   return (
     <li className={`vm-stopped-row ${held ? "vm-is-held" : ""}`} data-trade-status={t.status} style={{ animationDelay: `${delay}ms` }}>
       <div className="vm-stopped-top">

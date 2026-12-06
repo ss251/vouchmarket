@@ -23,7 +23,7 @@ export function PricesCard({ prices }: { prices: Price[] }) {
           </li>
         ))}
       </ul>
-      <p className="vm-reporter-note">5-minute average from Robinhood Chain&apos;s Uniswap pools, checked against Hyperliquid. A stale price stops every trade in it.</p>
+      <p className="vm-reporter-note">5-minute average from Robinhood Chain&apos;s Uniswap pools, checked against Hyperliquid whenever it has a price. A stale price stops every trade in it.</p>
     </>
   );
 }

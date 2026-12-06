@@ -374,19 +374,28 @@ color: var(--ink-primary);
 }
 
 /* The on-chain proof under a refusal: the charter rule that fired, then the revert data, breaking anywhere. */
+/* The rule's tag, then the revert as the chain returned it. On a phone the revert drops under the tag as a whole and
+   breaks after its bracket or a comma, so a number in it stays in one piece. */
 .vm-feed-revert {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 4px 8px;
 font-family: var(--font-mono);
 font-size: 11.5px;
 line-height: 18px;
 color: var(--ink-muted);
-word-break: break-all;
 }
 
 .vm-feed-revert .vm-feed-rule {
+margin-right: 0;
 line-height: 12px;
-vertical-align: 1px;
-word-break: normal;
 white-space: nowrap;
+}
+
+.vm-feed-raw {
+min-width: 0;
+overflow-wrap: break-word;
 }
 
 /* A nine-digit figure wraps inside its cell instead of widening it. */

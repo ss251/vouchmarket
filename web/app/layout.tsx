@@ -39,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/">Market</Link>
               <Link href="/safety">Refusals</Link>
               <Link href="/portfolio">Portfolio</Link>
+              <Link href="/agents">For agents</Link>
             </nav>
             <div className="vm-mono">Every write is on Sepolia · test stocks and test USDC</div>
             <p className="vm-footer-note">Prices are read from Robinhood Chain&apos;s Uniswap pools and checked against Hyperliquid. Nothing here is an offer of securities.</p>

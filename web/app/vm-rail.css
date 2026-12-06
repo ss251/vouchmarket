@@ -38,6 +38,12 @@ min-width: 0;
 overflow-wrap: anywhere;
 }
 
+/* The rail head hands its own font to a heading; the name keeps the frame's mono. */
+.vm-rail-head h2.vm-ens-name {
+font-family: var(--font-mono);
+font-size: 13px;
+}
+
 .vm-ens-name.vm-ens-name-removed {
 text-decoration: line-through;
 color: var(--ink-muted);
@@ -97,10 +103,16 @@ font-size: 12px;
 transform: scale(0.98);
 }
 
-/* The field's lime border is its focus mark, as in the frame. */
+/* The frame marks a focused field with its lime border alone, one pixel that is easy to miss. The field's box wears
+   the ring every other control wears, and the input inside it draws none of its own. */
 .vm-rail-card .vm-field-input:focus-visible,
 .vm-rail-card .vm-field-select:focus-visible {
 outline: none;
+}
+
+.vm-rail-card .vm-field-input-wrap:has(:focus-visible) {
+outline: 2px solid var(--lime);
+outline-offset: 2px;
 }
 
 .vm-rail-card .vm-field-input {
@@ -381,6 +393,108 @@ overflow-wrap: anywhere;
 text-align: right;
 font-size: 11px;
 color: var(--ink-muted);
+}
+
+/* ── WHO CAN DO WHAT ──
+   The frame keeps this list in the rail. The real rail is longer than the frame's, with the permissions card and the
+   ENS checks, and ran far past the main column; the list sits under the rules instead, a table at desktop width and
+   the frame's stacked list on a phone. */
+.vm-roles-panel .vm-role-list {
+gap: 0;
+padding: 2px 18px;
+}
+
+.vm-roles-panel .vm-role-item,
+.vm-roles-panel .vm-role-item:last-child {
+gap: 4px;
+padding: 14px 0;
+}
+
+.vm-roles-panel .vm-role-top {
+font-size: 13.5px;
+}
+
+.vm-roles-panel .vm-role-name {
+flex-shrink: 0;
+white-space: nowrap;
+font-weight: 500;
+color: var(--ink-primary);
+}
+
+.vm-roles-panel .vm-role-desc {
+font-size: 13px;
+line-height: 19px;
+overflow-wrap: anywhere;
+}
+
+.vm-roles-panel .vm-role-top > span:first-child {
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+/* A check's name is a phrase, not a single word: it wraps. */
+.vm-ens-checks .vm-role-name {
+flex-shrink: 1;
+white-space: normal;
+}
+
+/* The records and the browser's own re-read keep the rail card's parts, without a second frame around them. */
+.vm-ens-checks .vm-ens-checks-foot {
+border: 0;
+border-top: 1px solid var(--border-inner);
+background: none;
+}
+
+.vm-ens-checks-foot > .vm-rail-sub:first-child {
+padding-top: 0;
+border-top: 0;
+}
+
+@media (min-width: 961px) {
+.vm-roles-panel .vm-role-item,
+.vm-roles-panel .vm-role-item:last-child {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) auto;
+  column-gap: 24px;
+  row-gap: 2px;
+  align-items: start;
+}
+.vm-roles-panel .vm-role-top {
+  display: contents;
+}
+.vm-roles-panel .vm-role-name {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.vm-roles-panel .vm-role-desc {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.vm-roles-panel .vm-role-link {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.vm-roles-panel .vm-role-addr {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+}
+.vm-roles-panel .vm-check-mark {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.vm-ens-checks .vm-role-item,
+.vm-ens-checks .vm-role-item:last-child {
+  grid-template-columns: 232px minmax(0, 1fr) auto;
+}
+.vm-ens-checks-foot .vm-secondary-btn {
+  align-self: flex-start;
+  width: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import "@/app/vm-agent.css";
 import type { Trade } from "@/lib/api-types";
 import { fmtPrice, fmtStamp, fmtUsdc } from "@/lib/format";
@@ -64,7 +65,7 @@ export function TradeRow({ t, showAgent = true }: { t: Trade; showAgent?: boolea
       {t.refusal ? (
         <>
           <div className="vm-feed-reason">“{t.refusal.message}”</div>
-          <div className="vm-feed-revert"><span className="vm-feed-rule">{refusalTitle(t.refusal.code)}</span>{t.refusal.revert}</div>
+          <div className="vm-feed-revert"><span className="vm-feed-rule">{refusalTitle(t.refusal.code)}</span><span className="vm-feed-raw">{t.refusal.revert.split(/(?<=\()|(?<=, )/).map((part, i) => <Fragment key={i}>{i ? <wbr /> : null}{part}</Fragment>)}</span></div>
         </>
       ) : null}
       {held ? <div className="vm-feed-note"><span className="vm-feed-rule vm-held">Above the automatic limit</span>The treasury holds this trade until the sponsor approves or denies it.</div> : null}

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { CharterCard, EnsCard, TreasuryCard } from "@/components/AgentRail";
+import { CharterCard, EnsCard, EnsChecks, TreasuryCard } from "@/components/AgentRail";
 import { AgentPermissions } from "@/components/AgentPermissions";
 import { BidPanel } from "@/components/BidPanel";
 import { Countdown } from "@/components/Countdown";
@@ -188,8 +188,10 @@ export default async function AgentPage({ params }: Props) {
                 <div className="vm-empty-holdings">The name and the treasury exist. The auction appears here, with its floor, start time and shares for sale, once it is scheduled on Sepolia.</div>
               </section>
               <Strategy a={a} delay={2} />
+              <div className="vm-order-proofs vm-anim-block vm-anim-d3"><EnsChecks a={a} /></div>
+              <div className="vm-order-roles vm-anim-block vm-anim-d4"><TreasuryCard a={a} names={names} /></div>
             </div>
-            <Rail label="Charter, ENS name and roles" cards={[["charter", <CharterCard key="charter" a={a} />], ["ens", <EnsCard key="ens" a={a} />], ["roles", <TreasuryCard key="roles" a={a} names={names} />]]} />
+            <Rail label="Charter and ENS name" cards={[["charter", <CharterCard key="charter" a={a} />], ["ens", <EnsCard key="ens" a={a} />]]} />
           </div>
         </>
       );
@@ -250,6 +252,7 @@ export default async function AgentPage({ params }: Props) {
               </div>
             </section>
             <Strategy a={a} delay={5} />
+            <div className="vm-order-proofs vm-anim-block vm-anim-d5"><EnsChecks a={a} /></div>
           </div>
           <Rail label="Bid, charter and ENS name" cards={[["trade", <BidPanel key="bid" ipo={i} base={live} ticker={ticker(a.label)} />], ["charter", <CharterCard key="charter" a={a} />], ["ens", <EnsCard key="ens" a={a} />]]} />
         </div>
@@ -267,7 +270,7 @@ export default async function AgentPage({ params }: Props) {
   const cards: [string, ReactNode][] = [];
   if (a.status === "listed" && a.nav && a.pool) cards.push(["trade", <TradePanel key="trade" label={a.label} ticker={ticker(a.label)} price={n(a.sharePriceUsd)} nav={n(a.nav.navPerShareUsd)} halted={a.pool?.halted ?? false} base={live} />]);
   if (a.status === "listed" && a.pool && !a.pool.halted) cards.push(["session", <AgentPermissions key="session" agent={a.label} ticker={ticker(a.label)} base={live} />]);
-  cards.push(["charter", <CharterCard key="charter" a={a} />], ["ens", <EnsCard key="ens" a={a} />], ["roles", <TreasuryCard key="roles" a={a} names={names} />]);
+  cards.push(["charter", <CharterCard key="charter" a={a} />], ["ens", <EnsCard key="ens" a={a} />]);
 
   return (
     <>
@@ -301,14 +304,16 @@ export default async function AgentPage({ params }: Props) {
             <section className="vm-panel vm-anim-block vm-anim-d4 vm-order-feed">
               <div className="vm-panel-head">
                 <h2 className="vm-panel-title">Trades and refusals</h2>
-                {refusedCount ? <span className="vm-panel-meta vm-val-red">{refusedCount} refused on-chain</span> : null}
+                {refusedCount ? <span className="vm-panel-meta">{refusedCount} refused on-chain</span> : null}
               </div>
               {tradeList.length ? <ul className="vm-feed-list">{tradeList.map((t) => <TradeRow key={t.id + t.status} t={t} showAgent={false} />)}</ul> : <div className="vm-empty-holdings">No trades yet.</div>}
             </section>
 
             <Strategy a={a} delay={5} />
+            <div className="vm-order-proofs vm-anim-block vm-anim-d5"><EnsChecks a={a} /></div>
+            <div className="vm-order-roles vm-anim-block vm-anim-d5"><TreasuryCard a={a} names={names} /></div>
           </div>
-          <Rail label={isDelisted(a.status) ? "Charter, ENS name and roles" : "Trade and charter controls"} cards={cards} />
+          <Rail label={isDelisted(a.status) ? "Charter and ENS name" : "Trade and charter controls"} cards={cards} />
         </div>
       </div>
     </>
