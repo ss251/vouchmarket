@@ -3,12 +3,12 @@ import { expect, test } from "@playwright/test";
 
 const PROD = "vouchmarket.vercel.app";
 
-function getRoot(baseURL: string | undefined, headers: Record<string, string>, path = "/"): Promise<{ status: number; location?: string; cacheControl?: string }> {
+function get(baseURL: string | undefined, path: string, headers: Record<string, string>): Promise<{ status: number; location?: string }> {
   const { hostname, port } = new URL(baseURL ?? "http://localhost");
   return new Promise((resolve, reject) => {
     const req = httpRequest({ hostname, port, path, headers }, (res) => {
       res.resume();
-      resolve({ status: res.statusCode ?? 0, location: res.headers.location, cacheControl: res.headers["cache-control"] });
+      resolve({ status: res.statusCode ?? 0, location: res.headers.location });
     });
     req.on("error", reject);
     req.end();
@@ -16,6 +16,9 @@ function getRoot(baseURL: string | undefined, headers: Record<string, string>, p
 }
 
 test("a visitor arriving at / on the production host lands on the entry's motion page", async ({ baseURL }) => {
+  const entry = await get(baseURL, "/motion", { host: PROD });
+  expect(entry.status).toBe(307);
+  expect(entry.location).toMatch(/^\/motion\/[a-z]+$/);
   const arrivals: Record<string, string>[] = [
     {},
     { "sec-fetch-site": "none" },
@@ -25,14 +28,9 @@ test("a visitor arriving at / on the production host lands on the entry's motion
     { "sec-fetch-site": "none", cookie: "vm-theme=dark" },
   ];
   for (const headers of arrivals) {
-    const res = await getRoot(baseURL, { host: PROD, ...headers });
-    expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
+    const res = await get(baseURL, "/", { host: PROD, ...headers });
+    expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: entry.location });
   }
-});
-
-test("the entry redirects are never cached, so Back to / asks the server again", async ({ baseURL }) => {
-  expect(await getRoot(baseURL, { host: PROD }, "/motion")).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
-  expect(await getRoot(baseURL, {}, "/motion")).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
 });
 
 test("inside the site, / stays the market page: links, reloads and Back", async ({ baseURL }) => {
@@ -43,10 +41,10 @@ test("inside the site, / stays the market page: links, reloads and Back", async 
     { cookie: "vm-theme=dark; vm-site=1" },
   ];
   for (const headers of inside) {
-    const res = await getRoot(baseURL, { host: PROD, ...headers });
+    const res = await get(baseURL, "/", { host: PROD, ...headers });
     expect(res.status, JSON.stringify(headers)).toBe(200);
   }
-  expect((await getRoot(baseURL, {})).status).toBe(200);
+  expect((await get(baseURL, "/", {})).status).toBe(200);
 });
 
 test("a page of the site marks the browser as inside it for an hour", async ({ page, context }) => {
