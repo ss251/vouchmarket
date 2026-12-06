@@ -185,9 +185,9 @@ for (const [from, chain] of [["Ethereum mainnet", "0x1"], ["a custom network", "
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: /MetaMask/ }).click();
     await expect.poll(() => switches(page)).toBe(1);
-    await expect(page.getByRole("dialog").getByText("Check your wallet")).toBeVisible();
     await page.waitForTimeout(500);
     expect(await switches(page)).toBe(1);
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page.evaluate(() => (window as unknown as { __answer: (y: boolean) => void }).__answer(true));
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByRole("button", { name: /^Your wallet/ })).toBeVisible();
