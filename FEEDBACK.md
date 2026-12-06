@@ -1,6 +1,6 @@
 # Uniswap developer feedback
 
-What we hit while building VouchMarket on Uniswap, written down on 4 and 5 Dec 2026. The contracts are described in the [README](README.md#contracts).
+What we hit while building VouchMarket on Uniswap, written down on 4 Dec 2026 (UTC). The contracts are described in the [README](README.md#contracts).
 
 What we use: the Liquidity Launchpad on Sepolia (LiquidityLauncher, LBPStrategy v3.3.0, the Continuous Clearing Auction v2.1.0) for every agent's IPO; the v4 PoolManager, PositionManager, V4Quoter, StateView and Universal Router; Permit2; and two v4 hooks of our own, one on the share pools and one on the test-stock pools. We have a Uniswap Developer Platform key (free tier) and tried the Trading API against our pools; it does not route them, so share trades are quoted and built against v4 directly (below).
 
