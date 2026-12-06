@@ -401,6 +401,20 @@ test("on a phone narrower than 375 px an address in a revert string shows its tw
   }
 });
 
+test("the site has an icon: every page names one, and /favicon.ico answers a browser that asks unprompted", async ({ page, request }) => {
+  await page.goto("/safety");
+  const named = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((link) => ({ rel: link.getAttribute("rel"), href: (link as HTMLLinkElement).href })));
+  expect(named.map((icon) => icon.rel).sort()).toEqual(["apple-touch-icon", "icon", "icon"]);
+  for (const icon of named) {
+    const got = await request.get(icon.href);
+    expect(got.status(), icon.href).toBe(200);
+    expect(got.headers()["content-type"], icon.href).toMatch(/^image\//);
+  }
+  const ico = await request.get("/favicon.ico");
+  expect(ico.status()).toBe(200);
+  expect([...(await ico.body()).subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+});
+
 test("the ENS links and an address ease their colour under the pointer, as every other link does", async ({ page }) => {
   await page.goto("/agents/ai-bull");
   const eases = (el: Element) => { const style = getComputedStyle(el); return `${style.transitionProperty} ${style.transitionDuration}`; };
