@@ -81,3 +81,59 @@ export const announcedWallets = `
   window.addEventListener("eip6963:requestProvider", announce);
   announce();
 `;
+
+// MetaMask as it behaves off Sepolia: it announces itself over EIP-6963 next to a second wallet, starts on `chain`, emits
+// accountsChanged as soon as the site is trusted, keeps a network switch open until the test answers it
+// (window.__answer(true | false)), refuses a second request while one is open with -32002, and refuses
+// wallet_addEthereumChain for its built-in Sepolia. Requests land in window.__calls.
+export function metaMaskOffSepolia(chain: string): string {
+  return `
+  window.__calls = [];
+  const listeners = {};
+  const emit = (name, value) => (listeners[name] || []).forEach((f) => f(value));
+  const fail = (code, message) => Object.assign(new Error(message), { code });
+  let chainId = ${JSON.stringify(chain)};
+  let trusted = false;
+  let open = null;
+  window.__answer = (yes) => {
+    const o = open;
+    open = null;
+    if (!o) return;
+    if (!yes) return o.reject(fail(4001, "User rejected the request."));
+    chainId = "0xaa36a7";
+    o.resolve(null);
+    emit("chainChanged", chainId);
+  };
+  const provider = {
+    isMetaMask: true,
+    request: async ({ method, params }) => {
+      window.__calls.push({ method, params });
+      if (method === "eth_accounts") return trusted ? ["${BETA}"] : [];
+      if (method === "eth_requestAccounts" || method === "wallet_requestPermissions") {
+        trusted = true;
+        setTimeout(() => emit("accountsChanged", ["${BETA}"]), 0);
+        return method === "eth_requestAccounts" ? ["${BETA}"] : [{ parentCapability: "eth_accounts", caveats: [{ type: "restrictReturnedAccounts", value: ["${BETA}"] }] }];
+      }
+      if (method === "eth_chainId") return chainId;
+      if (method === "wallet_switchEthereumChain") {
+        if (open) throw fail(-32002, "Request of type 'wallet_switchEthereumChain' already pending for origin. Please wait.");
+        if (params[0].chainId === chainId) return null;
+        return new Promise((resolve, reject) => { open = { resolve, reject }; });
+      }
+      if (method === "wallet_addEthereumChain") throw fail(-32602, "May not specify default MetaMask chain.");
+      throw fail(4200, "unsupported " + method);
+    },
+    on: (name, f) => { (listeners[name] = listeners[name] || []).push(f); },
+    removeListener: (name, f) => { listeners[name] = (listeners[name] || []).filter((g) => g !== f); },
+  };
+  const icon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24' rx='6'/%3E%3C/svg%3E";
+  const other = { request: async ({ method }) => { if (method === "eth_accounts") return []; throw fail(4200, "unsupported " + method); }, on: () => {}, removeListener: () => {} };
+  const wallets = [
+    Object.freeze({ info: { uuid: crypto.randomUUID(), name: "MetaMask", icon, rdns: "io.metamask" }, provider }),
+    Object.freeze({ info: { uuid: crypto.randomUUID(), name: "Alpha Wallet", icon, rdns: "com.example.alpha" }, provider: other }),
+  ];
+  const announce = () => wallets.forEach((detail) => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail })));
+  window.addEventListener("eip6963:requestProvider", announce);
+  announce();
+`;
+}
