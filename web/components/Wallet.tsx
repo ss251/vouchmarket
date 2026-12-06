@@ -25,6 +25,7 @@ export function WalletButton() {
   if (account) {
     return (
       <button type="button" onClick={() => window.dispatchEvent(new Event("vm-wallet-account"))} title={account} aria-label={`Your wallet ${name ?? account}`} className="vm-wallet-btn vm-connected vm-mono min-w-0 max-w-[16rem]">
+        <span className="vm-chip-sphere" aria-hidden />
         <span className="truncate">{name ?? shortHex(account)}</span>
       </button>
     );
