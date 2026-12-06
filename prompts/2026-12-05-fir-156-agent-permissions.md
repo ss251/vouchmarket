@@ -31,7 +31,6 @@ Other threads change the same repo in parallel, so stay in your lane. On a share
 
 How you work:
 - You run on Opus 5.5 at xhigh. You may run up to 2 subagents at a time, on Opus 5.5 at xhigh. Use Fable only for a genuinely complex decision.
-- Keep Claude use proportionate: the weekly plan is shared and resets Sun 03:30 IST.
 - Never print secrets or commit them. Keys arrive as environment variables. If one you need is missing, report it to capy1 at once and keep building everything that doesn't depend on it.
 - Open your PR to ss251/vouchmarket main with gh. Never merge it yourself.
 
