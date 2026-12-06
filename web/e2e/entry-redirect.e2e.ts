@@ -3,12 +3,12 @@ import { expect, test } from "@playwright/test";
 
 const PROD = "vouchmarket.vercel.app";
 
-function getRoot(baseURL: string | undefined, headers: Record<string, string>): Promise<{ status: number; location?: string }> {
+function getRoot(baseURL: string | undefined, headers: Record<string, string>, path = "/"): Promise<{ status: number; location?: string; cacheControl?: string }> {
   const { hostname, port } = new URL(baseURL ?? "http://localhost");
   return new Promise((resolve, reject) => {
-    const req = httpRequest({ hostname, port, path: "/", headers }, (res) => {
+    const req = httpRequest({ hostname, port, path, headers }, (res) => {
       res.resume();
-      resolve({ status: res.statusCode ?? 0, location: res.headers.location });
+      resolve({ status: res.statusCode ?? 0, location: res.headers.location, cacheControl: res.headers["cache-control"] });
     });
     req.on("error", reject);
     req.end();
@@ -26,8 +26,13 @@ test("a visitor arriving at / on the production host lands on the entry's motion
   ];
   for (const headers of arrivals) {
     const res = await getRoot(baseURL, { host: PROD, ...headers });
-    expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: "/motion/directed" });
+    expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
   }
+});
+
+test("the entry redirects are never cached, so Back to / asks the server again", async ({ baseURL }) => {
+  expect(await getRoot(baseURL, { host: PROD }, "/motion")).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
+  expect(await getRoot(baseURL, {}, "/motion")).toEqual({ status: 307, location: "/motion/directed", cacheControl: "no-store" });
 });
 
 test("inside the site, / stays the market page: links, reloads and Back", async ({ baseURL }) => {
