@@ -28,9 +28,9 @@ export function ApprovalActions({ id, base }: { id: string; base: string }) {
   const busy = state.kind === "busy";
   return (
     <div>
-      <div className="flex gap-2">
-        <button type="button" disabled={busy} onClick={() => decide("approve")} className="h-10 flex-1 rounded-full bg-accent text-[14px] font-semibold text-accent-ink disabled:opacity-40">{busy ? state.step : "Approve"}</button>
-        <button type="button" disabled={busy} onClick={() => decide("deny")} className="h-10 flex-1 rounded-full border border-line text-[14px] font-semibold disabled:opacity-40">Deny</button>
+      <div className="vm-approval-actions">
+        <button type="button" disabled={busy} onClick={() => decide("approve")} className="vm-primary-btn">{busy ? state.step : "Approve"}</button>
+        <button type="button" disabled={busy} onClick={() => decide("deny")} className="vm-secondary-btn">Deny</button>
       </div>
       <TxResult state={state} />
     </div>

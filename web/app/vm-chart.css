@@ -1,0 +1,307 @@
+/* The agent chart, ported from the Juice frames: agent-b for a live agent, delisted for a delisted one. */
+
+/* ── CHART BLOCK: the frames' rules. Where the two frames differ, agent-b's value is kept. The two rules the frame
+   animated with layout or script (the indicator's width, the lines' stroke-dashoffset) are replaced further down. ── */
+.vm-mono {
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+}
+
+.vm-val-lime { color: var(--lime); }
+.vm-val-red { color: var(--red-refusal); }
+.vm-val-muted { color: var(--ink-muted); }
+
+.vm-chart-panel {
+background: var(--bg-card);
+border: 1px solid var(--border);
+padding: 20px;
+}
+
+.vm-chart-top {
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+gap: 16px;
+flex-wrap: wrap;
+margin-bottom: 16px;
+}
+
+.vm-headline-price {
+font-size: 34px;
+line-height: 38px;
+font-weight: 500;
+letter-spacing: -1px;
+color: var(--ink-primary);
+}
+
+.vm-headline-sub {
+margin-top: 6px;
+display: flex;
+align-items: center;
+gap: 14px;
+flex-wrap: wrap;
+font-size: 13px;
+}
+
+.vm-range-tabs {
+position: relative;
+display: inline-flex;
+background: var(--bg-deep);
+border: 1px solid var(--border);
+padding: 2px;
+}
+
+.vm-range-indicator {
+position: absolute;
+top: 2px;
+bottom: 2px;
+left: 2px;
+background: var(--lime);
+z-index: 1;
+}
+
+.vm-range-tab {
+position: relative;
+z-index: 2;
+padding: 5px 12px;
+font-family: var(--font-mono);
+font-size: 11.5px;
+color: var(--ink-muted);
+transition: color 160ms ease;
+}
+
+.vm-range-tab.vm-active {
+color: #030003;
+font-weight: 500;
+}
+
+.vm-chart-legend {
+display: flex;
+align-items: center;
+gap: 18px;
+flex-wrap: wrap;
+padding-bottom: 14px;
+border-bottom: 1px solid var(--border-inner);
+margin-bottom: 14px;
+font-size: 12px;
+color: var(--ink-muted);
+}
+
+.vm-legend-item {
+display: inline-flex;
+align-items: center;
+gap: 7px;
+}
+
+.vm-swatch {
+width: 14px;
+height: 2px;
+display: inline-block;
+}
+
+.vm-swatch-dashed {
+width: 14px;
+height: 0;
+border-top: 2px dashed var(--ink-muted);
+display: inline-block;
+}
+
+.vm-swatch-dashed-red {
+width: 14px;
+height: 0;
+border-top: 2px dashed var(--red-refusal);
+display: inline-block;
+}
+
+.vm-chart-readout {
+min-height: 20px;
+margin-bottom: 8px;
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+flex-wrap: wrap;
+font-family: var(--font-mono);
+font-size: 11.5px;
+color: var(--ink-muted);
+}
+
+.vm-chart-svg-wrap {
+position: relative;
+width: 100%;
+}
+
+.vm-chart-svg {
+width: 100%;
+height: auto;
+display: block;
+overflow: visible;
+cursor: crosshair;
+}
+
+/* Single red pulse when the Delisted marker lands */
+@keyframes vm-delistPulse {
+0% {
+  transform: scale(1);
+  opacity: 0.9;
+}
+100% {
+  transform: scale(3.6);
+  opacity: 0;
+}
+}
+
+.vm-delist-pulse-ring {
+transform-box: fill-box;
+transform-origin: center;
+animation: vm-delistPulse 850ms cubic-bezier(0.22, 1, 0.36, 1) 580ms 1 forwards;
+opacity: 0;
+}
+
+@keyframes vm-markerAppear {
+from { opacity: 0; }
+to { opacity: 1; }
+}
+
+.vm-delist-marker-group {
+animation: vm-markerAppear 220ms ease 540ms both;
+}
+
+@media (max-width: 640px) {
+.vm-headline-price {
+  font-size: 28px;
+  line-height: 32px;
+}
+}
+
+/* ── WHAT THE PORT ADDS ──
+   Scoped under .vm-chart-panel so these win over the frame's copies of the same classes in vm.css, whichever loads last. */
+.vm-chart-panel {
+--vm-chart-accent: var(--lime);
+--vm-chart-chip: #18060a;
+}
+
+/* A nine-digit figure wraps inside the panel instead of pushing through its edge. */
+.vm-chart-panel .vm-chart-top > div:first-child { min-width: 0; }
+.vm-chart-panel .vm-headline-price { overflow-wrap: anywhere; }
+
+.vm-chart-panel .vm-chart-ink { color: var(--ink-primary); }
+.vm-chart-panel .vm-chart-accent { color: var(--vm-chart-accent); }
+
+/* The frame measured the active tab and animated the indicator's width. Here one fixed box is moved and stretched with
+   transform alone. Until it has been measured (no JavaScript yet, or none at all) the active tab carries the fill itself. */
+.vm-chart-panel .vm-range-indicator {
+width: 40px;
+background: var(--vm-chart-accent);
+transform-origin: 0 50%;
+transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+opacity: 0;
+}
+.vm-chart-panel .vm-range-tabs[data-placed] .vm-range-indicator { opacity: 1; }
+.vm-chart-panel .vm-range-tabs:not([data-placed]) .vm-range-tab.vm-active { background: var(--vm-chart-accent); }
+
+.vm-chart-panel .vm-range-tab {
+background: none;
+border: 0;
+cursor: pointer;
+}
+
+/* The frame swapped the readout's text on hover, and a readout that wraps moved the chart under the pointer. Here the
+   resting line and the hovered point share one grid cell, so the row keeps the taller one's height. */
+.vm-chart-panel .vm-chart-readout {
+display: grid;
+grid-template-columns: minmax(0, 1fr);
+align-items: start;
+}
+.vm-chart-panel .vm-chart-readout-state {
+grid-area: 1 / 1;
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+flex-wrap: wrap;
+}
+.vm-chart-panel .vm-chart-readout-state[data-off] { visibility: hidden; }
+
+/* A phone cannot hover. Where the pointer is coarse the readout names touch, which works: press, then drag sideways. */
+.vm-chart-panel .vm-hint-coarse { display: none; }
+@media (pointer: coarse) {
+.vm-chart-panel .vm-hint-fine { display: none; }
+.vm-chart-panel .vm-hint-coarse { display: inline; }
+}
+
+/* The chart is drawn twice from the same functions and one drawing is shown. The frame scaled its single drawing down
+   to the phone, which left every label about four pixels tall. The narrow drawing is laid out in fewer units, so its
+   text is read at its own size. The chart's own width picks, in CSS alone: nothing is measured, so nothing moves when
+   the page hydrates. Below 570px the wide drawing's small text would fall under ten pixels. */
+.vm-chart-panel .vm-chart-svg-wrap { touch-action: pan-y; container-type: inline-size; }
+.vm-chart-panel .vm-chart-draw-narrow { display: none; }
+@container (max-width: 569.98px) {
+.vm-chart-panel .vm-chart-draw-wide { display: none; }
+.vm-chart-panel .vm-chart-draw-narrow { display: block; }
+}
+.vm-chart-panel .vm-chart-svg text {
+font-family: var(--font-mono);
+font-size: 10.5px;
+fill: var(--ink-muted);
+}
+.vm-chart-panel .vm-chart-svg .vm-chart-red { fill: var(--red-refusal); }
+.vm-chart-panel .vm-chart-svg .vm-chart-halo { paint-order: stroke; stroke: var(--bg-card); stroke-width: 3px; stroke-linejoin: round; }
+.vm-chart-panel .vm-chart-svg .vm-chart-small { font-size: 10.5px; }
+
+.vm-chart-grid { stroke: var(--border-inner); stroke-width: 1; }
+.vm-chart-divider { stroke: var(--border); stroke-width: 1; }
+.vm-chart-ipo { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.65; }
+.vm-chart-floor { stroke: var(--red-refusal); stroke-width: 1.3; stroke-dasharray: 5 4; opacity: 0.9; }
+.vm-chart-spy { fill: none; stroke: var(--ink-muted); stroke-width: 1.6; stroke-linejoin: round; }
+.vm-chart-nav { fill: none; stroke: var(--ink-primary); stroke-width: 2; stroke-linejoin: round; }
+.vm-chart-price { fill: none; stroke: var(--vm-chart-accent); stroke-width: 2.2; }
+.vm-chart-halt { stroke: var(--red-refusal); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.vm-chart-chip { fill: var(--vm-chart-chip); stroke: var(--red-refusal); stroke-width: 1; }
+.vm-chart-delist-dot { fill: var(--red-refusal); stroke: var(--bg-page); stroke-width: 1.5; }
+.vm-delist-pulse-ring { fill: none; stroke: var(--red-refusal); stroke-width: 2; }
+
+/* The crosshair is moved by transform from one animation frame per pointer move; it does not ease, because it is a reading. */
+.vm-chart-crosshair { opacity: 0; pointer-events: none; }
+.vm-chart-crosshair line { stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 3 3; }
+.vm-chart-dot-nav { fill: var(--ink-primary); }
+.vm-chart-dot-spy { fill: var(--ink-muted); }
+.vm-chart-dot-price { fill: var(--vm-chart-accent); }
+
+/* The frame drew each line in by measuring it in JavaScript and easing stroke-dashoffset. This is the same left-to-right
+   draw as a clip, in CSS alone: it starts with the first paint and the lines' resting state is the drawn one. The
+   view-box reference box sits at the user-space origin whatever the viewBox's own y, so the clip is left open above
+   and below: the lower panel's viewBox starts at y 206, and a clip without that room hides its line until the end. */
+@keyframes vm-chartDraw {
+from { clip-path: inset(-1000px 100% -1000px 0) view-box; }
+to { clip-path: inset(-1000px 0 -1000px 0) view-box; }
+}
+
+.vm-chart-line-anim {
+animation: vm-chartDraw 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vm-chart-empty {
+min-height: 260px;
+display: flex;
+align-items: center;
+justify-content: center;
+font-size: 14px;
+color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+.vm-chart-panel,
+.vm-chart-panel *,
+.vm-chart-panel *::before,
+.vm-chart-panel *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+.vm-delist-marker-group {
+  opacity: 1 !important;
+}
+.vm-delist-pulse-ring {
+  display: none;
+}
+}

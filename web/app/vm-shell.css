@@ -1,0 +1,207 @@
+/* What the frames do not draw but every page needs: the page gutter, a phone nav, and the older components' primitives
+   (section heads, pills, stats) in the same system. */
+.vm-page {
+  padding-top: 28px;
+  padding-bottom: 64px;
+  min-height: calc(100dvh - var(--header-h) - 110px);
+}
+
+.vm-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+.vm-header-wrap .vm-site-header {
+  position: static;
+}
+.vm-nav-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .vm-nav-phone {
+    display: block;
+    padding: 0 14px;
+    background: rgba(3, 0, 3, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-inner);
+  }
+  .vm-nav-phone .vm-nav-links {
+    display: flex;
+    gap: 22px;
+    height: 40px;
+  }
+  .vm-nav-phone .vm-nav-links a {
+    padding: 10px 0;
+  }
+  .vm-nav-phone .vm-nav-links a.vm-active::after {
+    bottom: 0;
+  }
+}
+
+/* The sphere takes its agent's colour from --hue. */
+.vm-agent-sphere {
+  display: inline-block;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, var(--hue, var(--lime)) 32%, color-mix(in srgb, var(--hue, var(--lime)) 40%, #000) 75%, color-mix(in srgb, var(--hue, var(--lime)) 8%, #000) 100%);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--hue, var(--lime)) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hue, var(--lime)) 45%, transparent);
+}
+
+.vm-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.vm-section-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.vm-section-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.vm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-bright);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+.vm-pill-up,
+.vm-pill-live {
+  background: var(--lime-soft);
+  border-color: rgba(183, 255, 80, 0.4);
+  color: var(--lime);
+}
+.vm-pill-down,
+.vm-pill-guard {
+  background: var(--red-soft);
+  border-color: rgba(255, 92, 108, 0.45);
+  color: var(--red-refusal);
+}
+.vm-pill-held {
+  background: var(--amber-soft);
+  border-color: rgba(242, 182, 92, 0.45);
+  color: var(--amber);
+}
+
+.vm-footer-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+
+/* The small chip that says the page is reading the chain live. */
+.vm-live-chip {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  background: rgba(6, 3, 6, 0.92);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+@media (min-width: 640px) {
+  .vm-live-chip {
+    display: inline-flex;
+  }
+}
+.vm-live-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.vm-live-chip[data-live="stream"] .vm-live-chip-dot,
+.vm-live-chip[data-live="polling"] .vm-live-chip-dot {
+  background: var(--lime);
+  animation: vm-pulseDot 2s ease-in-out infinite;
+}
+
+/* The frames give their head and workspace the page's own top and bottom gutter; here the page has them already. */
+.vm-page > .vm-agent-head,
+.vm-page > .vm-page-head {
+  padding-top: 0;
+}
+.vm-page .vm-workspace {
+  padding-bottom: 0;
+}
+.vm-rail-head h2 {
+  font: inherit;
+}
+
+/* A page's head when it has no agent sphere: the title, a status pill beside it and one paragraph. */
+.vm-page-head {
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--border-inner);
+}
+.vm-page-head .vm-back-link {
+  margin-bottom: 14px;
+}
+.vm-page-h1 {
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+.vm-page-head .vm-head-desc {
+  color: var(--ink-muted);
+  max-width: 720px;
+}
+.vm-page-eyebrow {
+  display: block;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.vm-section {
+  margin-top: 32px;
+}
+/* A button that sits in a row keeps its own width. */
+.vm-btn-inline {
+  width: auto;
+  padding-left: 18px;
+  padding-right: 18px;
+  white-space: nowrap;
+}
+.vm-primary-btn:disabled,
+.vm-secondary-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .vm-page-h1 {
+    font-size: 26px;
+    line-height: 30px;
+  }
+}

@@ -125,8 +125,14 @@ function withState(path: string, body: { data: unknown }): unknown {
   if (url.pathname === "/v1/events") {
     const types = url.searchParams.get("types")?.split(",");
     const after = Number(url.searchParams.get("after") ?? 0);
-    const mine = state.emitted.filter((e) => e.seq > after && (!types || types.includes(e.type)));
-    const events = [...(data.events as MarketEvent[]), ...mine];
+    // The fixtures' clock moves with every request, so an emitted delisting takes the trigger time this response
+    // serves for the same agent: it is the same delisting, and a later second must not turn it into a second one.
+    const served = data.events as MarketEvent[];
+    const triggeredAt = new Map(served.flatMap((e) => (e.type === "delisting" ? [[e.agent, e.data.triggeredAt] as const] : [])));
+    const mine = state.emitted
+      .filter((e) => e.seq > after && (!types || types.includes(e.type)))
+      .map((e) => (e.type === "delisting" && triggeredAt.has(e.agent) ? { ...e, data: { ...e.data, triggeredAt: triggeredAt.get(e.agent)! } } : e));
+    const events = [...served, ...mine];
     return { ...body, data: { events, last: Math.max(data.last as number, ...state.emitted.map((e) => e.seq)) } };
   }
   if (state.claimable && url.pathname.toLowerCase() === `/v1/portfolio/${DEMO_HOLDER.toLowerCase()}`) {

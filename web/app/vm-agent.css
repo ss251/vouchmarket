@@ -1,0 +1,595 @@
+/* The agent page beyond web/app/vm.css: the classes the Juice delisted frame adds (designs.tryjuice.ai "delisted"),
+   the home frame's feed agent, and the parts of today's page the frames do not draw, dressed in the same
+   components. Classes carry the vm- prefix. */
+
+/* ── FIT TO THE SHELL: vm-page already gives 28px above the head and 64px under the grid ── */
+.vm-agent-head.vm-in-page { padding-top: 0; }
+.vm-workspace.vm-in-page { padding-bottom: 0; }
+
+/* ── HEAD (DELISTED FRAME) ── */
+.vm-closed-pill {
+display: inline-flex;
+align-items: center;
+gap: 7px;
+padding: 3px 9px;
+background: var(--red-soft);
+border: 1px solid rgba(255, 92, 108, 0.42);
+font-family: var(--font-mono);
+font-size: 11px;
+letter-spacing: 0.06em;
+text-transform: uppercase;
+color: var(--red-refusal);
+}
+
+.vm-closed-dot {
+width: 6px;
+height: 6px;
+border-radius: 50%;
+background: var(--red-refusal);
+}
+
+.vm-head-ens a {
+color: var(--ink-primary);
+text-decoration: underline;
+text-underline-offset: 3px;
+text-decoration-color: var(--border-bright);
+transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.vm-head-ens a:hover {
+color: var(--lime);
+text-decoration-color: var(--lime);
+}
+
+/* The live frame sets the ENS name as plain muted text; here it stays a link to the ENS app. */
+.vm-head-ens a.vm-head-ens-name {
+color: inherit;
+text-decoration-color: transparent;
+}
+
+.vm-head-ens a.vm-head-ens-name:hover {
+color: var(--lime);
+text-decoration-color: var(--lime);
+}
+
+/* The ENS name and the lineage sentence share the frame's one line while there is room. */
+.vm-head-ens.vm-head-lines {
+display: flex;
+flex-wrap: wrap;
+align-items: baseline;
+gap: 4px 18px;
+}
+
+/* A long name wraps instead of pushing the page sideways; pills in the title row share the frame pill's height. */
+.vm-head-text { min-width: 0; }
+.vm-agent-head.vm-in-page .vm-agent-h1,
+.vm-agent-head.vm-in-page .vm-head-ens { overflow-wrap: anywhere; }
+.vm-head-title-row .vm-pill { line-height: 21px; }
+.vm-closed-pill,
+.vm-listed-pill { white-space: nowrap; }
+
+/* The delisted frame's dimmed red light at the top of the page (its body background). */
+.vm-delisted-page { isolation: isolate; }
+/* The frame of a delisted agent turns the rules' lime bars a dim red. */
+.vm-delisted-page .vm-rules-list li { border-left-color: var(--red-dim); }
+.vm-delisted-page::before {
+content: "";
+position: absolute;
+z-index: -1;
+top: 0;
+left: 0;
+width: 100%;
+height: 480px;
+background-image: radial-gradient(ellipse 65% 320px at 22% 0%, rgba(255, 92, 108, 0.065) 0%, rgba(3, 0, 3, 0) 70%);
+pointer-events: none;
+}
+
+/* ── DELISTED AND PAYING OUT BLOCK (DELISTED FRAME) ── */
+.vm-delist-panel {
+background: var(--bg-card);
+border: 1px solid rgba(255, 92, 108, 0.36);
+}
+
+.vm-delist-head {
+padding: 16px 20px;
+border-bottom: 1px solid var(--border-inner);
+background: rgba(255, 92, 108, 0.045);
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+gap: 16px;
+flex-wrap: wrap;
+}
+
+.vm-delist-title {
+font-size: 17px;
+font-weight: 600;
+letter-spacing: -0.3px;
+color: var(--ink-primary);
+display: inline-flex;
+align-items: center;
+gap: 8px;
+}
+
+.vm-delist-lead {
+margin-top: 4px;
+font-size: 13.5px;
+color: var(--ink-muted);
+}
+
+.vm-delist-stats {
+display: grid;
+grid-template-columns: repeat(4, minmax(0, 1fr));
+gap: 1px;
+background: var(--border-inner);
+border-bottom: 1px solid var(--border-inner);
+}
+
+.vm-delist-stat {
+background: var(--bg-card);
+padding: 14px 18px;
+}
+
+.vm-delist-body {
+padding: 18px 20px 20px;
+display: flex;
+flex-direction: column;
+gap: 18px;
+}
+
+.vm-timeline {
+list-style: none;
+display: flex;
+flex-direction: column;
+gap: 0;
+border: 1px solid var(--border-inner);
+background: var(--bg-deep);
+}
+
+.vm-timeline-step {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+padding: 11px 14px;
+border-bottom: 1px solid var(--border-inner);
+transition: background-color 140ms ease;
+}
+
+.vm-timeline-step:last-child {
+border-bottom: none;
+}
+
+.vm-timeline-step:hover {
+background: var(--bg-surface);
+}
+
+.vm-step-left {
+display: inline-flex;
+align-items: center;
+gap: 10px;
+font-size: 13px;
+color: var(--ink-primary);
+}
+
+.vm-step-check {
+width: 16px;
+height: 16px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border: 1px solid rgba(255, 92, 108, 0.5);
+background: var(--red-soft);
+color: var(--red-refusal);
+font-family: var(--font-mono);
+font-size: 10px;
+flex-shrink: 0;
+}
+
+.vm-step-time {
+font-family: var(--font-mono);
+font-size: 11.5px;
+color: var(--ink-muted);
+white-space: nowrap;
+}
+
+.vm-delist-actions {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 14px;
+flex-wrap: wrap;
+}
+
+.vm-redeem-btn {
+padding: 10px 18px;
+background: var(--red-refusal);
+color: #030003;
+font-weight: 600;
+font-size: 13px;
+transition: opacity 140ms ease, transform 100ms ease;
+}
+
+.vm-redeem-btn:hover { opacity: 0.92; }
+.vm-redeem-btn:active { transform: scale(0.985); }
+
+.vm-redeem-feedback {
+font-family: var(--font-mono);
+font-size: 12px;
+color: var(--ink-muted);
+}
+
+/* ── EMPTY HOLDINGS (DELISTED FRAME) ── */
+.vm-empty-holdings {
+padding: 18px;
+font-size: 13.5px;
+color: var(--ink-muted);
+}
+
+/* ── FEED ROW THAT NAMES ITS AGENT (HOME FRAME) ── */
+.vm-feed-agent {
+display: inline-flex;
+align-items: center;
+gap: 8px;
+font-family: var(--font-mono);
+font-size: 12.5px;
+color: var(--ink-primary);
+}
+
+.vm-feed-right {
+display: inline-flex;
+align-items: center;
+gap: 10px;
+}
+
+.vm-feed-row.vm-has-agent .vm-feed-action,
+.vm-feed-row.vm-has-agent .vm-feed-reason,
+.vm-feed-row.vm-has-agent .vm-feed-note,
+.vm-feed-row.vm-has-agent .vm-feed-revert {
+padding-left: 22px;
+}
+
+/* The home frame's 14px sphere: a tighter glow than the head's. */
+.vm-feed-agent .vm-agent-sphere {
+box-shadow: 0 0 12px color-mix(in srgb, var(--hue, var(--lime)) 35%, transparent);
+border-color: color-mix(in srgb, var(--hue, var(--lime)) 55%, transparent);
+}
+
+.vm-feed-agent a {
+transition: color 140ms ease;
+}
+
+.vm-feed-agent a:hover {
+color: var(--lime);
+}
+
+/* ── WHAT THE FRAMES DO NOT DRAW ── */
+
+/* Delisting steps that have not happened yet, and a busy Redeem button. */
+.vm-step-check.vm-step-pending {
+border-color: var(--border-bright);
+background: transparent;
+}
+
+.vm-redeem-btn:disabled {
+opacity: 0.4;
+cursor: default;
+}
+
+.vm-redeem-btn:disabled:active { transform: none; }
+
+.vm-delist-actions + [role="alert"],
+.vm-delist-actions + [role="status"] {
+margin-top: 12px;
+}
+
+/* The timeline's steps arrive once with the page's load sequence, inside its 700ms. */
+.vm-timeline-step {
+animation: vm-assembleIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.vm-timeline-step:nth-child(1) { animation-delay: 120ms; }
+.vm-timeline-step:nth-child(2) { animation-delay: 160ms; }
+.vm-timeline-step:nth-child(3) { animation-delay: 200ms; }
+.vm-timeline-step:nth-child(4) { animation-delay: 240ms; }
+
+/* Feed rows: a held trade, the charter rule that refused, the revert data, the transaction link, second lines. */
+.vm-feed-list .vm-feed-row { min-width: 0; }
+
+.vm-feed-row.vm-is-held {
+border-left: 2px solid var(--amber);
+background: rgba(242, 182, 92, 0.03);
+}
+
+.vm-feed-badge.vm-held {
+color: var(--amber);
+border-color: rgba(242, 182, 92, 0.4);
+}
+
+.vm-feed-badge { white-space: nowrap; }
+
+.vm-feed-action,
+.vm-feed-reason,
+.vm-feed-note { overflow-wrap: anywhere; }
+
+/* The action and its small print share a line while there is room; the small print drops under it as one piece. */
+.vm-feed-action.vm-has-meta {
+display: flex;
+flex-wrap: wrap;
+align-items: baseline;
+gap: 2px 10px;
+}
+
+.vm-feed-meta {
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+font-size: 11.5px;
+font-weight: 400;
+color: var(--ink-muted);
+}
+
+/* The transaction link sits before the row's time stamp, which keeps the frame's place at the right edge. */
+.vm-feed-tx {
+font-family: var(--font-mono);
+font-size: 11.5px;
+color: var(--ink-muted);
+white-space: nowrap;
+text-underline-offset: 3px;
+text-decoration-color: var(--border-bright);
+transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.vm-feed-tx:hover {
+color: var(--lime);
+text-decoration-color: var(--lime);
+}
+
+.vm-feed-rule {
+display: inline-block;
+margin-right: 8px;
+padding: 1px 6px;
+background: var(--red-soft);
+border: 1px solid rgba(255, 92, 108, 0.42);
+font-family: var(--font-mono);
+font-size: 10px;
+line-height: 15px;
+letter-spacing: 0.06em;
+text-transform: uppercase;
+color: var(--red-refusal);
+}
+
+.vm-feed-rule.vm-held {
+background: var(--amber-soft);
+border-color: rgba(242, 182, 92, 0.45);
+color: var(--amber);
+}
+
+.vm-feed-note {
+font-size: 12.5px;
+line-height: 18px;
+color: var(--ink-muted);
+}
+
+.vm-feed-note strong,
+.vm-feed-reason strong {
+font-weight: 500;
+color: var(--ink-primary);
+}
+
+/* The on-chain proof under a refusal: the charter rule that fired, then the revert data, breaking anywhere. */
+/* The rule's tag, then the revert as the chain returned it. On a phone the revert drops under the tag as a whole and
+   breaks after its bracket or a comma, so a number in it stays in one piece. */
+.vm-feed-revert {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 4px 8px;
+font-family: var(--font-mono);
+font-size: 11.5px;
+line-height: 18px;
+color: var(--ink-muted);
+}
+
+.vm-feed-revert .vm-feed-rule {
+margin-right: 0;
+line-height: 12px;
+white-space: nowrap;
+}
+
+.vm-feed-raw {
+min-width: 0;
+overflow-wrap: break-word;
+}
+
+/* A nine-digit figure wraps inside its cell instead of widening it. */
+.vm-stat-cell .vm-stat-val,
+.vm-delist-stat .vm-stat-val { overflow-wrap: anywhere; }
+
+/* Holdings: the return under each value, a cap that differs by stock, long asset names. */
+.vm-value-cell { text-align: right; }
+.vm-holdings-table .vm-asset-name { overflow-wrap: anywhere; }
+.vm-holdings-table td.vm-mono { white-space: nowrap; }
+.vm-weight-of { color: var(--ink-muted); }
+
+/* ── IPO STATES (NO FRAME): THE SAME PANELS, FIGURES, FIELDS AND BUTTON ── */
+.vm-ipo-top {
+padding: 20px;
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+gap: 16px;
+flex-wrap: wrap;
+}
+
+.vm-ipo-clock { text-align: right; }
+
+.vm-ipo-countdown {
+display: block;
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+font-size: 22px;
+line-height: 28px;
+font-weight: 500;
+letter-spacing: -0.5px;
+color: var(--ink-primary);
+}
+
+.vm-ipo-sold {
+padding: 0 20px 20px;
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+
+.vm-ipo-steps {
+list-style: none;
+display: grid;
+grid-template-columns: repeat(3, minmax(0, 1fr));
+gap: 8px;
+}
+
+.vm-ipo-steps li {
+padding: 12px 14px;
+background: var(--bg-surface);
+border: 1px solid var(--border-inner);
+border-left: 2px solid var(--lime);
+font-size: 13px;
+line-height: 19px;
+color: var(--ink-muted);
+}
+
+.vm-ipo-steps strong {
+display: block;
+margin-bottom: 4px;
+font-weight: 500;
+color: var(--ink-primary);
+}
+
+.vm-bid-warn {
+font-size: 12px;
+line-height: 17px;
+color: var(--red-refusal);
+}
+
+.vm-primary-btn:disabled {
+opacity: 0.4;
+cursor: default;
+}
+
+.vm-primary-btn:disabled:active { transform: none; }
+
+/* Demand: one bar a price level, lime where the bid is filling. */
+.vm-demand-bars {
+display: flex;
+align-items: flex-end;
+gap: 6px;
+height: 176px;
+}
+
+.vm-demand-col {
+flex: 1 1 0;
+min-width: 0;
+height: 100%;
+display: flex;
+flex-direction: column;
+justify-content: flex-end;
+}
+
+.vm-demand-val,
+.vm-demand-tick {
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+font-size: 10.5px;
+line-height: 14px;
+text-align: center;
+color: var(--ink-muted);
+white-space: nowrap;
+}
+
+.vm-demand-val { margin-bottom: 4px; }
+
+.vm-demand-bar {
+background: var(--bg-surface);
+border: 1px solid var(--border-bright);
+border-bottom: none;
+}
+
+.vm-demand-bar.vm-filling {
+background: var(--lime);
+border-color: var(--lime);
+}
+
+.vm-demand-axis {
+display: flex;
+gap: 6px;
+margin-top: 6px;
+padding-top: 6px;
+border-top: 1px solid var(--border);
+}
+
+.vm-demand-tick {
+flex: 1 1 0;
+min-width: 0;
+}
+
+.vm-demand-tick.vm-clearing {
+color: var(--lime);
+font-weight: 500;
+}
+
+.vm-demand-note {
+margin-top: 14px;
+font-size: 12.5px;
+line-height: 18px;
+color: var(--ink-muted);
+}
+
+/* ── RESPONSIVE (INCLUDING 390px PHONE) ── */
+@media (max-width: 960px) {
+.vm-delist-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Phone order, beside vm.css's: the delisting block leads; an IPO's blocks take the listed page's places. */
+.vm-order-delist { order: 0; width: 100%; }
+.vm-order-ipo { order: 1; width: 100%; }
+.vm-order-demand { order: 4; width: 100%; }
+.vm-order-how { order: 5; width: 100%; }
+}
+
+@media (max-width: 640px) {
+.vm-timeline-step {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.vm-step-time {
+  padding-left: 26px;
+}
+
+/* A phone's holdings block keeps the frame's one line a figure: the return sits before the value. */
+.vm-value-cell {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 10px;
+}
+
+.vm-holdings-table td:first-child { gap: 12px; }
+.vm-holdings-table td:first-child .vm-asset-name { text-align: right; }
+
+.vm-feed-tx-word { display: none; }
+
+.vm-feed-row.vm-has-agent .vm-feed-action,
+.vm-feed-row.vm-has-agent .vm-feed-reason,
+.vm-feed-row.vm-has-agent .vm-feed-note,
+.vm-feed-row.vm-has-agent .vm-feed-revert {
+  padding-left: 0;
+}
+
+.vm-ipo-clock { text-align: left; }
+.vm-ipo-steps { grid-template-columns: 1fr; }
+.vm-demand-bars,
+.vm-demand-axis { gap: 3px; }
+.vm-demand-val,
+.vm-demand-tick { font-size: 9.5px; }
+}
