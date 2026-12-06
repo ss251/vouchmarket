@@ -84,3 +84,28 @@ A live run on Sepolia used this route. A buyer approved Permit2 ([0x28534a3e…]
 ## Not Uniswap's, but hit while deploying hooks
 
 - Sepolia now charges about 1,560 gas per byte of deployed code and about 110,000 gas per new storage slot, far above Foundry's local estimate, so `forge script` broadcasts need `--gas-estimate-multiplier 900` or they run out of gas. Viem, which asks the node for the estimate, gets it right.
+
+# Bloxchain developer feedback
+
+What we hit using Bloxchain for the agents' treasuries, on Ethereum Sepolia with @bloxchain/sdk 2.0.2 and @bloxchain/contracts 2.0.0 at the official addresses. Our answers to the Bloxchain Builder Feedback Form say the same and are in [`docs/submission/feedback-forms.md`](docs/submission/feedback-forms.md#bloxchain-builder-feedback-form).
+
+Each listed agent's treasury is one BasicAccount shared by the agent (it may only sign charter trades), the sponsor as owner (charter adoption and setup allowances), a relayer that submits and pays gas, and a cold recovery key. The roles and grants are in [`charterPolicy.ts`](packages/governed/src/charterPolicy.ts#L60).
+
+### What worked well
+
+- Allowlisting by target contract and function selector maps directly onto an agent's charter: the agent's role may sign only the settlement's trade and held-trade requests, and no role may sign a transfer.
+- A refused action is a real reverted transaction, so the sponsor's attempted withdrawal and the agent's transfer to a rogue address show up on Etherscan as refusals.
+
+### Friction, with suggestions
+
+1. **Gas on Sepolia.** Minting a BasicAccount clone took about 76.7M gas. Role-configuration batches took 19.7M gas (11 actions), 15.7M (8 actions) and 8.0M (4 actions), and guard-configuration batches 21.2M (13 actions) and 8.4M (9 actions). Each treasury needed a lot of faucet ETH, and batches had to be sized carefully.
+2. **Reading a refusal.** A meta-transaction the policy refuses reverts the outer call, so we replay it at its block to name the account's own error, such as `SignerNotAuthorized` ([`treasury.ts`](packages/governed/src/treasury.ts#L109)). When the outer call succeeds, the inner call's outcome still has to be read from the receipt's events (`readInnerOutcomes`, `assertInnerSuccess`) before the action counts as done.
+
+   Suggestion: return the inner error from the outer call, or document the replay pattern next to the meta-transaction examples.
+3. **Signing.** The meta-transaction digest is signed raw, without the EIP-191 prefix that most wallet signing helpers add by default ([`blox.ts`](packages/governed/src/blox.ts#L60)).
+
+   Suggestion: say so where the SDK's signing helpers are documented.
+4. **No amount thresholds.** Policies decide who may call what, not how much, so per-trade and daily limits live in our own settlement contract ([`CharterSettlement.sol`](contracts/src/CharterSettlement.sol#L367)).
+5. **Locking the setup.** To stop the owner from revoking the settlement's token allowance or approving another spender later, we remove the setup-only approve grants once setup is done ("sealing", [`seal.ts`](packages/governed/src/seal.ts#L29)). But role-configuration batches support only one-shot meta approval with no time-delay path, so the owner can re-grant a removed permission, or grant itself transfer, in one transaction that takes effect at once. [`docs/api.md`](docs/api.md#L312) states that limit instead of claiming the sponsor can never withdraw.
+
+   Suggestion: a time-delayed path for role configuration, or a one-way lock on a grant, would let an account promise that its owner cannot withdraw.
