@@ -1,3 +1,4 @@
+import type { FeedReading } from "@agentic-markets/abis";
 import type { Address, Hex } from "viem";
 import type { AgentStatus, Approval, IpoStatus, Trade, TreasuryRefusal } from "@agentic-markets/api-types";
 
@@ -103,4 +104,6 @@ export interface PricePost {
   price: bigint;
   marketOpen: boolean;
   stale: boolean;
+  /** What the reporter read for the token in the round behind the post, from the transaction's input; null when it carries none. */
+  reading: FeedReading | null;
 }

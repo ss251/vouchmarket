@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { basicAccountAbi } from "@bloxchain/sdk/abi";
 import { SQL } from "bun";
-import { decodeEventLog, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionData, getAddress, namehash, parseAbi, toEventSelector, toFunctionSelector, type Abi, type AbiEvent, type Address, type Hex } from "viem";
+import { concatHex, decodeEventLog, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionData, getAddress, namehash, parseAbi, stringToHex, toEventSelector, toFunctionSelector, type Abi, type AbiEvent, type Address, type Hex } from "viem";
+import { vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { auctionEvents, feedEvents, marketEvents, poolManagerEvents, settlementEvents } from "../src/abi.ts";
 import type { Chain, ChainLog, ChainReceipt, NavSample } from "../src/chain.ts";
 import { loadConfig } from "../src/config.ts";
@@ -104,6 +105,15 @@ const NAV: NavSample[] = [
   nav(115n, null, 510_000_000n),
   nav(116n, null, 515_000_000n),
 ];
+/** The reporter's post behind the PricePosted log at block 103, with what it read appended after the call's arguments. */
+const READING = { robinhood: { priceUsd: "179.950000", kind: "twap-5m", pool: "0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3", time: "2026-12-04T11:40:00.000Z" }, hyperliquid: { priceUsd: "180.040000", time: "2026-12-04T11:40:05.000Z" }, divergenceBps: 5 };
+const FEED_CALLS = [
+  {
+    hash: hash(1032),
+    blockNumber: 103n,
+    input: concatHex([encodeFunctionData({ abi: vouchPriceFeedAbi, functionName: "post", args: [[NVDA], [180_000_000n], BigInt(T0 + 103), true] }), "0x564d5231", stringToHex(JSON.stringify([READING]))]),
+  },
+];
 const RECEIPTS: Record<string, ChainReceipt> = Object.fromEntries(CALLS.map((c) => [c.hash, { status: c.status, blockNumber: c.blockNumber, logs: [] }]));
 
 const decode = (r: LogRow, events: readonly AbiEvent[]): ChainLog | null => {
@@ -141,6 +151,8 @@ function rpcChain(): Chain & { replayed: number } {
     transaction: async (h: Hex) => {
       const call = CALLS.find((c) => c.hash === h);
       if (call) return { from: call.from, to: call.to, input: call.input, blockNumber: call.blockNumber };
+      const feed = FEED_CALLS.find((c) => c.hash === h);
+      if (feed) return { from: lower(SPONSOR), to: FEED, input: feed.input, blockNumber: feed.blockNumber };
       const log = LOGS.find((l) => l.transactionHash === h)!;
       return { from: log.transactionFrom, to: MARKET, input: "0x", blockNumber: log.blockNumber };
     },
@@ -170,6 +182,7 @@ function memoryRows(checkpoint: bigint | null = HEAD): PonderRows & { queries: n
     receipt: async (h: Hex) => RECEIPTS[h] ?? null,
     meta: async () => ({ startBlock: 100n, market: lower(MARKET) }),
     navSamples: async (q: { fromBlock: bigint; toBlock: bigint }) => NAV.filter((n) => inRange(n.blockNumber, q.fromBlock, q.toBlock)),
+    feedCalls: async (q: { fromBlock: bigint; toBlock: bigint }) => FEED_CALLS.filter((c) => inRange(c.blockNumber, q.fromBlock, q.toBlock)),
   };
   return rows;
 }
@@ -200,6 +213,8 @@ describe("the indexer reading Ponder's tables", () => {
     expect(before.events.map((e) => e.type)).toEqual(["fleet", "bid", "trade", "treasury_refused", "trade", "approval", "approval", "agent", "approval", "delisting", "fleet", "agent", "price"]);
     expect(json(after.events)).toBe(json(before.events));
     expect(after.ledgers).toBe(before.ledgers);
+    const price = after.events.find((e) => e.type === "price")!.data as { sources: { robinhood: { priceUsd: string } | null; hyperliquid: { priceUsd: string } | null }; divergenceBps: number | null };
+    expect([price.sources.robinhood?.priceUsd, price.sources.hyperliquid?.priceUsd, price.divergenceBps]).toEqual(["179.950000", "180.040000", 5]);
     const refused = after.events.find((e) => e.type === "treasury_refused")!.data as { refusal: { code: string }; outcome: string };
     expect(refused.outcome).toBe("reverted");
     expect(refused.refusal.code).toBe("signer_not_authorized");

@@ -419,8 +419,11 @@ One test stock as the price reporter sees it.
 `priceUsd` is what the reporter posts on Sepolia. `stale` is true when the two sources differ by more
 than the reporter's margin or a source is too old; charters refuse to trade on a stale price.
 `marketOpen` is the US equity market's state, which picks the band. `pool` is the Sepolia test-stock
-pool the keeper holds at the reported price. `sources.robinhood`, `sources.hyperliquid`, `onChain` and
-`pool` are *nullable*: a source that could not be read, a token not posted yet, a pool not created.
+pool the keeper holds at the reported price. `sources` and `divergenceBps` are what the reporter read in the
+round behind its newest post or stale mark: it appends them to that transaction's input, after the call's
+arguments, as the bytes `VMR1` followed by one JSON reading per token (`packages/abis/src/feedReadings.ts`).
+`sources.robinhood`, `sources.hyperliquid`, `divergenceBps`, `onChain` and `pool` are *nullable*: a source
+that could not be read (or a call that carries no readings), a token not posted yet, a pool not created.
 
 ### 2.8 Ens
 

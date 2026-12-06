@@ -62,6 +62,8 @@ export interface Chain {
   transactionsTo?(addresses: Address[], fromBlock: bigint, toBlock: bigint): Promise<Hex[]>;
   /** Every live listing's NAV samples in the block range, oldest first: the history since listing, from a source that keeps it. Without it the indexer samples its own head each pass, in memory. */
   navSamples?(fromBlock: bigint, toBlock: bigint): Promise<NavSample[]>;
+  /** The input of every transaction that logged a price feed event in the block range, by lower-cased hash, from a source that keeps them. Without it the indexer reads each such transaction. */
+  feedInputs?(fromBlock: bigint, toBlock: bigint): Promise<Map<string, Hex>>;
 }
 
 /** A listing's NAV per share, its share pool's sqrt price and tSPY's feed price, read at one block; null where the read reverted. */
