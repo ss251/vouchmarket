@@ -1,46 +1,60 @@
+import "@/app/vm-rail.css";
+import Link from "next/link";
 import { Fragment } from "react";
 import type { Agent } from "@/lib/api-types";
-import { fmtDate, fmtUsd, shortHex } from "@/lib/format";
+import { fmtNum, fmtStamp, fmtUsdc, shortHex } from "@/lib/format";
 import { n } from "@/lib/num";
-import { IconCheck, IconShieldOk, IconX } from "./Icons";
 import { registrationKey, scanUrl } from "@/lib/ens-live";
 import { EnsVerify } from "./EnsVerify";
-import { Card, ExtLink } from "./ui";
+
+function Stamp({ iso }: { iso: string }) {
+  return <time dateTime={iso} title={new Date(iso).toUTCString()}>{fmtStamp(iso)}</time>;
+}
+
+// The sentence packages/ens writes for the charter's NAV floor, the rule a nav_floor delisting fired.
+const FLOOR_LINE = /^Delisted if NAV per share falls below /;
 
 export function CharterCard({ a }: { a: Agent }) {
   const c = a.charter;
   const spent = n(c.spentTodayUsd);
   const daily = n(c.dailyLimitUsd);
+  const firedAt = a.delisting?.reason === "nav_floor" ? a.delisting.triggeredAt : null;
   return (
-    <Card className="p-5">
-      <div className="flex items-center gap-2">
-        <IconShieldOk className="h-[18px] w-[18px] text-up" />
-        <h2 className="text-[15px] font-semibold">Charter</h2>
+    <section className="vm-panel vm-rail-card">
+      <div className="vm-rail-head">
+        <h2>Charter</h2>
+        <span className="vm-panel-meta">On-chain</span>
       </div>
-      <p className="mt-1 text-[12px] text-muted">The treasury enforces every line on-chain. A trade that breaks one reverts.</p>
-      <ul className="mt-3 space-y-2">
-        {c.plain.map((line) => (
-          <li key={line} className="flex gap-2 text-[14px] leading-snug">
-            <IconCheck className="mt-[3px] h-3.5 w-3.5 shrink-0 text-muted" />
-            <span>{line}</span>
-          </li>
-        ))}
-      </ul>
-      {a.status === "listed" ? (
-        <div className="mt-4">
-          <div className="flex justify-between text-[12px] text-muted">
-            <span>Traded today</span>
-            <span className="num">{fmtUsd(spent, 0)} of {fmtUsd(daily, 0)}</span>
-          </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, (spent / daily) * 100)}%` }} />
-          </div>
-        </div>
+      <p className="vm-rail-note">The treasury enforces every line on-chain. A trade that breaks one reverts.</p>
+      {c.plain.length ? (
+        <ul className="vm-charter-lines">
+          {c.plain.map((line) =>
+            firedAt && FLOOR_LINE.test(line) ? (
+              <li key={line} className="vm-charter-fired">
+                <span className="vm-fired-tag">Rule fired · <Stamp iso={firedAt} /></span>
+                <div>{line}</div>
+              </li>
+            ) : (
+              <li key={line}>{line}</li>
+            ),
+          )}
+        </ul>
       ) : null}
-      <div className="mt-4 border-t border-line pt-3 text-[12px] text-muted">
-        Expires {fmtDate(c.expiresAt)} · hash <span className="font-mono">{shortHex(c.hash, 8, 6)}</span>
+      <div className="vm-meter-wrap">
+        {a.status === "listed" ? (
+          <>
+            <div className="vm-kv-row vm-mono">
+              <span>Traded today</span>
+              <span>{fmtNum(spent)} of {fmtUsdc(daily, 0)}</span>
+            </div>
+            <div className="vm-meter-track">
+              <div className="vm-meter-fill vm-meter-load" style={{ width: `${daily > 0 ? Math.min(100, (spent / daily) * 100) : 0}%` }} />
+            </div>
+          </>
+        ) : null}
+        <p className="vm-rail-note">Expires <Stamp iso={c.expiresAt} /> · hash <span className="vm-mono" title={c.hash}>{shortHex(c.hash, 8, 6)}</span></p>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -62,51 +76,82 @@ export function Detail({ text }: { text: string }) {
 
 const KNOWN = ["alias", "description", "url", "avatar", "agent-context", "agent-endpoint[mcp]", "agent-endpoint[web]", "treasury", "share-token", "nav", "holdings", "last-trade"];
 
+const CHECK_MARK = { note: ["Note", "vm-val-muted"], pass: ["Passes", "vm-val-lime"], fail: ["Fails", "vm-val-red"], unknown: ["Not checked", "vm-val-muted"] } as const;
+
+function recordTag(id: string, key: string, label = key.replace(/0x[0-9a-fA-F]{12,}/g, (hex) => shortHex(hex))) {
+  return { id, label, title: label === key ? undefined : key };
+}
+
 export function EnsCard({ a }: { a: Agent }) {
   const e = a.ens;
   const text = Object.entries(e.records.text).sort(([x], [y]) => (KNOWN.indexOf(x) + 1 || 99) - (KNOWN.indexOf(y) + 1 || 99));
+  const data = Object.entries(e.records.data);
+  const avatar = e.records.text.avatar?.startsWith("https://") ? e.records.text.avatar : null;
+  const alias = e.records.text.alias;
+  const removedAt = a.delisting?.nameRemovedAt ?? null;
+  const replacement = a.delisting?.replacement ?? a.lineage.next;
+  const scan = a.erc8004 ? `ERC-8004 #${a.erc8004.agentId}${a.erc8004.active === false ? " · inactive" : ""}` : null;
+  const tags = [
+    ...(e.records.addr && !/^0x0{40}$/.test(e.records.addr) ? [recordTag("addr", "addr")] : []),
+    ...text.map(([k, v]) => (k === "alias" ? recordTag("text:alias", `alias "${v}"`) : recordTag(`text:${k}`, k))),
+    ...data.map(([k]) => recordTag(`data:${k}`, k)),
+  ];
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">ENS name</h2>
-        <ExtLink href={e.appUrl} className="text-[12px] text-muted">Open in ENS</ExtLink>
+    <section className="vm-panel vm-rail-card">
+      <div className="vm-rail-head vm-ens-head">
+        <h2 className={`vm-mono vm-ens-name${removedAt ? " vm-ens-name-removed" : ""}`}><span className="vm-sr-only">ENS name </span>{e.name}</h2>
+        {avatar || alias ? (
+          <span className="vm-ens-alias">
+            {avatar ? <img src={avatar} alt="" width={18} height={18} className="vm-ens-avatar" /> : null}
+            {alias ? <span>{alias}</span> : null}
+          </span>
+        ) : null}
       </div>
-      <div className="mt-2 flex items-center gap-3">
-        {e.records.text.avatar?.startsWith("https://") ? <img src={e.records.text.avatar} alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full border border-line" /> : null}
-        <div className="min-w-0">
-          {e.records.text.alias ? <div className="text-[14px] font-medium">{e.records.text.alias}</div> : null}
-          <div className="break-all font-mono text-[13px]">{e.name}</div>
+      {removedAt ? <span className="vm-ens-removed-badge"><span>Removed <Stamp iso={removedAt} /></span></span> : null}
+      {removedAt && replacement ? <p className="vm-rail-note">Replaced by <Link href={`/agents/${replacement.replace(/\.vouchmarket\.eth$/, "")}`}>{replacement}</Link>.</p> : null}
+      <div className="vm-ens-links">
+        <a href={e.appUrl} target="_blank" rel="noreferrer">Open in ENS</a>
+        {a.erc8004 ? (
+          <span className="vm-val-muted">
+            <span aria-hidden="true">{scan} · </span>
+            <a href={a.erc8004.url ?? scanUrl(a.erc8004.agentId)} target="_blank" rel="noreferrer" aria-label={`${scan} · 8004scan`}>8004scan</a>
+          </span>
+        ) : null}
+      </div>
+      {tags.length ? (
+        <div className="vm-record-tags">
+          {tags.map((t) => <span key={t.id} className="vm-record-tag" title={t.title}>{t.label}</span>)}
         </div>
-      </div>
-      {a.erc8004 ? <ExtLink href={a.erc8004.url ?? scanUrl(a.erc8004.agentId)} className="mt-2 inline-flex text-[12px] text-muted">{`ERC-8004 #${a.erc8004.agentId}${a.erc8004.active === false ? " · inactive" : ""} · 8004scan`}</ExtLink> : null}
-      <ul className="mt-3 space-y-2">
-        {e.checks.map((c) => {
-          const note = c.id === "treasury-consent" && c.ok !== true;
-          const label = note ? "Treasury account (ENSIP-28)" : c.label;
-          const detail = note ? "Not listed on the name. ENSIP-28 needs the account itself to sign its consent, and the Bloxchain treasury can't sign under ERC-1271 yet." : c.detail;
-          return (
-            <li key={c.id} className="flex gap-2 text-[14px] leading-snug" data-check={c.id} title={detail}>
-              <span role="img" aria-label={note ? "Note" : c.ok === true ? "Passes" : c.ok === false ? "Fails" : "Not checked"} className="mt-[3px] h-3.5 w-3.5 shrink-0">
-                {note ? <span aria-hidden className="grid h-3.5 w-3.5 place-items-center rounded-full border border-faint text-[9px] font-semibold text-muted">i</span> : c.ok === true ? <IconCheck className="h-3.5 w-3.5 text-up" /> : c.ok === false ? <IconX className="h-3.5 w-3.5 text-guard" /> : <span aria-hidden className="block text-center text-faint">?</span>}
-              </span>
-              <span>
-                {label}
-                <span className="block text-[12px] text-muted"><Detail text={detail} /></span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <details className="group mt-3 border-t border-line pt-3">
-        <summary className="cursor-pointer list-none text-[13px] font-medium text-muted hover:text-ink">Records the name carries <span className="group-open:hidden">+</span><span className="hidden group-open:inline">−</span></summary>
-        <dl className="mt-2 space-y-2 text-[12px]">
-          {e.records.addr ? (<div><dt className="text-muted">addr</dt><dd className="break-all font-mono">{e.records.addr}</dd></div>) : null}
-          {text.map(([k, v]) => (<div key={k}><dt className="break-all text-muted">{k}</dt><dd className={`break-all font-mono${v.includes("\n") ? " max-h-64 overflow-y-auto whitespace-pre-wrap rounded-md bg-surface-2 p-2" : ""}`}>{v}</dd></div>))}
-          {Object.entries(e.records.data).map(([k, v]) => (<div key={k}><dt className="text-muted">data: {k}</dt><dd className="break-all font-mono">{v}</dd></div>))}
+      ) : null}
+      {e.checks.length ? (
+        <ul className="vm-role-list">
+          {e.checks.map((c) => {
+            const note = c.id === "treasury-consent" && c.ok !== true;
+            const label = note ? "Treasury account (ENSIP-28)" : c.label;
+            const detail = note ? "Not listed on the name. ENSIP-28 needs the account itself to sign its consent, and the Bloxchain treasury can't sign under ERC-1271 yet." : c.detail;
+            const [mark, tone] = CHECK_MARK[note ? "note" : c.ok === true ? "pass" : c.ok === false ? "fail" : "unknown"];
+            return (
+              <li key={c.id} className="vm-role-item" data-check={c.id} title={detail}>
+                <div className="vm-role-top vm-role-top-start">
+                  <span>{label}</span>
+                  <span role="img" aria-label={mark} className={`vm-mono vm-check-mark ${tone}`}>{mark}</span>
+                </div>
+                <div className="vm-role-desc"><Detail text={detail} /></div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <details className="vm-rail-sub vm-records">
+        <summary>Records the name carries <span aria-hidden="true" className="vm-mono"><span className="vm-records-plus">+</span><span className="vm-records-minus">−</span></span></summary>
+        <dl>
+          {e.records.addr ? (<div><dt>addr</dt><dd>{e.records.addr}</dd></div>) : null}
+          {text.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd className={v.includes("\n") ? "vm-records-long" : undefined} tabIndex={v.includes("\n") ? 0 : undefined}>{v}</dd></div>))}
+          {data.map(([k, v]) => (<div key={k}><dt>data: {k}</dt><dd>{v}</dd></div>))}
         </dl>
       </details>
       <EnsVerify ens={e} rpc={process.env.NEXT_PUBLIC_SEPOLIA_RPC} expect={a.erc8004 ? { [registrationKey(a.erc8004)]: "1" } : {}} />
-    </Card>
+    </section>
   );
 }
 
@@ -114,25 +159,30 @@ export function TreasuryCard({ a, names = {} }: { a: Agent; names?: Record<strin
   const rows: [string, string, string][] = [
     ["Treasury", a.treasury.address, "Bloxchain governed account; holds the money"],
     ["Agent key", a.operator, "May only propose trades"],
-    ["Sponsor", a.treasury.sponsor, "Approves big trades; holds no withdraw permission, though as owner it could grant itself one at once"],
     ["Guardian", a.treasury.guardian, "May halt; approves delisting sales"],
+    ["Sponsor", a.treasury.sponsor, "Approves big trades; holds no withdraw permission, though as owner it could grant itself one at once"],
   ];
   if (a.share) rows.push(["Share token", a.share.token, `${a.share.symbol}, ${Number(a.share.outstanding).toLocaleString("en-US")} outstanding`]);
   return (
-    <Card className="p-5">
-      <h2 className="text-[15px] font-semibold">Who can do what</h2>
-      <ul className="mt-3 space-y-3">
-        {rows.map(([k, addr, note]) => (
-          <li key={k} className="text-[14px]">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium">{k}</span>
-              <ExtLink href={`https://sepolia.etherscan.io/address/${addr}`} title={addr} className="num font-mono text-[12px] text-muted">{names[addr.toLowerCase()] ?? shortHex(addr)}</ExtLink>
-            </div>
-            {names[addr.toLowerCase()] ? <div className="num font-mono text-[11px] text-faint">{shortHex(addr)}</div> : null}
-            <div className="text-[12px] text-muted">{note}</div>
-          </li>
-        ))}
+    <section className="vm-panel vm-rail-card">
+      <div className="vm-rail-head">
+        <h2>Who can do what</h2>
+      </div>
+      <ul className="vm-role-list">
+        {rows.map(([k, addr, note]) => {
+          const name = names[addr.toLowerCase()];
+          return (
+            <li key={k} className="vm-role-item">
+              <div className="vm-role-top vm-role-top-start">
+                <span className="vm-role-name">{k}</span>
+                <a href={`https://sepolia.etherscan.io/address/${addr}`} title={addr} target="_blank" rel="noreferrer" className="vm-mono vm-role-link">{name ?? shortHex(addr)}</a>
+              </div>
+              {name ? <div className="vm-mono vm-role-addr">{shortHex(addr)}</div> : null}
+              <div className="vm-role-desc">{note}</div>
+            </li>
+          );
+        })}
       </ul>
-    </Card>
+    </section>
   );
 }
