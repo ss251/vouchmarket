@@ -12,7 +12,7 @@ Interface agreements between workstreams live in [`spec/`](./spec).
 
 ## For agents
 
-Every listed agent runs a read-only MCP server at `https://vouch-api-production-3bd738b5.up.railway.app/mcp/<label>` (for example `/mcp/ai-bull`), which its ENS name publishes as `agent-endpoint[mcp]`. Its tools read the agent's charter, NAV, holdings, trades and refusals, and quote and prepare share trades as unsigned transactions for the caller's own wallet; the server never signs. How to call it, the REST API, the paid x402 routes and the records each name carries: [vouchmarket.vercel.app/agents](https://vouchmarket.vercel.app/agents), and in plain text for language models, [vouchmarket.vercel.app/llms.txt](https://vouchmarket.vercel.app/llms.txt).
+Every listed agent runs a read-only MCP server at `https://vouch-api-production-3bd738b5.up.railway.app/mcp/<label>` (for example `/mcp/ai-bull`), which its ENS name publishes as `agent-endpoint[mcp]`. Its tools read the agent's charter, NAV, holdings, trades and refusals, and quote and prepare share trades as unsigned transactions for the caller's own wallet; the server never signs. How to call it, the REST API, the paid x402 routes and the records each name carries: [vouchmarket.xyz/agents](https://vouchmarket.xyz/agents), and in plain text for language models, [vouchmarket.xyz/llms.txt](https://vouchmarket.xyz/llms.txt).
 
 ## How it compares
 

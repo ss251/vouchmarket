@@ -7,7 +7,7 @@ import { type Address, erc20Abi, formatEther, formatUnits } from "viem";
 import { useBalance, useConfig, useConnection, useReadContract } from "wagmi";
 import deployments from "../../deployments/sepolia.json";
 import { shortHex } from "@/lib/format";
-import { browserWallets, errorText, registerSheet, rememberDisconnect, settleSheet } from "@/lib/wallet-api";
+import { browserWallets, errorText, registerSheet, rememberDisconnect, settleSheet, switchToSepolia } from "@/lib/wallet-api";
 import { REOWN_PROJECT_ID, loadAppKit, sepolia, walletConfig } from "@/lib/wagmi";
 import "../app/vm-wallet.css";
 
@@ -32,7 +32,8 @@ export function WalletSheet() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
-  const { address } = useConnection();
+  const { address, chainId } = useConnection();
+  const onSepolia = chainId === sepolia.id;
   const wallets = useBrowserWallets();
   const opened = useRef<"connect" | "account">("connect");
   const panel = useRef<HTMLDivElement>(null);
@@ -59,11 +60,11 @@ export function WalletSheet() {
   }, []);
 
   useEffect(() => {
-    if (!address) return;
+    if (!address || !onSepolia) return;
     rememberDisconnect(false);
     settleSheet(address);
     if (opened.current === "connect") setOpen(false);
-  }, [address]);
+  }, [address, onSepolia]);
 
   useEffect(() => {
     if (!open) return;
@@ -77,13 +78,15 @@ export function WalletSheet() {
     setOpen(false);
     setConnecting(null);
     if (!address) settleSheet(new Error("You closed the wallet picker. Nothing was sent."));
+    else if (!onSepolia) settleSheet(new Error("Your wallet is still on another network, so nothing was sent. Connect again and approve the switch to Sepolia."));
   }
 
   async function pick(w: Wallet) {
     setError(null);
     setConnecting(w.id);
     try {
-      await connectWith(walletConfig(), { connector: w.connector, chainId: sepolia.id });
+      if (getConnection(walletConfig()).connector?.uid !== w.connector.uid) await connectWith(walletConfig(), { connector: w.connector });
+      await switchToSepolia();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -123,7 +126,11 @@ export function WalletSheet() {
                 ))}
               </div>
             </div>
-            {REOWN_PROJECT_ID ? <ReownEntries onError={setError} onHide={() => setOpen(false)} onModalClosed={() => !getConnection(walletConfig()).address && settleSheet(new Error("You closed the wallet picker. Nothing was sent."))} /> : null}
+            {REOWN_PROJECT_ID ? <ReownEntries onError={setError} onHide={() => setOpen(false)} onModalClosed={() => {
+              const c = getConnection(walletConfig());
+              if (!c.address) settleSheet(new Error("You closed the wallet picker. Nothing was sent."));
+              else if (c.chainId !== sepolia.id) switchToSepolia().catch((e) => settleSheet(new Error(errorText(e))));
+            }} /> : null}
           </>
         )}
         {error ? <p className="vm-error-msg" role="alert">{error}</p> : null}
@@ -203,6 +210,17 @@ function CopyButton({ text }: { text: string }) {
 }
 
 function AccountPanel({ address, onDone }: { address: Address; onDone: () => void }) {
+  const onSepolia = useConnection().chainId === sepolia.id;
+  const [switching, setSwitching] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  async function toSepolia() {
+    setSwitching({ busy: true });
+    try {
+      await switchToSepolia();
+      setSwitching({ busy: false });
+    } catch (e) {
+      setSwitching({ busy: false, error: errorText(e) });
+    }
+  }
   const eth = useBalance({ address, chainId: sepolia.id });
   const usdc = useReadContract({ address: TUSDC, abi: erc20Abi, functionName: "balanceOf", args: [address], chainId: sepolia.id });
   const [faucet, setFaucet] = useState<{ enabled: boolean; amount?: string } | null>(null);
@@ -231,6 +249,12 @@ function AccountPanel({ address, onDone }: { address: Address; onDone: () => voi
         </span>
         <CopyButton text={address} />
       </div>
+      {onSepolia ? null : (
+        <>
+          <p className="vm-error-msg" role="alert">{switching.error ?? "Your wallet is on another network. VouchMarket trades only on Sepolia."}</p>
+          <button type="button" onClick={toSepolia} disabled={switching.busy} className={`vm-primary-btn ${switching.busy ? "vm-is-busy" : ""}`}>{switching.busy ? "Check your wallet" : "Switch to Sepolia"}</button>
+        </>
+      )}
       <div className="vm-balances-box">
         <div className={`vm-balance-row ${drip.kind === "done" ? "vm-flash" : ""}`}><span className="vm-balance-label">Test USDC</span><span className={`vm-balance-val vm-mono ${usdc.data ? "vm-val-lime" : ""}`}>{usdc.data === undefined ? "—" : Number(formatUnits(usdc.data, 6)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
         <div className="vm-balance-row"><span className="vm-balance-label">Sepolia ETH</span><span className="vm-balance-val vm-mono">{eth.data === undefined ? "—" : Number(formatEther(eth.data.value)).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 5 })}</span></div>

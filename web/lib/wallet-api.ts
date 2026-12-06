@@ -87,12 +87,32 @@ export async function connect(): Promise<string> {
   if (!address) {
     const wallets = await discovered();
     if (!REOWN_PROJECT_ID && wallets.length === 0) throw new Error("No browser wallet found. Install one and switch it to Sepolia.");
-    if (!REOWN_PROJECT_ID && wallets.length === 1) address = (await connectWith(config(), { connector: wallets[0]!, chainId: sepolia.id })).accounts[0];
+    if (!REOWN_PROJECT_ID && wallets.length === 1) address = (await connectWith(config(), { connector: wallets[0]! })).accounts[0];
     else address = await openWalletSheet();
   }
   if (!address) throw new Error("The wallet did not share an account.");
-  if (getConnection(config()).chainId !== sepolia.id) await switchChain(config(), { chainId: sepolia.id });
+  await switchToSepolia();
   return address;
+}
+
+let switching: Promise<void> | null = null;
+
+// The one place VouchMarket asks a wallet for Sepolia. Callers that overlap share the open request: MetaMask answers a
+// second wallet_switchEthereumChain with -32002 while the first is still open, and wagmi turns that into a 4902 that
+// AppKit then answers with wallet_addEthereumChain, which MetaMask refuses for its built-in Sepolia.
+export function switchToSepolia(): Promise<void> {
+  if (getConnection(config()).chainId === sepolia.id) return Promise.resolve();
+  switching ??= switchChain(config(), { chainId: sepolia.id })
+    .then(() => {})
+    .catch((e: unknown) => {
+      if (rejected(e)) throw new Error("You kept your wallet off Sepolia, so nothing was sent. VouchMarket trades only on Sepolia: try again and approve the switch.");
+      if (pendingInWallet(e)) throw new Error("Your wallet already has a request open. Open it to approve or decline, then try again.");
+      throw e;
+    })
+    .finally(() => {
+      switching = null;
+    });
+  return switching;
 }
 
 const PAUSED = "vm-wallet-disconnected";
@@ -182,6 +202,8 @@ class Submitted extends Error {
 // Reown's embedded wallet rejects with "Request was aborted" when its prompt is closed.
 const rejected = (e: unknown) => /user rejected|denied|rejected the request|request was aborted|4001/i.test(e instanceof Error ? e.message : String(e)) || (e as { code?: number })?.code === 4001;
 // A smart account with no ETH whose gas nobody covers fails the same way however its steps are sent.
+// MetaMask's -32002: another request from this site is still open in the wallet. wagmi keeps it as the error's cause.
+const pendingInWallet = (e: unknown) => /already pending/i.test(e instanceof Error ? e.message : String(e)) || [e, (e as { cause?: unknown })?.cause].some((x) => (x as { code?: number })?.code === -32002);
 const noGas = (e: unknown) => /does not have sufficient funds|insufficient funds|AA21/i.test(e instanceof Error ? e.message : String(e));
 const short = (h: string) => `${h.slice(0, 10)}…`;
 

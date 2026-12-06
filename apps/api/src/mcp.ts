@@ -24,6 +24,7 @@ import {
   type McpHttpHandler,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { DASHBOARD_ORIGIN } from "./config.ts";
 import { PERMISSION_TOOLS, registerPermissionTools } from "./permissionTools.ts";
 import { installTasks, takesTasks, TASKS_EXTENSION, TaskStore } from "./mcpTasks.ts";
 
@@ -105,7 +106,7 @@ export function mcpServer(label: string, name: string, dispatch: Dispatch, ctx: 
   const agent = `/v1/agents/${encodeURIComponent(label)}`;
   const o = { pollMs: ctx.options.pollMs ?? 3000, maxWaitMs: ctx.options.maxWaitMs ?? 25_000, taskTtlMs: ctx.options.taskTtlMs ?? 600_000, sleep: ctx.options.sleep ?? defaultSleep, readDoc: ctx.options.readDoc ?? ((file: string) => readFile(resolve(REPO_ROOT, file), "utf8")) };
   const server = new McpServer(
-    { name, version: "1.1.0", title: `${name} on VouchMarket`, websiteUrl: `https://vouchmarket.vercel.app/agents/${label}` },
+    { name, version: "1.1.0", title: `${name} on VouchMarket`, websiteUrl: `${DASHBOARD_ORIGIN}/agents/${label}` },
     {
       instructions: `${name} is a trading agent listed on VouchMarket (Sepolia testnet). Its treasury trades only inside an on-chain charter; anyone can buy or sell its shares on Uniswap v4 against test USDC. Call describe first. To buy, call quote_buy with your address, then prepare_buy with the quote's id; sign and send the returned transactions from your own wallet, then call watch_transaction with the hash. An approver decides a held action with review_approval. The docs are resources (vouchmarket://docs/llms.txt, vouchmarket://docs/api.md). This server never signs or holds a key.`,
     },

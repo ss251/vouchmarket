@@ -1,5 +1,8 @@
 /** The browser origin of the dashboard. */
-export const DASHBOARD_ORIGIN = "https://vouchmarket.vercel.app";
+export const DASHBOARD_ORIGIN = "https://vouchmarket.xyz";
+
+/** The dashboard's Vercel production host, where it was served before vouchmarket.xyz; it still answers until it redirects there. */
+export const VERCEL_ORIGIN = "https://vouchmarket.vercel.app";
 
 /** Origins of the dashboard's Vercel preview deployments: `*` is one DNS label. */
 export const PREVIEW_ORIGINS = "https://vouchmarket-*-ss251s-projects.vercel.app";
@@ -12,7 +15,7 @@ export interface Config {
   port: number;
   /** Address the server binds to (`API_HOST`); loopback unless the operator says otherwise. */
   host: string;
-  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated; an entry may carry one `*` for a single DNS label). Defaults to the dashboard, its Vercel previews and localhost. */
+  /** Browser origins allowed to call the POST routes (`API_ALLOWED_ORIGINS`, comma separated; an entry may carry one `*` for a single DNS label). Defaults to the dashboard on vouchmarket.xyz and on its Vercel host, its Vercel previews and localhost. */
   allowedOrigins: string[];
   /** Read the client address from `X-Forwarded-For` (`API_TRUST_PROXY=1`). */
   trustProxy: boolean;
@@ -55,7 +58,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     port: whole("PORT", env["PORT"] ?? "8790", 65535),
     host: env["API_HOST"]?.trim() || "127.0.0.1",
-    allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, PREVIEW_ORIGINS, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean).map(checkOrigin),
+    allowedOrigins: origins === undefined ? [DASHBOARD_ORIGIN, VERCEL_ORIGIN, PREVIEW_ORIGINS, LOCALHOST_ORIGINS] : origins.split(",").map((o) => o.trim()).filter(Boolean).map(checkOrigin),
     trustProxy: env["API_TRUST_PROXY"] === "1",
     clientIpHeader: env["API_CLIENT_IP_HEADER"]?.trim().toLowerCase() || undefined,
     rpcUrls: (env["RPC_URL"] ?? "").split(",").map((u) => u.trim()).filter(Boolean),

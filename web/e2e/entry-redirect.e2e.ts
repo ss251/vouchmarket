@@ -1,7 +1,7 @@
 import { request as httpRequest } from "node:http";
 import { expect, test } from "@playwright/test";
 
-const PROD = "vouchmarket.vercel.app";
+const HOSTS = ["vouchmarket.xyz", "vouchmarket.vercel.app"];
 
 function get(baseURL: string | undefined, path: string, headers: Record<string, string>): Promise<{ status: number; location?: string }> {
   const { hostname, port } = new URL(baseURL ?? "http://localhost");
@@ -15,37 +15,39 @@ function get(baseURL: string | undefined, path: string, headers: Record<string, 
   });
 }
 
-test("a visitor arriving at / on the production host lands on the entry's motion page", async ({ baseURL }) => {
-  const entry = await get(baseURL, "/motion", { host: PROD });
-  expect(entry.status).toBe(307);
-  expect(entry.location).toMatch(/^\/motion\/[a-z]+$/);
-  const arrivals: Record<string, string>[] = [
-    {},
-    { "sec-fetch-site": "none" },
-    { "sec-fetch-site": "cross-site", referer: "https://ethglobal.com/showcase/vouchmarket" },
-    { "sec-fetch-site": "cross-site", referer: "https://github.com/" },
-    { "sec-fetch-site": "cross-site", referer: "https://vouchmarket.vercel.app.example.com/" },
-    { "sec-fetch-site": "none", cookie: "vm-theme=dark" },
-  ];
-  for (const headers of arrivals) {
-    const res = await get(baseURL, "/", { host: PROD, ...headers });
-    expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: entry.location });
-  }
-});
+for (const PROD of HOSTS) {
+  test(`a visitor arriving at / on ${PROD} lands on the entry's motion page`, async ({ baseURL }) => {
+    const entry = await get(baseURL, "/motion", { host: PROD });
+    expect(entry.status).toBe(307);
+    expect(entry.location).toMatch(/^\/motion\/[a-z]+$/);
+    const arrivals: Record<string, string>[] = [
+      {},
+      { "sec-fetch-site": "none" },
+      { "sec-fetch-site": "cross-site", referer: "https://ethglobal.com/showcase/vouchmarket" },
+      { "sec-fetch-site": "cross-site", referer: "https://github.com/" },
+      { "sec-fetch-site": "cross-site", referer: `https://${PROD}.example.com/` },
+      { "sec-fetch-site": "none", cookie: "vm-theme=dark" },
+    ];
+    for (const headers of arrivals) {
+      const res = await get(baseURL, "/", { host: PROD, ...headers });
+      expect(res, JSON.stringify(headers)).toEqual({ status: 307, location: entry.location });
+    }
+  });
 
-test("inside the site, / stays the market page: links, reloads and Back", async ({ baseURL }) => {
-  const inside: Record<string, string>[] = [
-    { "sec-fetch-site": "same-origin" },
-    { referer: "https://vouchmarket.vercel.app/agents" },
-    { "sec-fetch-site": "none", cookie: "vm-site=1" },
-    { cookie: "vm-theme=dark; vm-site=1" },
-  ];
-  for (const headers of inside) {
-    const res = await get(baseURL, "/", { host: PROD, ...headers });
-    expect(res.status, JSON.stringify(headers)).toBe(200);
-  }
-  expect((await get(baseURL, "/", {})).status).toBe(200);
-});
+  test(`inside the site on ${PROD}, / stays the market page: links, reloads and Back`, async ({ baseURL }) => {
+    const inside: Record<string, string>[] = [
+      { "sec-fetch-site": "same-origin" },
+      { referer: `https://${PROD}/agents` },
+      { "sec-fetch-site": "none", cookie: "vm-site=1" },
+      { cookie: "vm-theme=dark; vm-site=1" },
+    ];
+    for (const headers of inside) {
+      const res = await get(baseURL, "/", { host: PROD, ...headers });
+      expect(res.status, JSON.stringify(headers)).toBe(200);
+    }
+    expect((await get(baseURL, "/", {})).status).toBe(200);
+  });
+}
 
 test("a page of the site marks the browser as inside it for an hour", async ({ page, context }) => {
   await page.goto("/agents");

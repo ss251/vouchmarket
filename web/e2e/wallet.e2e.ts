@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { ALPHA, BETA, announcedWallets, batchingWallet } from "./wallet";
+import { ALPHA, BETA, announcedWallets, batchingWallet, metaMaskOffSepolia } from "./wallet";
 
 const MOCK = "http://localhost:18791";
 const HOLDER = "0x5A6b7C8d9E0f1A2b3C4d5E6f7A8b9C0d1E2f3A4b";
@@ -174,4 +174,43 @@ test("phone width: the connect sheet fits and lists both wallets", async ({ page
   expect(box!.width).toBeLessThanOrEqual(390);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+const switches = async (page: Page) => named(await calls(page), "wallet_switchEthereumChain").length;
+
+for (const [from, chain] of [["Ethereum mainnet", "0x1"], ["a custom network", "0x64"]] as const) {
+  test(`MetaMask on ${from} is asked for Sepolia once, and the sheet waits for the answer`, async ({ page }) => {
+    await page.addInitScript(metaMaskOffSepolia(chain));
+    await page.goto("/agents/ai-bull");
+    await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /MetaMask/ }).click();
+    await expect.poll(() => switches(page)).toBe(1);
+    await page.waitForTimeout(500);
+    expect(await switches(page)).toBe(1);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.evaluate(() => (window as unknown as { __answer: (y: boolean) => void }).__answer(true));
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Your wallet/ })).toBeVisible();
+    const list = await calls(page);
+    expect(named(list, "wallet_switchEthereumChain")).toEqual([{ method: "wallet_switchEthereumChain", params: [{ chainId: "0xaa36a7" }] }]);
+    expect(named(list, "wallet_addEthereumChain")).toHaveLength(0);
+  });
+}
+
+test("declining the switch to Sepolia says so, and the wallet chip's Switch to Sepolia asks again", async ({ page }) => {
+  await page.addInitScript(metaMaskOffSepolia("0x1"));
+  await page.goto("/agents/ai-bull");
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /MetaMask/ }).click();
+  await expect.poll(() => switches(page)).toBe(1);
+  await page.evaluate(() => (window as unknown as { __answer: (y: boolean) => void }).__answer(false));
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(/You kept your wallet off Sepolia, so nothing was sent/);
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /^Your wallet/ }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Your wallet is on another network. VouchMarket trades only on Sepolia.");
+  await page.getByRole("button", { name: "Switch to Sepolia" }).click();
+  await expect.poll(() => switches(page)).toBe(2);
+  await page.evaluate(() => (window as unknown as { __answer: (y: boolean) => void }).__answer(true));
+  await expect(page.getByRole("button", { name: "Switch to Sepolia" })).toBeHidden();
+  expect(named(await calls(page), "wallet_addEthereumChain")).toHaveLength(0);
 });

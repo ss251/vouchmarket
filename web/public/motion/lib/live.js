@@ -9,7 +9,7 @@ const meta = (name) => (hasDOM && document.querySelector('meta[name="' + name + 
 export const API = (meta("vouch-api") || DEFAULT_API).replace(/\/+$/, "");
 // The stream stays a direct connection from each visitor to the API; only the reads may go through a same-origin proxy.
 export const STREAM = (meta("vouch-stream") || DEFAULT_API).replace(/\/+$/, "");
-export const SITE = "https://vouchmarket.vercel.app";
+export const SITE = "https://vouchmarket.xyz";
 export const STREAM_TYPES = "nav,trade,treasury_refused,delisting,agent,price";
 export const TZ = "Asia/Kolkata";
 export const IMG = "/motion/img/";
