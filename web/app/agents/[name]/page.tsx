@@ -280,7 +280,7 @@ export default async function AgentPage({ params }: Props) {
             {delisted ? <Delisted a={a} d={delisted} base={live} /> : null}
 
             <div className={`vm-order-chart vm-anim-block vm-anim-d${1 + lead}`}>
-              <PriceChart histories={{ "1d": h1d.data, "7d": h7d.data, all: hall.data }} ipoPrice={a.ipoPriceUsd ? n(a.ipoPriceUsd) : null} halted={a.pool?.halted ?? false} tradingEndedAt={delisted?.triggeredAt ?? null} navFloor={delisted?.reason === "nav_floor" ? n(a.charter.navFloorPerShareUsd) : null} />
+              <PriceChart histories={{ "1d": h1d.data, "7d": h7d.data, all: hall.data }} ipoPrice={a.ipoPriceUsd ? n(a.ipoPriceUsd) : null} halted={a.pool?.halted ?? false} tradingEndedAt={delisted?.triggeredAt ?? null} navFloor={delisted?.reason === "nav_floor" ? n(a.charter.navFloorPerShareUsd) : null} accent={isDelisted(a.status) ? "var(--red-refusal)" : undefined} />
             </div>
 
             <section className={`vm-stats-row vm-anim-block vm-anim-d${2 + lead} vm-order-stats`} aria-label="Key metrics">
