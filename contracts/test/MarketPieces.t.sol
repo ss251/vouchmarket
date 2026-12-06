@@ -87,6 +87,32 @@ contract MarketPiecesTest is CharterFixture {
         vm.stopPrank();
     }
 
+    /// The reporter appends what it read after a call's arguments (packages/abis feedReadings.ts); the feed
+    /// decodes only its arguments, so a post or a stale mark behaves exactly as without them.
+    function test_readingsAfterTheArgumentsChangeNothing() public {
+        vm.warp(1_000_000);
+        bytes memory readings = bytes('VMR1[{"robinhood":null,"hyperliquid":{"priceUsd":"150.240000","time":"2026-12-06T10:00:00.000Z"},"divergenceBps":null}]');
+        bytes memory stale = abi.encodePacked(abi.encodeCall(feed.markStale, (_one(address(nvda)))), readings);
+        bytes memory post = abi.encodePacked(abi.encodeCall(feed.post, (_one(address(nvda)), _uints(150_250_000), uint64(block.timestamp), true)), readings);
+
+        (bool ok,) = address(feed).call(post);
+        assertFalse(ok, "readings do not get a stranger past the reporter check");
+
+        vm.startPrank(reporter);
+        (ok,) = address(feed).call(stale);
+        assertTrue(ok, "markStale with readings after its arguments");
+        assertTrue(feed.priceOf(address(nvda)).stale);
+        (ok,) = address(feed).call(post);
+        assertTrue(ok, "post with readings after its arguments");
+        vm.stopPrank();
+
+        (uint256 price, uint64 updatedAt, bool isStale, bool open) = feed.latest(address(nvda));
+        assertEq(price, 150_250_000);
+        assertEq(updatedAt, block.timestamp);
+        assertFalse(isStale);
+        assertTrue(open);
+    }
+
     // ---------------------------------------------------------------- tokens
 
     function test_onlyIssuerMintsTestStock() public {

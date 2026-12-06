@@ -1,5 +1,7 @@
 // The price reporter: reads the real Robinhood Chain pools and Hyperliquid, then posts the fresh
-// prices to VouchPriceFeed and marks stale ones stale, as the reporter key. Runs once or on a loop.
+// prices to VouchPriceFeed and marks stale ones stale, as the reporter key. Each call carries what the
+// round read for its tokens after its own arguments (feedReadingsSuffix), which the API serves as each
+// price's sources. Runs once or on a loop.
 //
 //   bun packages/reporter/scripts/report.ts --once
 //   bun packages/reporter/scripts/report.ts --every 60
@@ -7,7 +9,7 @@
 // Addresses come from the `market` key of the deployments file (DEPLOYMENTS_FILE for a fork).
 
 import { readAll } from "@agentic-markets/prices";
-import { vouchPriceFeedAbi } from "@agentic-markets/abis";
+import { feedReadingsSuffix, vouchPriceFeedAbi } from "@agentic-markets/abis";
 import { hideRpcUrls, loadAccount, publicClient, rpcUrls, walletClient } from "@agentic-markets/ens/env";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 import { planFeed } from "../src/plan.ts";
@@ -38,13 +40,14 @@ async function round() {
       abi: vouchPriceFeedAbi,
       functionName: "post",
       args: [plan.post.tokens, plan.post.prices, observedAt, plan.marketOpen],
+      dataSuffix: feedReadingsSuffix(plan.post.readings),
     });
     const r = await pc.waitForTransactionReceipt({ hash });
     const shown = plan.post.symbols.map((s, i) => `${s} ${Number(plan.post!.prices[i]) / 1e6}`).join(", ");
     console.log(`${new Date().toISOString()} posted ${shown} (market ${plan.marketOpen ? "open" : "closed"}) ${r.status} ${hash}`);
   }
   if (plan.markStale) {
-    const hash = await wc.writeContract({ account: reporter, chain: wc.chain, address: feed, abi: vouchPriceFeedAbi, functionName: "markStale", args: [plan.markStale.tokens] });
+    const hash = await wc.writeContract({ account: reporter, chain: wc.chain, address: feed, abi: vouchPriceFeedAbi, functionName: "markStale", args: [plan.markStale.tokens], dataSuffix: feedReadingsSuffix(plan.markStale.readings) });
     const r = await pc.waitForTransactionReceipt({ hash });
     const why = reports.filter((x) => plan.markStale!.symbols.includes(x.symbol)).map((x) => `${x.symbol} (${(x as { staleReasons?: string[] }).staleReasons?.join("; ") ?? "stale"})`);
     console.log(`${new Date().toISOString()} marked stale ${why.join(", ")} ${r.status} ${hash}`);

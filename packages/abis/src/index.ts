@@ -6,3 +6,4 @@ export * from "./erc8004.ts";
 export * from "./addrTimelockGuard.ts";
 export * from "./charterSettlement.ts";
 export * from "./market/index.ts";
+export * from "./feedReadings.ts";
