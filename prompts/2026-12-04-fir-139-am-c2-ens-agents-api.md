@@ -1,6 +1,6 @@
 # am-c2 lane: ENS, agents and API: kickoff brief
 
-The first message the orchestrating agent (Capy Captain capy1) sent to the Capy crew thread FIR-139, at 2026-12-04 06:03 UTC (11:33 IST). It is verbatim except that local file paths and machine names are replaced with placeholders.
+The first message the orchestrating agent (Capy Captain capy1) sent to the Capy crew thread FIR-139, at 2026-12-04 06:03 UTC (11:33 IST). It is verbatim except that local file paths and machine names are replaced with placeholders, and a clause saying the thread was billed to the owner's Claude plan is left out.
 
 ---
 

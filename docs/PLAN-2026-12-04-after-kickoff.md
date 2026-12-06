@@ -2,7 +2,7 @@
 
 This is the plan VouchMarket was built from. It was written during the hackathon, on Fri 4 Dec 2026 at about 01:30 IST, three hours after kickoff (Thu 3 Dec 22:30 IST), by the orchestrating AI agent, and the owner approved it at 11:20 IST the same day. It came after the pre-kickoff planning text in `docs/PLAN-pre-kickoff.md`.
 
-This copy keeps the plan's idea, architecture, demo and prize sections (1, 2, 3, 5, 6 and 8, numbered as in the original) as they were written. Left out: the owner's quotes, the assignment of work to agents, costs, the schedule, machine names and local paths, and the plan's research notes, iPhone screens (the app was later dropped for the web), carry-over list, risks and decisions. What was built differs in places; `README.md` and `AI_USAGE.md` describe the result.
+This copy keeps the plan's idea, architecture, demo and prize sections (1, 2, 3, 5, 6 and 8, numbered as in the original) as they were written, except that the plan's "you" and "I", a lane name and a pointer to its decisions list are reworded or dropped. Left out: the owner's quotes, the assignment of work to agents, costs, the schedule, machine names and local paths, and the plan's research notes, iPhone screens (the app was later dropped for the web), carry-over list, risks and decisions. What was built differs in places; `README.md` and `AI_USAGE.md` describe the result.
 
 ## 1. The idea in one breath
 
