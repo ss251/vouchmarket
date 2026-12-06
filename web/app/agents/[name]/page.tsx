@@ -197,7 +197,7 @@ export default async function AgentPage({ params }: Props) {
           ) : null}
 
           <Card className="p-5">
-            <PriceChart histories={{ "1d": h1d.data, "7d": h7d.data, all: hall.data }} ipoPrice={a.ipoPriceUsd ? n(a.ipoPriceUsd) : null} halted={a.pool?.halted ?? false} />
+            <PriceChart histories={{ "1d": h1d.data, "7d": h7d.data, all: hall.data }} ipoPrice={a.ipoPriceUsd ? n(a.ipoPriceUsd) : null} halted={a.pool?.halted ?? false} tradingEndedAt={delisted?.triggeredAt ?? null} navFloor={delisted?.reason === "nav_floor" ? n(a.charter.navFloorPerShareUsd) : null} />
           </Card>
 
           <Card className="grid grid-cols-2 gap-5 p-5 sm:grid-cols-4">
