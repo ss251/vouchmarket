@@ -4,7 +4,7 @@ import "@/app/vm-chart.css";
 import { useCallback, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from "react";
 import type { History, HistoryPoint } from "@/lib/api-types";
 import { changeLabel, changeSinceStart } from "@/lib/chart-change";
-import { CHART, CHART_NARROW, RANGE_LABELS, chartGeometry, defaultRange, nearestIndex, offeredRanges, seriesOf, tradedWindows, type Layout, type Range } from "@/lib/chart-window";
+import { CHART, CHART_NARROW, RANGE_LABELS, chartGeometry, chartMarks, defaultRange, nearestIndex, offeredRanges, seriesOf, tradedWindows, type Layout, type Range } from "@/lib/chart-window";
 import { fmtPrice, fmtStamp } from "@/lib/format";
 
 // A change that rounds to 0.00% is neither a gain nor a loss: no sign, no colour.
@@ -134,7 +134,9 @@ function Drawing({ layout, g, pts, range, ipoPrice, navFloor, halted, tradingEnd
   const end = pts.length - 1;
   const endX = g.x(end);
   const endNavY = g.performance.y(g.series.nav[end]);
-  const delistY = endNavY - 30 < 2 ? endNavY + 10 : endNavY - 30;
+  // A phone's plot is too narrow for the floor's figure beside its name; the scale and the legend both give it.
+  const floorText = navFloor ? (narrow ? "CHARTER FLOOR" : `CHARTER FLOOR ${exact(navFloor)}`) : null;
+  const marks = useMemo(() => chartMarks(g, layout, Boolean(tradingEndedAt), floorText), [g, layout, tradingEndedAt, floorText]);
   const haltX = g.market.end < 0 ? layout.right : g.x(g.market.end);
   const haltY = g.market.y(g.series.price[g.market.end]);
   const chipX = haltX - 126 < layout.left ? haltX + 8 : haltX - 126;
@@ -160,7 +162,7 @@ function Drawing({ layout, g, pts, range, ipoPrice, navFloor, halted, tradingEnd
         {g.performance.floor && navFloor ? (
           <>
             <line className="vm-chart-floor" data-testid={hook("floor-line")} x1={layout.left} x2={layout.right} y1={g.performance.floor.y} y2={g.performance.floor.y} />
-            <text className="vm-chart-red vm-chart-small vm-chart-halo" x={layout.left + 4} y={g.performance.floor.y - 6}>CHARTER FLOOR {exact(navFloor)}</text>
+            {marks.floorLabel ? <text className="vm-chart-red vm-chart-small vm-chart-halo" data-testid={hook("floor-label")} x={marks.floorLabel.x} y={marks.floorLabel.y}>{floorText}</text> : null}
             <text className="vm-chart-red" x={gutter} y={g.performance.floor.y + 4} {...fit(g.performance.floor.label)}>{g.performance.floor.label}</text>
           </>
         ) : null}
@@ -168,12 +170,13 @@ function Drawing({ layout, g, pts, range, ipoPrice, navFloor, halted, tradingEnd
           <path className="vm-chart-spy" data-testid={hook("spy-line")} data-points={pts.length} d={g.performance.spy} />
           <path className="vm-chart-nav" data-testid={hook("nav-line")} data-points={pts.length} d={g.performance.nav} />
         </g>
-        {tradingEndedAt ? (
+        {tradingEndedAt && marks.flag ? (
           <g className="vm-delist-marker-group" data-testid={hook("delisted-marker")}>
+            {marks.flag.pole ? <line className="vm-chart-pole" x1={marks.flag.pole.x} x2={marks.flag.pole.x} y1={marks.flag.pole.y1} y2={marks.flag.pole.y2} /> : null}
             <circle className="vm-delist-pulse-ring" cx={endX} cy={endNavY} r={5} />
             <circle className="vm-chart-delist-dot" cx={endX} cy={endNavY} r={4.5} />
-            <rect className="vm-chart-chip" x={endX - 102} y={delistY} width={98} height={20} />
-            <text className="vm-chart-red vm-chart-small" x={endX - 53} y={delistY + 13} textAnchor="middle">Delisted {clock(tradingEndedAt)}</text>
+            <rect className="vm-chart-chip" data-testid={hook("delisted-flag")} {...marks.flag.box} />
+            <text className="vm-chart-red vm-chart-small" x={marks.flag.box.x + marks.flag.box.width / 2} y={marks.flag.box.y + 13} textAnchor="middle">Delisted {clock(tradingEndedAt)}</text>
           </g>
         ) : null}
         <g ref={crossTop} className="vm-chart-crosshair">

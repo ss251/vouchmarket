@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DELISTED_AT, IPO_PRICE, NAV_FLOOR, afterHalt, livePoints, momentum, traded } from "./chart-fixtures";
-import { CHART, CHART_NARROW, chartGeometry, defaultRange, lastFinite, linePath, nearestIndex, offeredRanges, seriesOf, steppedPath, tradedWindow, tradedWindows, xAt } from "./chart-window";
+import { CHART, CHART_NARROW, chartGeometry, chartMarks, defaultRange, lastFinite, linePath, nearestIndex, offeredRanges, passesThrough, seriesOf, steppedPath, tradedWindow, tradedWindows, xAt, type Box, type Layout, type Point } from "./chart-window";
 
 const vertices = (d: string) => [...d.matchAll(/([ML])(-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ cmd: m[1], x: Number(m[2]), y: Number(m[3]) }));
 const all = momentum.histories.all.points;
@@ -228,5 +228,88 @@ describe("the narrow layout", () => {
 
   it("leaves the wide layout as the default", () => {
     expect(chartGeometry(traded, IPO_PRICE, NAV_FLOOR).x(traded.length - 1)).toBe(CHART.right);
+  });
+});
+
+describe("passesThrough", () => {
+  const box: Box = { x: 10, y: 10, width: 20, height: 10 };
+
+  it("sees a line that crosses a box, ends inside it or lies within it", () => {
+    expect(passesThrough([[0, 15], [40, 15]], box)).toBe(true);
+    expect(passesThrough([[0, 0], [20, 15]], box)).toBe(true);
+    expect(passesThrough([[12, 12], [14, 18]], box)).toBe(true);
+    expect(passesThrough([[0, 0], [5, 5], [40, 25]], box)).toBe(true);
+  });
+
+  it("does not count a line that misses the box, stops short of it or only runs along its edge", () => {
+    expect(passesThrough([[0, 0], [40, 5]], box)).toBe(false);
+    expect(passesThrough([[0, 15], [9, 15]], box)).toBe(false);
+    expect(passesThrough([[0, 10], [40, 10]], box)).toBe(false);
+    expect(passesThrough([[30, 0], [30, 40]], box)).toBe(false);
+    expect(passesThrough([[15, 15]], box)).toBe(false);
+  });
+});
+
+describe("chartMarks", () => {
+  const lines = (g: ReturnType<typeof chartGeometry>): Point[][] => [g.series.nav, g.series.spy].map((s) => s.map((v, i): Point => [g.x(i), g.performance.y(v)]));
+  const labelBox = (at: { x: number; y: number }, text: string): Box => ({ x: at.x, y: at.y - 9, width: text.length * 6.3, height: 12 });
+  const cases: [string, Layout, string][] = [["wide", CHART, "CHARTER FLOOR 1.084234"], ["narrow", CHART_NARROW, "CHARTER FLOOR"]];
+  const run = (nav: number[], spy: number[]) => nav.map((v, i) => ({ ...traded[i], navPerShareUsd: String(v), spyIndex: String(spy[i]) }));
+
+  it.each(cases)("puts the delisting flag where neither line runs behind it, inside the %s panel", (_, layout, text) => {
+    const g = chartGeometry(traded, IPO_PRICE, NAV_FLOOR, layout);
+    const { flag } = chartMarks(g, layout, true, text);
+    expect(flag).not.toBeNull();
+    for (const line of lines(g)) expect(passesThrough(line, flag!.box)).toBe(false);
+    expect(flag!.box.y).toBeGreaterThanOrEqual(0);
+    expect(flag!.box.y + flag!.box.height).toBeLessThanOrEqual(layout.performance.top + layout.performance.height);
+    expect(flag!.box.x + flag!.box.width).toBeLessThanOrEqual(layout.right);
+  });
+
+  it.each(cases)("gives the floor's label a stretch of the floor line that no line crosses, in the %s plot", (_, layout, text) => {
+    const g = chartGeometry(traded, IPO_PRICE, NAV_FLOOR, layout);
+    const { flag, floorLabel } = chartMarks(g, layout, true, text);
+    expect(floorLabel).not.toBeNull();
+    const box = labelBox(floorLabel!, text);
+    for (const line of lines(g)) expect(passesThrough(line, box)).toBe(false);
+    expect(box.x).toBeGreaterThanOrEqual(layout.left);
+    expect(box.x + box.width).toBeLessThanOrEqual(layout.right);
+    expect(box.x + box.width < flag!.box.x || box.y + box.height < flag!.box.y || box.y > flag!.box.y + flag!.box.height).toBe(true);
+  });
+
+  it("keeps the frame's places when nothing runs through them", () => {
+    // NAV ends on a gentle rise in the middle of the panel, the index far below it and the floor between the two.
+    const g = chartGeometry(run([1, 1, 1, 1, 1, 1, 1, 1, 1.001, 1.002, 1.003, 1.004], Array(12).fill(0.9)), 1.1, 0.95);
+    const end = { x: g.x(11), y: g.performance.y(1.004) };
+    const { flag, floorLabel } = chartMarks(g, CHART, true, "CHARTER FLOOR 0.95");
+    expect(flag).toEqual({ box: { x: end.x - 102, y: end.y - 30, width: 98, height: 20 }, pole: null });
+    expect(floorLabel).toEqual({ x: CHART.left + 4, y: g.performance.floor!.y - 6 });
+  });
+
+  it("raises the flag clear of a NAV line that falls to the dot, and joins the two by a pole", () => {
+    // NAV holds the IPO price and slides to the floor over the last third; the index runs just under the floor, so
+    // there is no room below the dot either.
+    const g = chartGeometry(run([1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.086, 1.0855, 1.085, 1.0842], Array(12).fill(1.0839)), 1.0864, 1.0842);
+    const end = { x: g.x(11), y: g.performance.y(1.0842) };
+    const { flag } = chartMarks(g, CHART, true, "CHARTER FLOOR 1.0842");
+    expect(flag!.box.y + flag!.box.height).toBeLessThan(end.y - 30);
+    expect(flag!.box.x + flag!.box.width).toBe(end.x);
+    expect(flag!.pole).toEqual({ x: end.x, y1: flag!.box.y + flag!.box.height, y2: end.y - 7 });
+    for (const line of lines(g)) expect(passesThrough(line, flag!.box)).toBe(false);
+  });
+
+  it("lifts the flag over the IPO line when the fall comes at the very end", () => {
+    // Production's shape on 4 Dec: NAV still near the IPO price one point before the delisting.
+    const g = chartGeometry(run([1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0864, 1.0862, 1.0842], Array(12).fill(1.0839)), 1.0864, 1.0842);
+    const { flag } = chartMarks(g, CHART, true, "CHARTER FLOOR 1.0842");
+    expect(flag!.box.y + flag!.box.height).toBeLessThan(g.performance.ipoY!);
+    expect(flag!.box.y).toBeGreaterThan(0);
+    expect(flag!.pole).not.toBeNull();
+    for (const line of lines(g)) expect(passesThrough(line, flag!.box)).toBe(false);
+  });
+
+  it("marks nothing on an agent that is still trading and has no floor", () => {
+    expect(chartMarks(chartGeometry(livePoints, 1.124999, null), CHART, false, null)).toEqual({ flag: null, floorLabel: null });
+    expect(chartMarks(chartGeometry([], null, null), CHART, true, "CHARTER FLOOR")).toEqual({ flag: null, floorLabel: null });
   });
 });
