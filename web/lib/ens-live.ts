@@ -1,4 +1,4 @@
-import { bytesToHex, createPublicClient, decodeFunctionResult, encodeFunctionData, http, parseAbi, stringToBytes, zeroAddress, type Address, type Hex } from "viem";
+import { bytesToHex, createPublicClient, decodeFunctionResult, encodeFunctionData, fallback, http, parseAbi, stringToBytes, zeroAddress, type Address, type Hex } from "viem";
 import { normalize } from "viem/ens";
 import { sepolia } from "viem/chains";
 
@@ -14,6 +14,13 @@ const profileAbi = parseAbi([
   "function multicall(bytes[] data) returns (bytes[] results)",
   "function resolve(bytes name, bytes data) view returns (bytes)",
 ]);
+
+// Sepolia endpoints that answer a browser on any page without a key. viem's own default is a single host that turns
+// callers away with 429 when it is busy, and the check then failed with "HTTP request failed". A read that is given no
+// endpoint walks this list and ends on viem's default, so one host's refusal does not fail it.
+export const PUBLIC_SEPOLIA_RPCS = ["https://ethereum-sepolia-rpc.publicnode.com", "https://sepolia.gateway.tenderly.co", "https://eth-sepolia.api.onfinality.io/public"];
+
+const publicSepolia = () => fallback([...PUBLIC_SEPOLIA_RPCS, undefined].map((url) => http(url, { timeout: 6000, retryCount: 0 })), { retryCount: 0 });
 
 export function dnsEncode(name: string): Hex {
   const parts: number[] = [];
@@ -34,7 +41,7 @@ export interface LiveRecords {
 }
 
 export async function readLive(name: string, texts: string[], datas: string[], rpc?: string, universalResolver: Address = UNIVERSAL_RESOLVER): Promise<LiveRecords> {
-  const client = createPublicClient({ chain: sepolia, transport: http(rpc || undefined) });
+  const client = createPublicClient({ chain: sepolia, transport: rpc ? http(rpc) : publicSepolia() });
   const dns = dnsEncode(name);
   const block = await client.getBlockNumber();
   const [resolver, node] = await client.readContract({ address: universalResolver, abi: urAbi, functionName: "findResolver", args: [dns], blockNumber: block });
