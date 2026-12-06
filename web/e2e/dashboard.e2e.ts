@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { fmtStamp } from "../lib/format";
 import { stubWallet } from "./wallet";
 
@@ -245,6 +245,9 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
 });
 
+// The rail answers a focus on the next frame, so a check of where the page is waits for that frame to pass.
+const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 test("a stop at the top of a rail held by its bottom edge comes into the window when Tab reaches it, and a pointer press moves nothing", async ({ page }) => {
   await page.goto("/agents/ai-bull");
   const rail = page.getByRole("complementary");
@@ -296,7 +299,51 @@ test("a stop at the top of a rail held by its bottom edge comes into the window 
   // The keyboard moves the page only for a stop the window does not show whole, and the next tab is in full view.
   await page.keyboard.press("Tab");
   await expect(sell).toBeFocused();
+  await twoFrames(page);
   expect(await page.evaluate(() => scrollY)).toBe(top - 60);
+});
+
+test("the page stays where it was left when its tab is shown again, though a rail stop holds the focus out of the window", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto("/agents/ai-bull");
+  const rail = page.getByRole("complementary");
+  const spend = rail.locator("input").first();
+  const sell = rail.getByRole("tab", { name: /^Sell/ });
+  await expect(spend).toBeVisible();
+  // Playwright keeps every page focused. With that off, another tab brought to the front takes the focus for real, and
+  // the browser hands it back to the same stop when this tab returns.
+  const session = await context.newCDPSession(page);
+  await session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  const leaveAndReturn = async () => {
+    const other = await context.newPage();
+    await other.bringToFront();
+    await page.waitForTimeout(300);
+    await page.bringToFront();
+    await other.close();
+    await page.waitForTimeout(500);
+  };
+  const holdsFocus = (el: Element) => document.activeElement === el;
+  // A field that was typed in, then scrolled out of the window.
+  await spend.click();
+  await page.keyboard.type("5");
+  const left = Math.round((await spend.boundingBox())!.y) + 100;
+  await page.evaluate((y) => window.scrollTo(0, y), left);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
+  await expect(spend).not.toBeInViewport();
+  await leaveAndReturn();
+  expect(await spend.evaluate(holdsFocus)).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
+  // A stop that Tab reached, then scrolled out of the window.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await rail.getByRole("tab", { name: /^Buy/ }).focus();
+  await page.keyboard.press("Tab");
+  expect(await sell.evaluate(holdsFocus)).toBe(true);
+  await twoFrames(page);
+  await page.evaluate((y) => window.scrollTo(0, y), left);
+  await expect(sell).not.toBeInViewport();
+  await leaveAndReturn();
+  expect(await sell.evaluate(holdsFocus)).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(left);
 });
 
 test("on a phone a revert string on the refusals page breaks after its bracket, never inside an address", async ({ page }) => {

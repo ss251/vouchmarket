@@ -21,16 +21,18 @@ export function StickyRail({ label, children }: { label: string; children: React
       el.style.setProperty("--vm-rail-top", `${Math.min(underHeader, window.innerHeight - el.offsetHeight - 24)}px`);
     };
     // A stop near the top of a held rail lies above the window or under the header, and the browser's own scroll to a
-    // focused element cannot reach it, because the rail stays held while the page moves. When the keyboard brings focus
+    // focused element cannot reach it, because the rail stays held while the page moves. When a Tab press brings focus
     // to a stop the window does not show whole, the page goes to where that stop sits when the rail is back in its own
-    // place. A press of the pointer is left alone: the page must not move between the press and the release, or the
-    // click lands on something else.
-    let byKey = false;
-    const keyed = () => { byKey = true; };
-    const pointed = () => { byKey = false; };
+    // place. Nothing else moves the page. A press of the pointer must not, or the release lands on something else. The
+    // window coming back to the front must not either: the browser then hands the focus to the same stop again, and
+    // the reader may have scrolled away from it.
+    let byTab = false;
+    const keyed = (e: KeyboardEvent) => { byTab = e.key === "Tab"; };
+    const idle = () => { byTab = false; };
     const reveal = (e: FocusEvent) => {
+      if (!byTab) return;
+      byTab = false;
       const stop = e.target as HTMLElement;
-      if (!byKey) return;
       requestAnimationFrame(() => {
         if (document.activeElement !== stop || getComputedStyle(el).position !== "sticky") return;
         const box = stop.getBoundingClientRect();
@@ -46,13 +48,15 @@ export function StickyRail({ label, children }: { label: string; children: React
     window.addEventListener("resize", place);
     el.addEventListener("focusin", reveal);
     document.addEventListener("keydown", keyed, true);
-    document.addEventListener("pointerdown", pointed, true);
+    document.addEventListener("pointerdown", idle, true);
+    window.addEventListener("blur", idle);
     return () => {
       resized.disconnect();
       window.removeEventListener("resize", place);
       el.removeEventListener("focusin", reveal);
       document.removeEventListener("keydown", keyed, true);
-      document.removeEventListener("pointerdown", pointed, true);
+      document.removeEventListener("pointerdown", idle, true);
+      window.removeEventListener("blur", idle);
     };
   }, []);
   return <aside ref={rail} className="vm-rail-col" aria-label={label}>{children}</aside>;
