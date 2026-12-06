@@ -1,49 +1,63 @@
 @import "tailwindcss";
+@import "./vm.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* One language for the whole site: the landing scene's tokens (public/motion/directed) carry every app page. Dark only. */
 :root {
-  --bg: #f6f6f3;
-  --surface: #ffffff;
-  --surface-2: #efefeb;
-  --ink: #121211;
-  --muted: #66665f;
-  --faint: #9d9d95;
-  --line: #e4e4de;
-  --up: #0b7f45;
-  --up-bg: #e3f4ea;
-  --down: #c8321f;
-  --down-bg: #fbe9e6;
-  --guard: #b3261e;
-  --guard-bg: #fdeceb;
-  --guard-line: #f3c2bd;
-  --held: #96540a;
-  --held-bg: #fcf1df;
-  --accent: #121211;
-  --accent-ink: #ffffff;
-  --nav: #ffffffd9;
-}
+  --bg-page: #030003;
+  --bg-deep: #010001;
+  --bg-card: #060306;
+  --bg-panel: #080408;
+  --bg-surface: #0b060b;
+  --bg-thead: #050205;
 
-.dark {
-  --bg: #0b0b0c;
-  --surface: #141416;
-  --surface-2: #1c1c1f;
-  --ink: #f2f2ef;
-  --muted: #a1a19a;
-  --faint: #66665f;
-  --line: #26262a;
-  --up: #34c77b;
-  --up-bg: #11281b;
-  --down: #ff6a57;
-  --down-bg: #2c1512;
-  --guard: #ff8a7c;
-  --guard-bg: #2a1513;
-  --guard-line: #5a2721;
-  --held: #f2b65c;
-  --held-bg: #2b200f;
-  --accent: #f2f2ef;
-  --accent-ink: #0b0b0c;
-  --nav: #0b0b0cd9;
+  --border: #20191e;
+  --border-inner: #171014;
+  --border-bright: #362a33;
+
+  --ink-primary: #e9e7e9;
+  --ink-muted: #928691;
+
+  --lime: #b7ff50;
+  --lime-acid: #aaff00;
+  --lime-muted: #8dba48;
+  --lime-soft: rgba(183, 255, 80, 0.12);
+
+  --red-refusal: #ff5c6c;
+  --red-soft: rgba(255, 92, 108, 0.14);
+  --red-dim: #7a2e36;
+
+  --orange: #ff8038;
+  --blue: #4b9eef;
+  --amber: #f2b65c;
+  --amber-soft: rgba(242, 182, 92, 0.12);
+
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-jbm), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --header-h: 54px;
+
+  /* The names the older components use, pointed at the same system. */
+  --bg: var(--bg-page);
+  --surface: var(--bg-card);
+  --surface-2: var(--bg-surface);
+  --ink: var(--ink-primary);
+  --muted: var(--ink-muted);
+  --faint: #857b84;
+  --line: var(--border);
+  --up: var(--lime);
+  --up-bg: var(--lime-soft);
+  --down: var(--red-refusal);
+  --down-bg: var(--red-soft);
+  --guard: var(--red-refusal);
+  --guard-bg: var(--red-soft);
+  --guard-line: var(--red-dim);
+  --held: var(--amber);
+  --held-bg: var(--amber-soft);
+  --accent: var(--lime);
+  --accent-ink: #050305;
+  --nav: rgba(3, 0, 3, 0.88);
 }
 
 @theme inline {
@@ -66,35 +80,48 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-nav: var(--nav);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jbm), ui-monospace, monospace;
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jbm), "JetBrains Mono", ui-monospace, monospace;
+  /* Square corners everywhere; rounded-full stays round for spheres and dots. */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 }
 
 html {
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--bg-page);
+  color: var(--ink-primary);
+  color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 body {
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
   font-feature-settings: "cv11", "ss01";
+  overflow-x: hidden;
 }
 
 .num {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum", "cv11";
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--ink) 18%, transparent);
+  background: var(--lime-soft);
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--lime);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
