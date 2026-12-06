@@ -1,36 +1,75 @@
+import "@/app/vm-agent.css";
 import type { Agent } from "@/lib/api-types";
-import { fmtNum, fmtUsd } from "@/lib/format";
+import { fmtPrice, fmtUsdc } from "@/lib/format";
 import { n } from "@/lib/num";
 import { Change } from "./ui";
 
-export function Holdings({ a }: { a: Agent }) {
+const QTY = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
+const pct = (x: number) => `${x.toFixed(2)}%`;
+
+type Row = { key: string; symbol: string; name: string; position: string | null; value: number; weight: number | null; cap: number | null; pnl: number | null };
+
+function rowsOf(a: Agent): Row[] {
   const nav = n(a.nav?.navUsd);
   const cash = n(a.nav?.cashUsd);
-  const rows = [
-    ...a.holdings.map((h) => ({ key: h.symbol, name: h.name.replace(" (test token)", ""), symbol: h.symbol, qty: n(h.quantity), price: n(h.priceUsd), value: n(h.valueUsd), weight: h.weightPct, cap: h.maxWeightPct, pnl: (n(h.pnlUsd) / n(h.costUsd)) * 100 })),
-    { key: "USDC", name: "Cash", symbol: "USDC", qty: cash, price: 1, value: cash, weight: nav ? (cash / nav) * 100 : 0, cap: null as number | null, pnl: null as number | null },
-  ];
+  const rows: Row[] = a.holdings.map((h) => {
+    const pnl = (n(h.pnlUsd) / n(h.costUsd)) * 100;
+    return { key: h.symbol, symbol: h.symbol, name: h.name.replace(" (test token)", ""), position: `${QTY.format(n(h.quantity))} at ${fmtPrice(n(h.priceUsd))}`, value: n(h.valueUsd), weight: h.weightPct, cap: h.maxWeightPct, pnl: Number.isFinite(pnl) ? pnl : null };
+  });
+  if (rows.length > 0 || cash > 0) rows.push({ key: "USDC", symbol: "Cash", name: "Test USDC", position: null, value: cash, weight: nav > 0 ? (cash / nav) * 100 : null, cap: null, pnl: null });
+  return rows;
+}
+
+// The charter's cap when every stock shares one; null when they differ or there is no stock.
+export function sharedCap(a: Agent): number | null {
+  const caps = new Set(a.holdings.map((h) => h.maxWeightPct));
+  return caps.size === 1 ? [...caps][0] : null;
+}
+
+export function Holdings({ a }: { a: Agent }) {
+  const rows = rowsOf(a);
+  if (rows.length === 0) return <div className="vm-empty-holdings">{a.delisting?.liquidation.status === "settled" ? "No holdings: everything was sold." : "No holdings yet."}</div>;
+  const cap = sharedCap(a);
   return (
-    <ul className="divide-y divide-line">
-      {rows.map((r) => (
-        <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3.5 sm:grid-cols-[minmax(0,1.3fr)_1fr_auto]">
-          <div className="min-w-0">
-            <div className="font-medium">{r.symbol}</div>
-            <div className="num truncate text-[12px] text-muted">{r.symbol === "USDC" ? r.name : `${r.name} · ${fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 2)} at ${fmtUsd(r.price)}`}</div>
-          </div>
-          <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
-            <div className="flex justify-between text-[12px] text-muted"><span className="num">{r.weight.toFixed(1)}% of NAV</span>{r.cap ? <span className="num">cap {r.cap}%</span> : null}</div>
-            <div className="relative mt-1 h-1.5 rounded-full bg-surface-2">
-              <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, r.weight)}%` }} />
-              {r.cap ? <div className="absolute -top-0.5 h-2.5 w-0.5 rounded bg-guard" style={{ left: `${r.cap}%` }} title={`Charter cap ${r.cap}%`} /> : null}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="num font-medium">{fmtUsd(r.value)}</div>
-            {r.pnl !== null ? <Change value={r.pnl} className="text-[12px]" /> : <span className="text-[12px] text-muted"> </span>}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <table className="vm-holdings-table">
+      <thead>
+        <tr>
+          <th scope="col">Asset</th>
+          <th scope="col">Position</th>
+          <th scope="col">Value</th>
+          <th scope="col">Weight{cap !== null ? ` (${cap}% cap)` : ""}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key}>
+            <td>
+              <div className="vm-asset-sym vm-mono">{r.symbol}</div>
+              <div className="vm-asset-name">{r.name}</div>
+            </td>
+            <td className={`vm-mono${r.position ? "" : " vm-val-muted"}`} data-label="Position">{r.position ?? "—"}</td>
+            <td className="vm-mono" data-label="Value">
+              <div className="vm-value-cell">
+                <div>{fmtUsdc(r.value)}</div>
+                {r.pnl !== null ? <div className="vm-asset-name" title="Return on cost"><Change value={r.pnl} /></div> : null}
+              </div>
+            </td>
+            {r.weight === null ? (
+              <td className="vm-mono vm-val-muted" data-label="Weight">—</td>
+            ) : (
+              <td className="vm-mono" data-label="Weight">
+                <div className="vm-weight-cell">
+                  <span>{pct(r.weight)}{r.cap !== null && cap === null ? <span className="vm-weight-of"> of {r.cap}% cap</span> : null}</span>
+                  <div className="vm-weight-track" title={r.cap !== null ? `${pct(r.weight)} of ${r.cap}% cap` : `${pct(r.weight)} of NAV`}>
+                    <div className="vm-weight-fill" style={{ width: `${Math.max(0, Math.min(100, r.weight))}%` }} />
+                    {r.cap !== null ? <div className="vm-weight-cap" style={{ left: `${Math.max(0, Math.min(100, r.cap))}%` }} title={`${r.cap}% cap`} /> : null}
+                  </div>
+                </div>
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

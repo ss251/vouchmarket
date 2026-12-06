@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fmtStamp } from "../lib/format";
 import { stubWallet } from "./wallet";
 
 const MOCK = "http://localhost:18791";
@@ -12,13 +13,13 @@ test.beforeEach(async ({ page, request }) => {
 
 test("market shows IPOs, the leaderboard, refusals as plainly as fills, and the delisted shelf", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "IPOs" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Continuous Clearing Auction on Uniswap" })).toBeVisible();
   await expect(page.getByText("MOMENTUM-V2").first()).toBeVisible();
   await expect(page.getByText("AI-BULL").first()).toBeVisible();
   await expect(page.locator("[data-trade-status=refused]").first()).toBeVisible();
   await expect(page.locator("[data-trade-status=filled]").first()).toBeVisible();
   await expect(page.getByText("Asset outside the charter").first()).toBeVisible();
-  await expect(page.getByText(/Paid \$6,632 to 12 holders/)).toBeVisible();
+  await expect(page.getByText(/its 12 holders were paid 6,632\.32 USDC/)).toBeVisible();
   await expect(page.getByText("Demo data")).toHaveCount(0);
 });
 
@@ -48,7 +49,7 @@ test("sell shares with a quote priced in shares", async ({ page }) => {
   const quoted = page.waitForRequest((r) => r.url().endsWith("/v1/agents/ai-bull/quote"));
   await page.getByRole("button", { name: "Get a quote" }).click();
   expect((await quoted).postDataJSON()).toMatchObject({ side: "sell", amount: "100", amountIn: "shares" });
-  await expect(page.getByText("$126.48")).toBeVisible();
+  await expect(page.getByText("126.48 USDC")).toBeVisible();
   await page.getByRole("button", { name: "Confirm in wallet" }).click();
   await expect(page.getByText("Sold 100 AI-BULL.")).toBeVisible();
 });
@@ -57,7 +58,7 @@ test("a bidder claims IPO shares and the refund", async ({ page, request }) => {
   await request.post(`${MOCK}/__state`, { data: { claimable: true } });
   await page.goto(`/portfolio?address=${HOLDER}`);
   await page.getByRole("button", { name: "Claim" }).click();
-  await expect(page.getByText("Claimed 485.40 shares and $12.30 back.")).toBeVisible();
+  await expect(page.getByText("Claimed 485.40 shares and 12.30 USDC back.")).toBeVisible();
   const sent = await page.evaluate(() => (window as unknown as { __calls: { method: string }[] }).__calls.filter((c) => c.method === "eth_sendTransaction").length);
   expect(sent).toBe(1);
 });
@@ -100,8 +101,8 @@ test("a sponsor approves a held trade without gas", async ({ page }) => {
 
 test("a holder redeems a delisted agent at NAV", async ({ page }) => {
   await page.goto(`/portfolio?address=${HOLDER}`);
-  await page.getByRole("button", { name: /Redeem \$385.60/ }).click();
-  await expect(page.getByText(/Redeemed 500 shares for \$385.60/)).toBeVisible();
+  await page.getByRole("button", { name: /Redeem 385\.60 USDC/ }).click();
+  await expect(page.getByText(/Redeemed 500 shares for 385\.60 USDC/)).toBeVisible();
 });
 
 test("the refusals page lists every stopped trade with its rule", async ({ page }) => {
@@ -149,11 +150,11 @@ test("the live feed words an IPO's opening and its ending as two different event
   await request.post(`${MOCK}/__emit-ipo`, { data: { status: "auction" } });
   await request.post(`${MOCK}/__emit-ipo`, { data: { status: "ended" } });
   await page.goto("/");
-  const bull = page.locator("[data-ipo-status]").filter({ hasText: "ai-bull" });
+  const bull = page.locator("section[aria-labelledby=feed] li").filter({ has: page.locator("[data-ipo-status]") }).filter({ hasText: "ai-bull" });
   await expect(bull).toHaveCount(2);
-  await expect(bull.filter({ hasText: "opened its IPO auction" })).toHaveCount(1);
-  await expect(bull.filter({ hasText: "ai-bull's IPO auction ended" })).toHaveCount(1);
-  await expect(page.getByText(/Cleared at \$1\.1398; 8,000 of 8,000 shares sold, \$9,000 raised/)).toBeVisible();
+  await expect(bull.filter({ hasText: "Opened its IPO auction" })).toHaveCount(1);
+  await expect(bull.filter({ hasText: "Its IPO auction ended" })).toHaveCount(1);
+  await expect(page.getByText(/Cleared at 1\.1398 USDC; 8,000 of 8,000 shares sold, 9,000 USDC raised/)).toBeVisible();
 });
 
 test("the live feed and an agent's trades show a record once however often the API sends it", async ({ page, request }) => {
@@ -161,16 +162,18 @@ test("the live feed and an agent's trades show a record once however often the A
   await page.goto("/");
   const feed = page.locator("section[aria-labelledby=feed]");
   await expect(feed.locator("[data-delisting]")).toHaveCount(1);
-  await expect(feed.getByText(/a share; \$7,400 paid to 14 holders\./)).toBeVisible();
-  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" });
+  await expect(feed.getByText(/a share; 7,400 USDC paid to 14 holders\./)).toBeVisible();
+  const sale = feed.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.3483 tCOIN" });
   await expect(sale).toHaveCount(1);
   await expect(sale).toContainText("The guardian sold the whole tCOIN balance after delisting.");
   const listed = feed.locator("li").filter({ has: page.locator("[data-ipo-status=listed]") }).filter({ hasText: "fedwatch" });
   await expect(listed).toHaveCount(1);
-  await expect(listed.locator("time")).toHaveText("5h ago");
+  const listedAt = (await listed.locator("time").getAttribute("datetime"))!;
+  expect(Math.round((Date.now() - Date.parse(listedAt)) / 3_600_000)).toBe(5);
+  await expect(listed.locator("time")).toHaveText(fmtStamp(listedAt));
   await expect(feed.locator("li").filter({ hasText: "fedwatch was listed" })).toHaveCount(0);
   await page.goto("/agents/momentum");
-  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.35 tCOIN" })).toHaveCount(1);
+  await expect(page.locator("[data-trade-status=filled]").filter({ hasText: "sold 21.3483 tCOIN" })).toHaveCount(1);
 });
 
 test("a listed agent whose share price is not read yet can still be quoted", async ({ page, request }) => {
@@ -227,7 +230,8 @@ test("an agent with no ERC-8004 entry shows no registry link", async ({ page, re
 
 test("primary names stand in for addresses in Who can do what, the portfolio and the wallet chip", async ({ page }) => {
   await page.goto("/agents/ai-bull");
-  await expect(page.getByRole("complementary").getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
+  const roles = page.locator("section").filter({ has: page.getByRole("heading", { name: "Who can do what" }) });
+  await expect(roles.getByRole("link", { name: "principal.vouchmarket.eth" })).toHaveAttribute("href", `https://sepolia.etherscan.io/address/${SPONSOR}`);
   const chip = page.getByRole("banner").getByRole("button", { name: "Your wallet principal.vouchmarket.eth" });
   await expect(chip).toHaveAttribute("title", SPONSOR);
   await chip.click();

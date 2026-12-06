@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connect as connectWith, disconnect, getConnection, getConnectors, watchConnectors } from "@wagmi/core";
 import { type Address, erc20Abi, formatEther, formatUnits } from "viem";
 import { useBalance, useConfig, useConnection, useReadContract } from "wagmi";
@@ -9,9 +9,11 @@ import deployments from "../../deployments/sepolia.json";
 import { shortHex } from "@/lib/format";
 import { browserWallets, errorText, registerSheet, rememberDisconnect, settleSheet, switchToSepolia } from "@/lib/wallet-api";
 import { REOWN_PROJECT_ID, loadAppKit, sepolia, walletConfig } from "@/lib/wagmi";
+import "../app/vm-wallet.css";
 
 const TUSDC = deployments.market.tUSDC as Address;
-const row = "flex h-12 w-full items-center gap-3 rounded-xl border border-line bg-bg px-3 text-left text-[14px] font-semibold hover:border-ink disabled:opacity-40";
+const row = "vm-wallet-row";
+const arrow = <span className="vm-wallet-row-arrow" aria-hidden>→</span>;
 
 type Wallet = { id: string; name: string; icon?: string; connector: ReturnType<typeof getConnectors>[number] };
 
@@ -35,6 +37,24 @@ export function WalletSheet() {
   const wallets = useBrowserWallets();
   const opened = useRef<"connect" | "account">("connect");
   const panel = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  const shown = useRef(false);
+
+  // The sheet leaves the way it came. Closing is immediate for everything that waits on it; only the picture stays, for
+  // the length of the slide back, and not at all under reduced motion.
+  useLayoutEffect(() => {
+    if (open) {
+      shown.current = true;
+      setLeaving(false);
+      return;
+    }
+    if (!shown.current) return;
+    shown.current = false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setLeaving(true);
+    const t = setTimeout(() => setLeaving(false), 170);
+    return () => clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     registerSheet({
@@ -92,31 +112,37 @@ export function WalletSheet() {
     }
   }
 
-  if (!open) return null;
+  if (!open && !leaving) return null;
   const account = address && opened.current === "account";
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="wallet-sheet-title" className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 sm:max-w-[400px] sm:rounded-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <h2 id="wallet-sheet-title" className="text-[17px] font-semibold tracking-tight">{account ? "Your wallet" : "Connect a wallet"}</h2>
-          <button type="button" onClick={close} className="h-8 rounded-full border border-line px-3 text-[13px] font-semibold">Close</button>
+    <div className={`vm-live-backdrop${open ? "" : " vm-is-leaving"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="wallet-sheet-title" className="vm-live-sheet">
+        <div className="vm-sheet-head">
+          <div>
+            <h2 id="wallet-sheet-title" className="vm-sheet-title">{account ? "Your wallet" : "Connect a wallet"}</h2>
+            {account ? null : <p className="vm-sheet-sub">Every write is on Sepolia with test tokens.</p>}
+          </div>
+          <button type="button" onClick={close} className="vm-close-btn">Close</button>
         </div>
         {account ? (
           <AccountPanel address={address} onDone={close} />
         ) : (
           <>
-            <p className="mt-1 text-[13px] text-muted">Every write is on Sepolia with test tokens.</p>
-            <h3 className="mt-4 text-[13px] font-medium">In this browser</h3>
-            <div className="mt-2 space-y-2" data-wallet-list>
-              {wallets.length === 0 ? <p className="text-[13px] text-muted">No browser wallet found{REOWN_PROJECT_ID ? ". Use a phone wallet or your email below." : ". Install one and switch it to Sepolia."}</p> : null}
-              {wallets.map((w) => (
-                <button key={w.id} type="button" className={row} disabled={!!connecting} onClick={() => pick(w)}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {w.icon ? <img src={w.icon} alt="" width={24} height={24} className="h-6 w-6 rounded-md" /> : <span className="h-6 w-6 rounded-md bg-surface-2" />}
-                  <span className="flex-1">{w.name}</span>
-                  {connecting === w.id ? <span className="text-[12px] font-medium text-muted">Check your wallet</span> : null}
-                </button>
-              ))}
+            <div>
+              <h3 className="vm-group-label">In this browser</h3>
+              <div className="vm-wallet-list" data-wallet-list>
+                {wallets.length === 0 ? <p className="vm-sheet-sub">No browser wallet found{REOWN_PROJECT_ID ? ". Use a phone wallet or your email below." : ". Install one and switch it to Sepolia."}</p> : null}
+                {wallets.map((w) => (
+                  <button key={w.id} type="button" className={row} disabled={!!connecting} onClick={() => pick(w)}>
+                    <span className="vm-wallet-row-left">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <span className="vm-wallet-icon" aria-hidden>{w.icon ? <img src={w.icon} alt="" width={14} height={14} /> : null}</span>
+                      <span className="vm-wallet-row-name">{w.name}</span>
+                    </span>
+                    {connecting === w.id ? <span className="vm-wallet-row-arrow">Check your wallet</span> : arrow}
+                  </button>
+                ))}
+              </div>
             </div>
             {REOWN_PROJECT_ID ? <ReownEntries onError={setError} onHide={() => setOpen(false)} onModalClosed={() => {
               const c = getConnection(walletConfig());
@@ -125,7 +151,7 @@ export function WalletSheet() {
             }} /> : null}
           </>
         )}
-        {error ? <p className="mt-3 rounded-xl bg-guard-bg px-3 py-2 text-[13px] text-guard" role="alert">{error}</p> : null}
+        {error ? <p className="vm-error-msg" role="alert">{error}</p> : null}
       </div>
     </div>
   );
@@ -155,13 +181,49 @@ function ReownEntries({ onHide, onModalClosed, onError }: { onHide: () => void; 
   }
   return (
     <>
-      <h3 className="mt-4 text-[13px] font-medium">Other ways in</h3>
-      <div className="mt-2 space-y-2">
-        <button type="button" className={row} disabled={!!loading} onClick={() => open("ConnectingWalletConnectBasic")}>{loading === "ConnectingWalletConnectBasic" ? "Loading" : "Phone wallet or QR code"}</button>
-        <button type="button" className={row} disabled={!!loading} onClick={() => open("Connect")}>{loading === "Connect" ? "Loading" : "Email, Google, X, GitHub, Discord or Apple"}</button>
+      <div>
+        <h3 className="vm-group-label">Other ways in</h3>
+        <div className="vm-wallet-list">
+          <button type="button" className={row} disabled={!!loading} onClick={() => open("ConnectingWalletConnectBasic")}>
+            <span className="vm-wallet-row-left">
+              <span className="vm-wallet-icon" aria-hidden>
+                <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="3" height="3" fill="#e9e7e9" /><rect x="6" y="1" width="3" height="3" fill="#e9e7e9" /><rect x="1" y="6" width="3" height="3" fill="#e9e7e9" /><rect x="6" y="6" width="3" height="3" fill="#b7ff50" /></svg>
+              </span>
+              <span className="vm-wallet-row-name">{loading === "ConnectingWalletConnectBasic" ? "Loading" : "Phone wallet or QR code"}</span>
+            </span>
+            {arrow}
+          </button>
+          <button type="button" className={row} disabled={!!loading} onClick={() => open("Connect")}>
+            <span className="vm-wallet-row-left">
+              <span className="vm-wallet-icon" aria-hidden>
+                <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="none" stroke="#e9e7e9" strokeWidth="1.2" /></svg>
+              </span>
+              <span className="vm-wallet-row-name">{loading === "Connect" ? "Loading" : "Email, Google, X, GitHub, Discord or Apple"}</span>
+            </span>
+            {arrow}
+          </button>
+        </div>
       </div>
-      <p className="mt-4 text-[12px] text-muted">Email and social wallets start empty on Sepolia. VouchMarket covers their gas, and once you&apos;re in, your wallet chip offers test USDC.</p>
+      <p className="vm-sheet-note">Email and social wallets start empty on Sepolia. VouchMarket covers their gas, and once you&apos;re in, your wallet chip offers test USDC.</p>
     </>
+  );
+}
+
+// The frame's Copy control beside the address.
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="vm-copy-btn"
+      aria-label="Copy address"
+      onClick={() => navigator.clipboard?.writeText(text).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }, () => {})}
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
   );
 }
 
@@ -197,28 +259,37 @@ function AccountPanel({ address, onDone }: { address: Address; onDone: () => voi
     }
   }
   return (
-    <div className="mt-3">
-      <p className="font-mono text-[13px]" title={address}>{shortHex(address)}</p>
+    <>
+      <div className="vm-addr-bar">
+        <span className="vm-addr-left vm-mono" title={address}>
+          <span className="vm-chip-sphere" aria-hidden />
+          <span>{shortHex(address)}</span>
+        </span>
+        <CopyButton text={address} />
+      </div>
       {onSepolia ? null : (
         <>
-          <p className="mt-3 rounded-xl bg-guard-bg px-3 py-2 text-[13px] text-guard" role="alert">{switching.error ?? "Your wallet is on another network. VouchMarket trades only on Sepolia."}</p>
-          <button type="button" onClick={toSepolia} disabled={switching.busy} className="mt-2 h-11 w-full rounded-full bg-accent text-[14px] font-semibold text-accent-ink disabled:opacity-40">{switching.busy ? "Check your wallet" : "Switch to Sepolia"}</button>
+          <p className="vm-error-msg" role="alert">{switching.error ?? "Your wallet is on another network. VouchMarket trades only on Sepolia."}</p>
+          <button type="button" onClick={toSepolia} disabled={switching.busy} className={`vm-primary-btn ${switching.busy ? "vm-is-busy" : ""}`}>{switching.busy ? "Check your wallet" : "Switch to Sepolia"}</button>
         </>
       )}
-      <div className="mt-3 space-y-1.5 rounded-xl bg-surface-2 px-3 py-3 text-[14px]">
-        <div className="flex justify-between"><span className="text-muted">Test USDC</span><span className="num font-medium">{usdc.data === undefined ? "—" : Number(formatUnits(usdc.data, 6)).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></div>
-        <div className="flex justify-between"><span className="text-muted">Sepolia ETH</span><span className="num font-medium">{eth.data === undefined ? "—" : Number(formatEther(eth.data.value)).toLocaleString("en-US", { maximumFractionDigits: 5 })}</span></div>
+      <div className="vm-balances-box">
+        <div className={`vm-balance-row ${drip.kind === "done" ? "vm-flash" : ""}`}><span className="vm-balance-label">Test USDC</span><span className={`vm-balance-val vm-mono ${usdc.data ? "vm-val-lime" : ""}`}>{usdc.data === undefined ? "—" : Number(formatUnits(usdc.data, 6)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+        <div className="vm-balance-row"><span className="vm-balance-label">Sepolia ETH</span><span className="vm-balance-val vm-mono">{eth.data === undefined ? "—" : Number(formatEther(eth.data.value)).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 5 })}</span></div>
       </div>
+      {drip.kind === "done" ? <p className="vm-confirm-msg" role="status">{drip.text} {drip.hash ? <a className="vm-link-lime" href={`https://sepolia.etherscan.io/tx/${drip.hash}`} target="_blank" rel="noreferrer">{drip.hash.slice(0, 10)}…</a> : null}</p> : null}
       {faucet?.enabled ? (
-        <button type="button" onClick={getUsdc} disabled={drip.kind === "busy"} className="mt-3 h-11 w-full rounded-full bg-accent text-[14px] font-semibold text-accent-ink disabled:opacity-40">{drip.kind === "busy" ? "Sending test USDC" : `Get ${faucet.amount ?? "1,000"} test USDC`}</button>
+        <button type="button" onClick={getUsdc} disabled={drip.kind === "busy"} className={`vm-primary-btn ${drip.kind === "busy" ? "vm-is-busy" : drip.kind === "done" ? "vm-is-quiet" : ""}`}>
+          <span>{drip.kind === "busy" ? "Sending test USDC" : `Get ${faucet.amount ?? "1,000"} test USDC`}</span>
+          {drip.kind === "busy" ? <span className="vm-btn-progress" aria-hidden /> : null}
+        </button>
       ) : null}
-      {drip.kind === "done" ? <p className="mt-2 rounded-xl bg-up-bg px-3 py-2 text-[13px] text-up" role="status">{drip.text} {drip.hash ? <a className="num underline" href={`https://sepolia.etherscan.io/tx/${drip.hash}`} target="_blank" rel="noreferrer">{drip.hash.slice(0, 10)}…</a> : null}</p> : null}
-      {drip.kind === "error" ? <p className="mt-2 rounded-xl bg-guard-bg px-3 py-2 text-[13px] text-guard" role="alert">{drip.text}</p> : null}
-      <p className="mt-3 text-[12px] text-muted">A new wallet starts empty. Bids need test USDC; VouchMarket covers the gas when your wallet takes a paymaster.</p>
-      <div className="mt-4 flex gap-2">
-        <Link href={`/portfolio?address=${address}`} onClick={onDone} className="inline-flex h-10 flex-1 items-center justify-center rounded-full border border-line text-[14px] font-semibold">Your portfolio</Link>
-        <button type="button" onClick={() => { rememberDisconnect(true); disconnect(walletConfig()); onDone(); }} className="h-10 flex-1 rounded-full border border-line text-[14px] font-semibold">Disconnect</button>
+      {drip.kind === "error" ? <p className="vm-error-msg" role="alert">{drip.text}</p> : null}
+      <p className="vm-sheet-note">A new wallet starts empty. Bids need test USDC; VouchMarket covers the gas when your wallet takes a paymaster.</p>
+      <div className="vm-sheet-links">
+        <Link href={`/portfolio?address=${address}`} onClick={onDone} className="vm-link-lime">Your portfolio</Link>
+        <button type="button" onClick={() => { rememberDisconnect(true); disconnect(walletConfig()); onDone(); }} className="vm-quiet-btn">Disconnect</button>
       </div>
-    </div>
+    </>
   );
 }
