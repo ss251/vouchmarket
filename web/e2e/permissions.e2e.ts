@@ -34,7 +34,7 @@ test("a principal grants an agent a capped, time-boxed permission, sees its buy,
   await page.getByRole("radio", { name: "1 day" }).click();
   const before = Math.floor(Date.now() / 1000);
   await page.getByRole("button", { name: "Grant permission in wallet" }).click();
-  await expect(page.getByText(/Granted: up to \$50\.00/)).toBeVisible();
+  await expect(page.getByText(/Granted: up to 50\.00 USDC/)).toBeVisible();
 
   const asked = await page.evaluate(() => (window as unknown as { __calls: { method: string; params: unknown[] }[] }).__calls.find((c) => c.method === "wallet_requestExecutionPermissions")!.params[0]);
   const r = asked as { chainId: string; to: string; permission: { type: string; data: Record<string, unknown> }; rules: Array<{ type: string; data: { timestamp: number } }> };
@@ -49,19 +49,19 @@ test("a principal grants an agent a capped, time-boxed permission, sees its buy,
   expect(r.permission.data["startTime"] as number).toBeLessThan(before);
 
   const row = page.getByTestId("permission-row").first();
-  await expect(row).toContainText("$0.00 of $50.00 spent");
+  await expect(row).toContainText("0.00 of 50.00 USDC spent");
   await expect(row).toContainText("Active");
 
   await request.post(`${MOCK}/__permission-trade`);
-  await expect(row).toContainText("Bought 15.62 AI-BULL for $20.00", { timeout: 15_000 });
-  await expect(row).toContainText("$20.00 of $50.00 spent");
+  await expect(row).toContainText("Bought 15.62 AI-BULL for 20.00 USDC", { timeout: 15_000 });
+  await expect(row).toContainText("20.00 of 50.00 USDC spent");
 
   await row.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("Revoked on-chain. The agent can spend nothing more with it.")).toBeVisible();
   const revoke = await page.evaluate(() => (window as unknown as { __calls: { method: string; params: Array<{ to: string }> }[] }).__calls.filter((c) => c.method === "eth_sendTransaction").at(-1)!.params[0]);
   expect(revoke.to).toBe(DELEGATION_MANAGER);
   await expect(row).toContainText("Revoked");
-  await expect(row).toContainText("A request for $10.00 was refused: The principal revoked this permission.");
+  await expect(row).toContainText("A request for 10.00 USDC was refused: The principal revoked this permission.");
   await expect(row.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 });
 
@@ -146,6 +146,6 @@ test("a redemption that moved the money somewhere else reads as money moved, not
   await page.addInitScript(stubWallet);
   await page.goto("/agents/ai-bull");
   const row = page.getByTestId("permission-row").first();
-  await expect(row).toContainText("Moved $50.00 to 0x3Fbe…19b4 outside a buy");
-  await expect(row).not.toContainText("Bought 0.00 AI-BULL for $0.00");
+  await expect(row).toContainText("Moved 50.00 USDC to 0x3Fbe…19b4 outside a buy");
+  await expect(row).not.toContainText("Bought 0.00 AI-BULL for 0.00 USDC");
 });
