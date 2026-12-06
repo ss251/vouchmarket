@@ -142,3 +142,15 @@
   background: var(--lime);
   animation: vm-pulseDot 2s ease-in-out infinite;
 }
+
+/* The frames give their head and workspace the page's own top and bottom gutter; here the page has them already. */
+.vm-page > .vm-agent-head,
+.vm-page > .vm-page-head {
+  padding-top: 0;
+}
+.vm-page .vm-workspace {
+  padding-bottom: 0;
+}
+.vm-rail-head h2 {
+  font: inherit;
+}

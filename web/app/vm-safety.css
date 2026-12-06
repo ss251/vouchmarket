@@ -1,0 +1,346 @@
+/* The refusals page, from the Juice frame "refusals": the classes it adds to web/app/vm.css. */
+
+/* ── 1. PAGE HEAD ── */
+.vm-page-head {
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--border-inner);
+}
+
+.vm-page-head .vm-back-link {
+  margin-bottom: 14px;
+}
+
+.vm-page-h1 {
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--ink-primary);
+}
+
+.vm-red-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  background: var(--red-soft);
+  border: 1px solid rgba(255, 92, 108, 0.4);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--red-refusal);
+}
+
+.vm-red-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red-refusal);
+  box-shadow: 0 0 8px var(--red-refusal);
+}
+
+.vm-page-head .vm-head-desc {
+  color: var(--ink-muted);
+  max-width: 720px;
+}
+
+/* ── 2. STOPPED TRADES FEED ── */
+.vm-stopped-list {
+  list-style: none;
+}
+
+@keyframes vm-rowArrive {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vm-stampIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.vm-stopped-row {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border-inner);
+  border-left: 2px solid var(--red-refusal);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: background-color 140ms ease;
+  animation: vm-rowArrive 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vm-stopped-row:last-child {
+  border-bottom: none;
+}
+
+.vm-stopped-row:hover {
+  background: var(--bg-surface);
+}
+
+.vm-stopped-row.vm-is-held {
+  border-left-color: var(--amber);
+}
+
+.vm-stopped-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vm-agent-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.vm-agent-ident .vm-mono {
+  overflow-wrap: anywhere;
+}
+
+.vm-agent-ident .vm-agent-sphere {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 0;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, var(--hue, var(--lime)) 45%, color-mix(in srgb, var(--hue, var(--lime)) 45%, #000) 100%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--hue, var(--lime)) 45%, transparent);
+}
+
+.vm-stopped-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.vm-stopped-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vm-stopped-action {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.vm-rule-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--red-soft);
+  border: 1px solid rgba(255, 92, 108, 0.42);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--red-refusal);
+  animation: vm-stampIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vm-rule-tag.vm-is-held {
+  background: var(--amber-soft);
+  border-color: rgba(242, 182, 92, 0.45);
+  color: var(--amber);
+}
+
+.vm-stopped-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.vm-charter-quote {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+
+.vm-stopped-facts {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.vm-tx-link {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--red-refusal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 140ms ease;
+  margin-left: auto;
+}
+
+.vm-tx-link:hover {
+  color: var(--ink-primary);
+}
+
+.vm-stopped-empty {
+  padding: 20px 18px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-muted);
+}
+
+/* ── 3. GUARDIAN APPROVALS ── */
+.vm-guardian-box {
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-inner);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vm-guardian-box.vm-is-decided {
+  border-left: 2px solid var(--red-refusal);
+}
+
+.vm-guardian-box.vm-is-waiting {
+  border-left: 2px solid var(--amber);
+}
+
+.vm-guardian-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.vm-guardian-text {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink-primary);
+}
+
+.vm-guardian-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+.vm-guardian-box .vm-tx-link {
+  margin-left: 0;
+  align-self: flex-start;
+}
+
+/* ── 4. BY RULE TALLY ── */
+.vm-tally-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vm-tally-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-inner);
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.vm-tally-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.vm-tally-count {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--red-refusal);
+}
+
+/* ── 5. WHAT NO AGENT CAN DO ── */
+.vm-cannot-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vm-cannot-item {
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-inner);
+  border-left: 2px solid var(--red-refusal);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vm-cannot-rule {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--ink-primary);
+}
+
+.vm-cannot-enforcer {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+.vm-policy-gap {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-inner);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink-muted);
+}
+
+.vm-policy-gap strong {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .vm-page-h1 {
+    font-size: 26px;
+    line-height: 30px;
+  }
+  .vm-stopped-row {
+    padding: 14px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-stopped-row,
+  .vm-rule-tag {
+    animation: none;
+  }
+}
