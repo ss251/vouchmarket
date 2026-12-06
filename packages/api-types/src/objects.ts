@@ -331,14 +331,15 @@ export interface Price {
   token: Address;
   /** What the reporter posts on Sepolia. */
   priceUsd: Decimal;
+  /** What the reporter read in the round behind its newest post or stale mark, from that transaction's input. */
   sources: {
     /** Nullable when the source could not be read. */
     robinhood: RobinhoodSource | null;
     /** Nullable when the source could not be read. */
     hyperliquid: HyperliquidSource | null;
   };
-  /** Distance between the two sources, in basis points. */
-  divergenceBps: number;
+  /** Distance between the two sources, in basis points; null when either could not be read. */
+  divergenceBps: number | null;
   /** True when the sources differ by more than the reporter's margin or one is too old; charters refuse to trade. */
   stale: boolean;
   /** The US equity market's state, which picks the band. */

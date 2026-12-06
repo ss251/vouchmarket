@@ -40,6 +40,8 @@ export interface PonderRows {
   meta(chainId: number): Promise<{ startBlock: bigint; market: Address } | null>;
   /** Every live listing's NAV samples in the block range, oldest first. */
   navSamples(query: { fromBlock: bigint; toBlock: bigint }): Promise<NavSample[]>;
+  /** Every price feed transaction in the block range, with its input. */
+  feedCalls(query: { fromBlock: bigint; toBlock: bigint }): Promise<Array<{ hash: Hex; input: Hex }>>;
 }
 
 /** A Ponder checkpoint is fixed-width digits: block timestamp (10), chain id (16), block number (16), then the event's position. */
@@ -132,6 +134,10 @@ export function postgresRows(url: string, schema: string): PonderRows & { close(
         spyPrice: big(r["spy_price"]),
       }));
     },
+    async feedCalls({ fromBlock, toBlock }) {
+      const rows = (await sql.unsafe(`select hash, input from ${table("feed_call")} where block_number between $1 and $2`, [fromBlock.toString(), toBlock.toString()])) as Array<Record<string, unknown>>;
+      return rows.map((r) => ({ hash: r["hash"] as Hex, input: r["input"] as Hex }));
+    },
     close: () => sql.close(),
   };
 }
@@ -210,6 +216,9 @@ export function ponderChain(o: PonderChainOptions): Chain {
     },
     async navSamples(fromBlock, toBlock) {
       return rows.navSamples({ fromBlock, toBlock });
+    },
+    async feedInputs(fromBlock, toBlock) {
+      return new Map((await rows.feedCalls({ fromBlock, toBlock })).map((c) => [lower(c.hash), c.input]));
     },
   };
 }

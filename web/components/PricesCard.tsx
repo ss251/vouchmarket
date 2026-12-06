@@ -16,9 +16,9 @@ export function PricesCard({ prices }: { prices: Price[] }) {
             <span className="vm-reporter-sym" title={p.name}>{p.symbol} · {p.name.replace(" (test token)", "").replace(/^VouchMarket Test /, "")}</span>
             <span className="vm-reporter-price">{fmtNum(n(p.priceUsd), 2)}</span>
             {p.stale ? (
-              <span className="vm-reporter-check vm-is-stale">Stale · {(p.divergenceBps / 100).toFixed(2)}% apart</span>
+              <span className="vm-reporter-check vm-is-stale">{p.divergenceBps === null ? "Stale" : `Stale · ${(p.divergenceBps / 100).toFixed(2)}% apart`}</span>
             ) : (
-              <span className="vm-reporter-check">{p.sources.hyperliquid?.priceUsd ? `HL ${fmtNum(n(p.sources.hyperliquid.priceUsd), 2)} · ${p.divergenceBps} bps` : "No Hyperliquid check"}</span>
+              <span className="vm-reporter-check">{p.sources.hyperliquid?.priceUsd ? `HL ${fmtNum(n(p.sources.hyperliquid.priceUsd), 2)}${p.divergenceBps === null ? "" : ` · ${p.divergenceBps} bps`}` : "No Hyperliquid check"}</span>
             )}
           </li>
         ))}

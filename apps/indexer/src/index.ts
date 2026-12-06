@@ -1,6 +1,6 @@
 import { isNotNull } from "ponder";
 import { ponder } from "ponder:registry";
-import { chainLog, indexerMeta, navSample, receipt, shareListing, treasuryCall } from "ponder:schema";
+import { chainLog, feedCall, indexerMeta, navSample, receipt, shareListing, treasuryCall } from "ponder:schema";
 import { auctionEvents, feedEvents, marketEvents, poolManagerEvents, registryEvents, settlementEvents } from "@agentic-markets/api/abi";
 import type { Hex } from "viem";
 import { loadDeployments, registriesOf } from "./deployments.ts";
@@ -16,7 +16,7 @@ type LogEvent = {
   args: Record<string, unknown>;
   log: { address: Hex; logIndex: number; topics: readonly Hex[]; data: Hex };
   block: { number: bigint; timestamp: bigint };
-  transaction: { hash: Hex; from: Hex };
+  transaction: { hash: Hex; from: Hex; input: Hex };
 };
 type Ctx = { db: any; client: any };
 
@@ -57,6 +57,7 @@ for (const [contract, abi] of sources) {
     const store = record(contract, e.name);
     on(`${contract}:${e.name}`, async (input) => {
       await store(input);
+      if (contract === "VouchPriceFeed") await storeFeedCall(input.context, input.event as LogEvent);
       if (contract === "VouchMarket" && e.name === "AgentListed") {
         const { share, poolId } = input.event.args as { share: Hex; poolId: Hex };
         await input.context.db.insert(shareListing).values({ poolId: poolId.toLowerCase() as Hex, share: share.toLowerCase() as Hex, listedBlock: input.event.block.number, migrationBlock: null }).onConflictDoNothing();
@@ -116,6 +117,15 @@ if (deployments.market.poolManager) {
   on("PoolManager:Swap", async ({ event, context }) => {
     if ((await live(context)).has(String(event.args.id).toLowerCase())) await sample(context, event.block);
   });
+}
+
+/** A feed post or stale mark, kept with its input once per transaction: the reporter's readings ride after the call's arguments. */
+async function storeFeedCall(context: Ctx, event: LogEvent): Promise<void> {
+  const tx = event.transaction;
+  await context.db
+    .insert(feedCall)
+    .values({ hash: tx.hash, blockNumber: event.block.number, blockTimestamp: event.block.timestamp, from: tx.from, input: tx.input })
+    .onConflictDoNothing();
 }
 
 async function storeReceipt(context: Ctx, hash: Hex): Promise<void> {

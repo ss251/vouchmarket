@@ -30,6 +30,8 @@ The event ABIs are the API's own (`apps/api/src/abi.ts`), so the two cannot drif
 - **`receipt`**: the receipts of treasury calls and share-pool migrations.
 - **`share_listing`**: each listing's share and pool id from AgentListed, with the block its pool was initialized.
 - **`nav_sample`**: the NAV history since listing (below).
+- **`feed_call`**: every transaction that logged a price feed event, with its input. The reporter appends what it
+  read for each token after the call's arguments, and the API serves those readings as each price's sources.
 
 ## NAV history
 

@@ -50,6 +50,25 @@ export const treasuryCall = onchainTable(
   }),
 );
 
+/**
+ * Every transaction that logged a VouchPriceFeed event (a post or a stale mark), with its input. The reporter
+ * appends what it read for each token after the call's arguments (packages/abis/src/feedReadings.ts), and the API
+ * serves those readings as each price's sources.
+ */
+export const feedCall = onchainTable(
+  "feed_call",
+  (t) => ({
+    hash: t.hex().primaryKey(),
+    blockNumber: t.bigint().notNull(),
+    blockTimestamp: t.bigint().notNull(),
+    from: t.hex().notNull(),
+    input: t.hex().notNull(),
+  }),
+  (table) => ({
+    byBlock: index().on(table.blockNumber),
+  }),
+);
+
 /** Receipts the API reads: each treasury call's and each share pool migration's (its USDC transfers to the treasury). */
 export const receipt = onchainTable("receipt", (t) => ({
   hash: t.hex().primaryKey(),

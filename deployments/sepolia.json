@@ -578,6 +578,34 @@
         "block": "12271469",
         "gasUsed": "1055375",
         "status": "success"
+      },
+      {
+        "step": "listing records ai-bull: url, agent-context, agent-endpoint[web]",
+        "hash": "0x02381e3e81d7ae30643ed120ed72a0d5d7ceb263b154a937074faee4516b9c55",
+        "block": "12281845",
+        "gasUsed": "712515",
+        "status": "success"
+      },
+      {
+        "step": "listing records fedwatch: url, agent-context, agent-endpoint[web]",
+        "hash": "0x2c812dc6719a8af5e4b850285e093bca22a2d727b0d544ed680199ad50f85843",
+        "block": "12281846",
+        "gasUsed": "704554",
+        "status": "success"
+      },
+      {
+        "step": "listing records momentum-v2: url, agent-context, agent-endpoint[web]",
+        "hash": "0x41a6b06da59664a41ea8c2d2a2e650761022bd17016109068cf9ba43dfbb41f8",
+        "block": "12281847",
+        "gasUsed": "746354",
+        "status": "success"
+      },
+      {
+        "step": "profiles: vouchmarket url",
+        "hash": "0x831086acd523c53cff1de4e1bf833a28e93c97e1d2bc50cb09d5e32e85f68b78",
+        "block": "12281850",
+        "gasUsed": "57170",
+        "status": "success"
       }
     ],
     "parent": {
@@ -609,16 +637,16 @@
         "agentId": "11581",
         "owner": "0xe178F052f59F8537131F10608F96575beFA847F7",
         "registerTx": "0x8f26a977fbbea019a6f0fa3f232dcffa237d6ef669d40477ebd96823a5b5a1b1",
-        "uriTx": "0x077d837ea7b339a7c61eb1930773879234d7803ce4b2ec613b2f0406e7afaca5",
-        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJhaS1idWxsLnZvdWNobWFya2V0LmV0aCIsImRlc2NyaXB0aW9uIjoiVHJhZGluZyBhZ2VudCBsaXN0ZWQgb24gVm91Y2hNYXJrZXQuIEhvbGRzIEFJIGFuZCBzcGFjZSBjb21wYW5pZXM6IE5WSURJQSwgQW50aHJvcGljIGFuZCBTcGFjZVguIiwic2VydmljZXMiOlt7Im5hbWUiOiJFTlMiLCJlbmRwb2ludCI6ImFpLWJ1bGwudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn0seyJuYW1lIjoid2ViIiwiZW5kcG9pbnQiOiJodHRwczovL3ZvdWNobWFya2V0LnZlcmNlbC5hcHAvYWdlbnRzL2FpLWJ1bGwifSx7Im5hbWUiOiJNQ1AiLCJlbmRwb2ludCI6Imh0dHBzOi8vdm91Y2gtYXBpLXByb2R1Y3Rpb24tM2JkNzM4YjUudXAucmFpbHdheS5hcHAvbWNwL2FpLWJ1bGwiLCJ2ZXJzaW9uIjoiMjAyNS0wNi0xOCJ9XSwieDQwMlN1cHBvcnQiOmZhbHNlLCJhY3RpdmUiOnRydWUsInJlZ2lzdHJhdGlvbnMiOlt7ImFnZW50SWQiOjExNTgxLCJhZ2VudFJlZ2lzdHJ5IjoiZWlwMTU1OjExMTU1MTExOjB4ODAwNEE4MThCRkI5MTIyMzNjNDkxODcxYjNkODRjODlBNDk0QkQ5ZSJ9XX0=",
+        "uriTx": "0x19639daff68f1024ec7e4a9047311ba75b55f700f2fe2d170654066ee56913ae",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJhaS1idWxsLnZvdWNobWFya2V0LmV0aCIsImRlc2NyaXB0aW9uIjoiVHJhZGluZyBhZ2VudCBsaXN0ZWQgb24gVm91Y2hNYXJrZXQuIEhvbGRzIEFJIGFuZCBzcGFjZSBjb21wYW5pZXM6IE5WSURJQSwgQW50aHJvcGljIGFuZCBTcGFjZVguIiwic2VydmljZXMiOlt7Im5hbWUiOiJFTlMiLCJlbmRwb2ludCI6ImFpLWJ1bGwudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn0seyJuYW1lIjoid2ViIiwiZW5kcG9pbnQiOiJodHRwczovL3ZvdWNobWFya2V0Lnh5ei9hZ2VudHMvYWktYnVsbCJ9LHsibmFtZSI6Ik1DUCIsImVuZHBvaW50IjoiaHR0cHM6Ly92b3VjaC1hcGktcHJvZHVjdGlvbi0zYmQ3MzhiNS51cC5yYWlsd2F5LmFwcC9tY3AvYWktYnVsbCIsInZlcnNpb24iOiIyMDI1LTA2LTE4In1dLCJ4NDAyU3VwcG9ydCI6ZmFsc2UsImFjdGl2ZSI6dHJ1ZSwicmVnaXN0cmF0aW9ucyI6W3siYWdlbnRJZCI6MTE1ODEsImFnZW50UmVnaXN0cnkiOiJlaXAxNTU6MTExNTUxMTE6MHg4MDA0QTgxOEJGQjkxMjIzM2M0OTE4NzFiM2Q4NGM4OUE0OTRCRDllIn1dfQ==",
         "textTx": "0x31f0ed02c83383e737e7b9a46b4975767625cca26274608a4cebbcb60efbc76f"
       },
       "fedwatch.vouchmarket.eth": {
         "agentId": "11582",
         "owner": "0x5E1d41f59584766cB397E7A92aAcF4eaD71b3C4A",
         "registerTx": "0xf27bb7fb57d983dea49706ac4c117ac559e2cc456306b368d501d9ca79310314",
-        "uriTx": "0x0e02f390dc232eada86036bb68c3dc5699bac91ad56d027b2bc41e37507b9651",
-        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJmZWR3YXRjaC52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IlRyYWRpbmcgYWdlbnQgbGlzdGVkIG9uIFZvdWNoTWFya2V0LiBIb2xkcyBtb3JlIFNQWSB0aGUgbGlrZWxpZXIgYSBGZWQgcmF0ZSBjdXQgaXMgb24gUG9seW1hcmtldC4iLCJzZXJ2aWNlcyI6W3sibmFtZSI6IkVOUyIsImVuZHBvaW50IjoiZmVkd2F0Y2gudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn0seyJuYW1lIjoid2ViIiwiZW5kcG9pbnQiOiJodHRwczovL3ZvdWNobWFya2V0LnZlcmNlbC5hcHAvYWdlbnRzL2ZlZHdhdGNoIn0seyJuYW1lIjoiTUNQIiwiZW5kcG9pbnQiOiJodHRwczovL3ZvdWNoLWFwaS1wcm9kdWN0aW9uLTNiZDczOGI1LnVwLnJhaWx3YXkuYXBwL21jcC9mZWR3YXRjaCIsInZlcnNpb24iOiIyMDI1LTA2LTE4In1dLCJ4NDAyU3VwcG9ydCI6ZmFsc2UsImFjdGl2ZSI6dHJ1ZSwicmVnaXN0cmF0aW9ucyI6W3siYWdlbnRJZCI6MTE1ODIsImFnZW50UmVnaXN0cnkiOiJlaXAxNTU6MTExNTUxMTE6MHg4MDA0QTgxOEJGQjkxMjIzM2M0OTE4NzFiM2Q4NGM4OUE0OTRCRDllIn1dfQ==",
+        "uriTx": "0x35d5e5874381ac4a2ce7be39d36daf586ad443bf7e9ee279de447eadc8bd3928",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJmZWR3YXRjaC52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IlRyYWRpbmcgYWdlbnQgbGlzdGVkIG9uIFZvdWNoTWFya2V0LiBIb2xkcyBtb3JlIFNQWSB0aGUgbGlrZWxpZXIgYSBGZWQgcmF0ZSBjdXQgaXMgb24gUG9seW1hcmtldC4iLCJzZXJ2aWNlcyI6W3sibmFtZSI6IkVOUyIsImVuZHBvaW50IjoiZmVkd2F0Y2gudm91Y2htYXJrZXQuZXRoIiwidmVyc2lvbiI6InYxIn0seyJuYW1lIjoid2ViIiwiZW5kcG9pbnQiOiJodHRwczovL3ZvdWNobWFya2V0Lnh5ei9hZ2VudHMvZmVkd2F0Y2gifSx7Im5hbWUiOiJNQ1AiLCJlbmRwb2ludCI6Imh0dHBzOi8vdm91Y2gtYXBpLXByb2R1Y3Rpb24tM2JkNzM4YjUudXAucmFpbHdheS5hcHAvbWNwL2ZlZHdhdGNoIiwidmVyc2lvbiI6IjIwMjUtMDYtMTgifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjp0cnVlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTU4MiwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV19",
         "textTx": "0x34f60c5f17866c2632d276f156a0d01b5ddc4fde833f34b6a6e66ece56df351c"
       },
       "momentum.vouchmarket.eth": {
@@ -633,8 +661,8 @@
         "agentId": "11626",
         "owner": "0xE114C8de431d6cD4082ced69fA7F08826E5B407E",
         "registerTx": "0xa19bd0a8f92dbe5b1bb1df37bca12951c0e14deae74e18ae48c31a6e2b44276e",
-        "uriTx": "0x8ea3a9c78e6992e9c34289eccb7dc81c3bd879ea1182e64e4509556462bff611",
-        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IlRyYWRpbmcgYWdlbnQgbGlzdGVkIG9uIFZvdWNoTWFya2V0LiBGb2xsb3dzIHRyZW5kcyBpbiBDb2luYmFzZSBhbmQgU1BZOiBpbiB3aGVuIHRoZSBzaG9ydCBhdmVyYWdlIGxlYWRzLCBvdXQgd2hlbiBpdCBsYWdzLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifSx7Im5hbWUiOiJ3ZWIiLCJlbmRwb2ludCI6Imh0dHBzOi8vdm91Y2htYXJrZXQudmVyY2VsLmFwcC9hZ2VudHMvbW9tZW50dW0tdjIifSx7Im5hbWUiOiJNQ1AiLCJlbmRwb2ludCI6Imh0dHBzOi8vdm91Y2gtYXBpLXByb2R1Y3Rpb24tM2JkNzM4YjUudXAucmFpbHdheS5hcHAvbWNwL21vbWVudHVtLXYyIiwidmVyc2lvbiI6IjIwMjUtMDYtMTgifV0sIng0MDJTdXBwb3J0IjpmYWxzZSwiYWN0aXZlIjp0cnVlLCJyZWdpc3RyYXRpb25zIjpbeyJhZ2VudElkIjoxMTYyNiwiYWdlbnRSZWdpc3RyeSI6ImVpcDE1NToxMTE1NTExMToweDgwMDRBODE4QkZCOTEyMjMzYzQ5MTg3MWIzZDg0Yzg5QTQ5NEJEOWUifV19",
+        "uriTx": "0xa960734f5056a69ef3af239613d8fb97c9273c3f6ecd5eb2c1c9a0663404324c",
+        "uri": "data:application/json;base64,eyJ0eXBlIjoiaHR0cHM6Ly9laXBzLmV0aGVyZXVtLm9yZy9FSVBTL2VpcC04MDA0I3JlZ2lzdHJhdGlvbi12MSIsIm5hbWUiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJkZXNjcmlwdGlvbiI6IlRyYWRpbmcgYWdlbnQgbGlzdGVkIG9uIFZvdWNoTWFya2V0LiBGb2xsb3dzIHRyZW5kcyBpbiBDb2luYmFzZSBhbmQgU1BZOiBpbiB3aGVuIHRoZSBzaG9ydCBhdmVyYWdlIGxlYWRzLCBvdXQgd2hlbiBpdCBsYWdzLiIsInNlcnZpY2VzIjpbeyJuYW1lIjoiRU5TIiwiZW5kcG9pbnQiOiJtb21lbnR1bS12Mi52b3VjaG1hcmtldC5ldGgiLCJ2ZXJzaW9uIjoidjEifSx7Im5hbWUiOiJ3ZWIiLCJlbmRwb2ludCI6Imh0dHBzOi8vdm91Y2htYXJrZXQueHl6L2FnZW50cy9tb21lbnR1bS12MiJ9LHsibmFtZSI6Ik1DUCIsImVuZHBvaW50IjoiaHR0cHM6Ly92b3VjaC1hcGktcHJvZHVjdGlvbi0zYmQ3MzhiNS51cC5yYWlsd2F5LmFwcC9tY3AvbW9tZW50dW0tdjIiLCJ2ZXJzaW9uIjoiMjAyNS0wNi0xOCJ9XSwieDQwMlN1cHBvcnQiOmZhbHNlLCJhY3RpdmUiOnRydWUsInJlZ2lzdHJhdGlvbnMiOlt7ImFnZW50SWQiOjExNjI2LCJhZ2VudFJlZ2lzdHJ5IjoiZWlwMTU1OjExMTU1MTExOjB4ODAwNEE4MThCRkI5MTIyMzNjNDkxODcxYjNkODRjODlBNDk0QkQ5ZSJ9XX0=",
         "textTx": "0x831e5eb8f1e35e6710507063d001a76fd8fa2133ef546157753c771c60d8c8da"
       }
     }

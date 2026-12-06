@@ -200,7 +200,7 @@ export const price: V<Price> = obj<Price>({
     robinhood: nullable(obj<NonNullable<Price["sources"]["robinhood"]>>({ priceUsd: usd, kind: str, pool: poolRef, time: isoTime })),
     hyperliquid: nullable(obj<NonNullable<Price["sources"]["hyperliquid"]>>({ priceUsd: usd, time: isoTime })),
   }),
-  divergenceBps: int,
+  divergenceBps: nullable(int),
   stale: bool,
   marketOpen: bool,
   bandBps: int,

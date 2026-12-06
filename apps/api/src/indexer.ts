@@ -1,5 +1,5 @@
-import { erc20Abi, getAddress, keccak256, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
-import { charterSettlementAbi, universalResolverAbi, erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi } from "@agentic-markets/abis";
+import { erc20Abi, getAddress, isAddress, keccak256, parseUnits, toBytes, zeroAddress, zeroHash, type Abi, type Address, type Hex } from "viem";
+import { charterSettlementAbi, universalResolverAbi, erc8004IdentityRegistryAbi, erc8004IdentityRegistryAddress, lbpStrategyAbi, universalResolverAddress, vouchMarketAbi, vouchPriceFeedAbi, feedReadingsOf, type FeedReading } from "@agentic-markets/abis";
 import { LAUNCH_STRATEGIES } from "@agentic-markets/agents/strategies";
 import { charterSentences, type RawCharter } from "@agentic-markets/ens/charter";
 export { charterSentences };
@@ -119,6 +119,8 @@ export class Indexer {
   private readonly byPool = new Map<string, AgentLedger>();
   private readonly prices = new Map<string, PricePost[]>();
   private readonly stale = new Set<string>();
+  /** What the reporter read for each token in the round behind its newest post or stale mark, by lower-cased token; null when that call carried no readings. */
+  private readonly readings = new Map<string, FeedReading | null>();
   private readonly tokens = new Map<string, TokenInfo>();
   private readonly times = new Map<bigint, number>();
   private readonly samples = new Map<string, HistoryPoint[]>();
@@ -262,6 +264,7 @@ export class Indexer {
       this.logs(registries, registryEvents, from, to),
     ]);
 
+    const feedInputs = await this.feedInputs(feedLogs, from, to);
     const all = [...marketLogs, ...settlementLogs, ...feedLogs, ...auctionLogs, ...poolLogs, ...registryLogs].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex);
     const heldApprovedIn = new Map<string, bigint>();
     const liquidations = new Map<string, number>();
@@ -290,10 +293,10 @@ export class Indexer {
           this.onInitialize(log, time);
           break;
         case "PricePosted":
-          this.onPrice(log);
+          this.onPrice(log, feedInputs);
           break;
         case "PriceMarkedStale":
-          this.stale.add(lower(address(log.args["token"])));
+          this.onMarkedStale(log, feedInputs);
           break;
         case "TradeSettled":
           this.onSettled(log, time, heldApprovedIn, liquidations);
@@ -388,12 +391,36 @@ export class Indexer {
     l.status = status;
   }
 
-  private onPrice(log: ChainLog): void {
+  private onPrice(log: ChainLog, inputs: Map<string, Hex>): void {
     const token = lower(address(log.args["token"]));
+    const reading = readingOf(inputs, log, token);
     const list = this.prices.get(token) ?? [];
     this.stale.delete(token);
-    list.push({ block: log.blockNumber, hash: log.transactionHash, observedAt: Number(log.args["observedAt"]), price: bigint(log.args["price"]), marketOpen: Boolean(log.args["marketOpen"]), stale: false });
+    this.readings.set(token, reading);
+    list.push({ block: log.blockNumber, hash: log.transactionHash, observedAt: Number(log.args["observedAt"]), price: bigint(log.args["price"]), marketOpen: Boolean(log.args["marketOpen"]), stale: false, reading });
     this.prices.set(token, list);
+  }
+
+  private onMarkedStale(log: ChainLog, inputs: Map<string, Hex>): void {
+    const token = lower(address(log.args["token"]));
+    this.stale.add(token);
+    this.readings.set(token, readingOf(inputs, log, token));
+  }
+
+  /**
+   * The inputs of the transactions behind a chunk's feed logs, by lower-cased hash: the reporter appends what it
+   * read after each call's arguments. From the chain's record of feed calls when it keeps one, otherwise one
+   * transaction read per call not applied yet.
+   */
+  private async feedInputs(logs: ChainLog[], from: bigint, to: bigint): Promise<Map<string, Hex>> {
+    const fresh = logs.filter((l) => !this.applied.has(logKey(l)));
+    if (fresh.length === 0) return new Map();
+    if (this.o.chain.feedInputs) return this.o.chain.feedInputs(from, to);
+    const inputs = new Map<string, Hex>();
+    await mapLimit([...new Set(fresh.map((l) => lower(l.transactionHash)))], 8, async (hash) => {
+      inputs.set(hash, (await this.o.chain.transaction(hash as Hex)).input);
+    });
+    return inputs;
   }
 
   private priceAt(token: Address, block: bigint): PricePost | null {
@@ -1223,13 +1250,14 @@ export class Indexer {
     const posts = this.prices.get(lower(p.token)) ?? [];
     const last = posts[posts.length - 1];
     const bands = built.map((b) => b.band).filter((x): x is number => x !== null);
+    const seen = servedReading(this.readings.get(lower(p.token)) ?? null);
     return {
       symbol: p.symbol,
       name: p.info.name,
       token: p.token,
       priceUsd: usd(p.price),
-      sources: { robinhood: null, hyperliquid: null },
-      divergenceBps: 0,
+      sources: seen.sources,
+      divergenceBps: seen.divergenceBps,
       stale: p.stale,
       marketOpen: p.marketOpen,
       bandBps: bands.length ? Math.max(...bands.map((b) => b)) : 0,
@@ -1242,7 +1270,12 @@ export class Indexer {
     const posts = this.prices.get(lower(p.token)) ?? [];
     for (const [range, seconds] of RANGES) {
       const floor = seconds === null ? 0 : this.headTime - seconds;
-      const points = posts.filter((x) => x.observedAt >= floor).map((x) => ({ time: isoTime(x.observedAt * 1000), priceUsd: usd(x.price), robinhoodUsd: null, hyperliquidUsd: null, stale: x.stale }));
+      const points = posts
+        .filter((x) => x.observedAt >= floor)
+        .map((x) => {
+          const { sources } = servedReading(x.reading);
+          return { time: isoTime(x.observedAt * 1000), priceUsd: usd(x.price), robinhoodUsd: sources.robinhood?.priceUsd ?? null, hyperliquidUsd: sources.hyperliquid?.priceUsd ?? null, stale: x.stale };
+        });
       this.o.store.setPriceHistory(p.symbol, range, { points } satisfies PriceHistory);
     }
   }
@@ -1711,6 +1744,29 @@ export function agentStatus(s: { ipoStatus: IpoStatus; delisted: boolean; redemp
   return s.ipoStatus;
 }
 
+
+/** What the reporter read for `token` in the call behind a feed log; null when the call's input carries no readings. */
+function readingOf(inputs: Map<string, Hex>, log: ChainLog, token: string): FeedReading | null {
+  const input = inputs.get(lower(log.transactionHash));
+  return (input && feedReadingsOf(input)?.get(token)) ?? null;
+}
+
+/** A reading as the API serves it: prices with six places, ISO times and a checksummed pool; a source whose price, time or pool does not parse is null. */
+function servedReading(r: FeedReading | null): Pick<Price, "sources" | "divergenceBps"> {
+  const rh = r?.robinhood ? { priceUsd: decimal6(r.robinhood.priceUsd), kind: r.robinhood.kind, pool: poolRef(r.robinhood.pool), time: iso(r.robinhood.time) } : null;
+  const hl = r?.hyperliquid ? { priceUsd: decimal6(r.hyperliquid.priceUsd), time: iso(r.hyperliquid.time) } : null;
+  return {
+    sources: {
+      robinhood: rh?.priceUsd && rh.pool && rh.time ? { priceUsd: rh.priceUsd, kind: rh.kind, pool: rh.pool, time: rh.time } : null,
+      hyperliquid: hl?.priceUsd && hl.time ? { priceUsd: hl.priceUsd, time: hl.time } : null,
+    },
+    divergenceBps: r && r.divergenceBps !== null ? Math.round(r.divergenceBps) : null,
+  };
+}
+
+const decimal6 = (text: string): string | null => (/^\d+(\.\d+)?$/.test(text) ? usd(parseUnits(text, 6)) : null);
+const iso = (text: string): string | null => (Number.isNaN(Date.parse(text)) ? null : isoTime(Date.parse(text)));
+const poolRef = (text: string): Address | Hex | null => (isAddress(text, { strict: false }) ? getAddress(text) : /^0x[0-9a-fA-F]{64}$/.test(text) ? (text.toLowerCase() as Hex) : null);
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
