@@ -16,7 +16,7 @@ import { dnsEncode } from "../src/names.ts";
 import { readRecords } from "../src/read.ts";
 import { registryRoles } from "../src/roles.ts";
 
-const DASHBOARD_URL = process.env.DASHBOARD_URL ?? "https://vouchmarket.vercel.app";
+const DASHBOARD_URL = process.env.DASHBOARD_URL ?? "https://vouchmarket.xyz";
 
 /** Profiles of the names that stay, all on MarketResolver. */
 export const PROFILES: Record<string, Record<string, string>> = {

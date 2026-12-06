@@ -3,7 +3,7 @@
 
 const apiMeta = document.querySelector('meta[name="vouch-api"]');
 export const API = (apiMeta && apiMeta.content) || "https://vouch-api-production-3bd738b5.up.railway.app/v1";
-export const SITE = "https://vouchmarket.vercel.app";
+export const SITE = "https://vouchmarket.xyz";
 
 const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)");
 export const motionPref = { reduced: reducedQuery.matches };
