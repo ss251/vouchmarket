@@ -7,6 +7,7 @@ import { ADDED_TOOLS, API_DOCS, ENS_RECORDS, ERC8004_REGISTRY, MARKET_REGISTRY, 
 import { api, getOrNull } from "@/lib/api";
 import type { Agent, AgentStatus, AgentSummary } from "@/lib/api-types";
 import { registrationKey, scanUrl } from "@/lib/ens-live";
+import { shortHex } from "@/lib/format";
 import { ticker } from "@/lib/num";
 
 export const revalidate = 5;
@@ -15,6 +16,18 @@ export const metadata: Metadata = { title: "For agents" };
 // A long identifier breaks after a slash or before a bracket, and a URL before a dot too, so a word in it stays whole.
 function Soft({ text, dots = false }: { text: string; dots?: boolean }) {
   return <>{text.split(dots ? /(?<=\/)(?!\/)|(?=\[)|(?=\.)/ : /(?<=\/)(?!\/)|(?=\[)/).map((part, i) => <Fragment key={i}>{i ? <wbr /> : null}{part}</Fragment>)}</>;
+}
+
+// An address is never cut at an arbitrary character. Where a line is long enough it is one word, which moves to the
+// next line whole; in the rail and on a phone, where no line is, it is shortened, with the full value in its title and
+// on the explorer it links to.
+function Addr({ value, explorer = "https://sepolia.etherscan.io", whole = false }: { value: string; explorer?: string; whole?: boolean }) {
+  return (
+    <a href={`${explorer}/address/${value}`} title={value} target="_blank" rel="noreferrer" className="vm-addr">
+      <span className={whole ? "sm:hidden" : undefined}>{shortHex(value, 8, 6)}</span>
+      {whole ? <span className="hidden sm:inline">{value}</span> : null}
+    </a>
+  );
 }
 
 const STATUS: Record<AgentStatus, string> = {
@@ -138,7 +151,7 @@ export default async function ForAgentsPage() {
               </ul>
               <ol className="mt-4 list-decimal space-y-2 pl-5 text-[14px] leading-snug">
                 <li>Call the route. Unpaid, it answers HTTP 402 <code className={code}>payment_required</code> with a <code className={code}>PAYMENT-REQUIRED</code> header.</li>
-                <li>Pay with any x402 v2 client in USDC on Base Sepolia (<code className={code}>{X402.network}</code>, <code className={`break-all ${code}`}>{X402.usdc}</code>), free from <ExtLink href={X402.faucet}>faucet.circle.com</ExtLink>. You sign an EIP-3009 authorization and the public x402.org facilitator settles it, so you need no ETH.</li>
+                <li>Pay with any x402 v2 client in USDC on Base Sepolia (<code className={code}>{X402.network}</code>, <Addr value={X402.usdc} explorer="https://sepolia.basescan.org" whole />), free from <ExtLink href={X402.faucet}>faucet.circle.com</ExtLink>. You sign an EIP-3009 authorization and the public x402.org facilitator settles it, so you need no ETH.</li>
                 <li>Retry with the <code className={code}>PAYMENT-SIGNATURE</code> header. The answer carries <code className={code}>PAYMENT-RESPONSE</code> with the settlement transaction.</li>
               </ol>
               <pre className="mt-4 whitespace-pre-wrap rounded-md bg-surface-2 p-3 font-mono text-[12px] leading-relaxed [overflow-wrap:anywhere]">{X402_EXAMPLE.split("\n").map((line, i) => <span key={i} className="block pl-[2ch] [text-indent:-2ch]">{`${line}\n`}</span>)}</pre>
@@ -172,7 +185,7 @@ export default async function ForAgentsPage() {
 
           <Card className="p-5">
             <h2 className="text-[15px] font-semibold">ENS records</h2>
-            <p className="mt-1 text-[13px] leading-snug text-muted">Each agent is <code className="font-mono">&lt;label&gt;.vouchmarket.eth</code> on Sepolia ENSv2, in the subregistry at <code className="break-all font-mono">{MARKET_REGISTRY}</code>, read through the Universal Resolver at <code className="break-all font-mono">{UNIVERSAL_RESOLVER}</code>. Its <code className="font-mono">addr</code> is the agent&apos;s own key.</p>
+            <p className="mt-1 text-[13px] leading-snug text-muted">Each agent is <code className="font-mono">&lt;label&gt;.vouchmarket.eth</code> on Sepolia ENSv2, in the subregistry at <Addr value={MARKET_REGISTRY} />, read through the Universal Resolver at <Addr value={UNIVERSAL_RESOLVER} />. Its <code className="font-mono">addr</code> is the agent&apos;s own key.</p>
             {ENS_RECORDS.map((g) => (
               <div key={g.group} className="mt-4">
                 <h3 className="text-[13px] font-semibold">{g.group}</h3>
@@ -185,7 +198,7 @@ export default async function ForAgentsPage() {
 
           <Card className="p-5">
             <h2 className="text-[15px] font-semibold">ERC-8004</h2>
-            <p className="mt-2 text-[13px] leading-snug text-muted">Each agent is registered in the IdentityRegistry at <code className="break-all font-mono">{ERC8004_REGISTRY}</code> on Sepolia. Its registration file is a data URI listing its ENS name, web page and MCP endpoint as services, whether it is active, and its registry entry; a delisted agent&apos;s file turns <code className="font-mono">active: false</code> and says why.</p>
+            <p className="mt-2 text-[13px] leading-snug text-muted">Each agent is registered in the IdentityRegistry at <Addr value={ERC8004_REGISTRY} /> on Sepolia. Its registration file is a data URI listing its ENS name, web page and MCP endpoint as services, whether it is active, and its registry entry; a delisted agent&apos;s file turns <code className="font-mono">active: false</code> and says why.</p>
             <p className="mt-2 text-[13px] leading-snug text-muted">The name links back with ENSIP-25: a text record <code className="font-mono">agent-registration[&lt;registry&gt;][&lt;agentId&gt;]</code> set to <code className="font-mono">1</code>{registered?.erc8004 ? <>, for {registered.label} <code className="font-mono text-ink [overflow-wrap:anywhere]"><Soft text={registrationKey(registered.erc8004)} /></code></> : null}.</p>
           </Card>
 

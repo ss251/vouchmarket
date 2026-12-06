@@ -107,7 +107,8 @@
   color: var(--ink-muted);
 }
 
-/* The small chip that says the page is reading the chain live. */
+/* The small chip that says the page is reading the chain live. It sits in the window's right margin, which is wide
+   enough for it from 1360 px; on a narrower window it would cover the panels' right edge, so it is not shown. */
 .vm-live-chip {
   position: fixed;
   right: 16px;
@@ -126,7 +127,7 @@
   text-transform: uppercase;
   color: var(--ink-muted);
 }
-@media (min-width: 640px) {
+@media (min-width: 1360px) {
   .vm-live-chip {
     display: inline-flex;
   }

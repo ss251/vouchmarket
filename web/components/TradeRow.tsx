@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Fragment } from "react";
 import "@/app/vm-agent.css";
 import type { Trade } from "@/lib/api-types";
 import { fmtPrice, fmtStamp, fmtUsdc } from "@/lib/format";
 import { n } from "@/lib/num";
 import { refusalTitle } from "@/lib/refusals";
+import { Revert } from "./Revert";
 import { AgentMark, ExtLink } from "./ui";
 
 // A quantity the way the API's own sentences write it: up to four places, no trailing zeros.
@@ -65,7 +65,7 @@ export function TradeRow({ t, showAgent = true }: { t: Trade; showAgent?: boolea
       {t.refusal ? (
         <>
           <div className="vm-feed-reason">“{t.refusal.message}”</div>
-          <div className="vm-feed-revert"><span className="vm-feed-rule">{refusalTitle(t.refusal.code)}</span><span className="vm-feed-raw">{t.refusal.revert.split(/(?<=\()|(?<=, )/).map((part, i) => <Fragment key={i}>{i ? <wbr /> : null}{part}</Fragment>)}</span></div>
+          <div className="vm-feed-revert"><span className="vm-feed-rule">{refusalTitle(t.refusal.code)}</span><span className="vm-feed-raw"><Revert text={t.refusal.revert} /></span></div>
         </>
       ) : null}
       {held ? <div className="vm-feed-note"><span className="vm-feed-rule vm-held">Above the automatic limit</span>The treasury holds this trade until the sponsor approves or denies it.</div> : null}

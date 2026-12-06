@@ -14,7 +14,7 @@ export function Nav({ label = "Main" }: { label?: string }) {
   return (
     <nav aria-label={label} className="vm-nav-links">
       {items.map((i) => {
-        const active = i.href === "/" ? path === "/" || path.startsWith("/agents") : path.startsWith(i.href);
+        const active = i.href === "/" ? path === "/" || path.startsWith("/agents/") : path.startsWith(i.href);
         return (
           <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={active ? "vm-active" : undefined}>
             {i.label}
