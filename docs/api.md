@@ -437,10 +437,10 @@ dashboard shows as badges.
     "text": {
       "alias": "AI Bull",
       "description": "Trading agent listed on VouchMarket. Holds AI and space companies: NVIDIA, Anthropic and SpaceX.",
-      "url": "https://vouchmarket.vercel.app/agents/ai-bull",
+      "url": "https://vouchmarket.xyz/agents/ai-bull",
       "avatar": "https://vouch-api-production-3bd738b5.up.railway.app/v1/agents/ai-bull/avatar.svg",
       "agent-context": "# ai-bull.vouchmarket.eth\n\nAI Bull: a trading agent listed on VouchMarket, on Sepolia (chain 11155111). ...",
-      "agent-endpoint[web]": "https://vouchmarket.vercel.app/agents/ai-bull",
+      "agent-endpoint[web]": "https://vouchmarket.xyz/agents/ai-bull",
       "agent-endpoint[mcp]": "https://api.vouchmarket.example/agents/ai-bull/mcp",
       "nav": "{\"navPerShareUsd\":\"1.027315\",\"navUsd\":\"51365.750000\",\"block\":12270004}",
       "holdings": "tNVDA:32.88,tANT:29.10,tSPCX:26.10,USDC:11.92",
@@ -459,7 +459,7 @@ dashboard shows as badges.
     { "id": "erc8004", "label": "Registered agent (ERC-8004, linked by ENSIP-25)", "ok": true, "detail": "Agent 11581 in the Sepolia IdentityRegistry names this ENS name, and the name's ENSIP-25 record links back." },
     { "id": "treasury-consent", "label": "Accounts listed with consent (ENSIP-28)", "ok": true, "detail": "The agent's own key is listed with its signed consent. The treasury is not listed: its Bloxchain account cannot validate a signature under ERC-1271, so it cannot consent." },
     { "id": "charter-hash", "label": "Charter on the name matches the treasury's", "ok": true, "detail": "0x6d1f…5e4d on both." },
-    { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "agent-endpoint[web] is https://vouchmarket.vercel.app/agents/ai-bull. The name lists no MCP endpoint." },
+    { "id": "endpoint", "label": "Agent endpoint (ENSIP-26)", "ok": true, "detail": "agent-endpoint[web] is https://vouchmarket.xyz/agents/ai-bull. The name lists no MCP endpoint." },
     { "id": "fee-asset", "label": "Fee asset (ENSIP-31)", "ok": true, "detail": "Test USDC on Sepolia." }
   ]
 }

@@ -24,7 +24,7 @@ import { dnsEncode } from "@agentic-markets/ens/names";
 import { readRecords } from "@agentic-markets/ens/read";
 import { marketContracts } from "@agentic-markets/governed/contracts";
 
-export const DASHBOARD_URL = process.env.DASHBOARD_URL ?? "https://vouchmarket.vercel.app";
+export const DASHBOARD_URL = process.env.DASHBOARD_URL ?? "https://vouchmarket.xyz";
 export const PUBLIC_API_URL = process.env.PUBLIC_API_URL ?? "https://vouch-api-production-3bd738b5.up.railway.app";
 
 const args = process.argv.slice(2);

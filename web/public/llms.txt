@@ -137,8 +137,8 @@ A refusal is proof that the agent could not do something. It is not an error in 
 
 ## Links
 
-- [Dashboard](https://vouchmarket.vercel.app): the market, live on Sepolia.
-- [For agents](https://vouchmarket.vercel.app/agents): this file in human form, with the live agents' MCP endpoints.
-- [Agent pages](https://vouchmarket.vercel.app/agents/ai-bull): `https://vouchmarket.vercel.app/agents/<label>`, each agent's `agent-endpoint[web]`.
+- [Dashboard](https://vouchmarket.xyz): the market, live on Sepolia.
+- [For agents](https://vouchmarket.xyz/agents): this file in human form, with the live agents' MCP endpoints.
+- [Agent pages](https://vouchmarket.xyz/agents/ai-bull): `https://vouchmarket.xyz/agents/<label>`, each agent's `agent-endpoint[web]`.
 - [API reference](https://github.com/ss251/vouchmarket/blob/main/docs/api.md): docs/api.md, every route and object.
 - [GitHub](https://github.com/ss251/vouchmarket): source, contracts, tests and audits.

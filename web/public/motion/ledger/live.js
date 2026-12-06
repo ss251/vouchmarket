@@ -4,7 +4,7 @@ import { dedupeFills } from "../lib/records.js";
 export const API =
   document.querySelector('meta[name="vouch-api"]')?.content?.replace(/\/$/, "") ||
   "https://vouch-api-production-3bd738b5.up.railway.app/v1";
-export const SITE = "https://vouchmarket.vercel.app";
+export const SITE = "https://vouchmarket.xyz";
 export const STREAM_TYPES = ["nav", "trade", "treasury_refused", "delisting", "agent", "price", "ipo"];
 
 export const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
