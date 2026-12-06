@@ -188,3 +188,17 @@ describe("every figure stays live: nothing a page shows is older than 10 s", () 
     expect(tape).toMatch(/const wait = \(S\.lastEventAt \?\? 0\) \+ L\.EVENT_REFRESH_MS - Date\.now\(\);/);
   });
 });
+
+describe("the proxy's upstream reads", () => {
+  it("send no VOUCH_API_KEY: the proxy passes on any visitor's read, so the API keeps limiting them per address", async () => {
+    vi.stubEnv("VOUCH_API_KEY", "k".repeat(40));
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => json({ data: [] }));
+    try {
+      expect((await proxyRead(["agents"], "?status=listed", { fetcher, now: 1_000, base: BASE })).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).has("x-vouch-web-key")).toBe(false);
+  });
+});

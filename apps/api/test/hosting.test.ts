@@ -372,3 +372,28 @@ describe("Indexer treasury refusals", () => {
     expect(await store.refusals("ai-bull.vouchmarket.eth")).toHaveLength(1);
   });
 });
+
+describe("the dashboard's server key", () => {
+  const KEY = "k".repeat(40);
+  test("a request carrying the key skips the rate limiter, and the limit still holds for every other request", async () => {
+    const t = startTestServer({ webKey: KEY, rateLimit: { ratePerSecond: 20, burst: 1 } });
+    expect((await t.get("/v1/health")).status).toBe(200);
+    expect((await t.get("/v1/health")).status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY })).status).toBe(200);
+    expect((await t.get("/v1/health", { "X-Vouch-Web-Key": "x".repeat(40) })).status).toBe(429);
+    expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY.slice(1) })).status).toBe(429);
+    expect((await t.get("/v1/health")).status).toBe(429);
+    t.stop();
+  });
+  test("without a configured key the header changes nothing", async () => {
+    const t = startTestServer({ rateLimit: { ratePerSecond: 20, burst: 1 } });
+    expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY })).status).toBe(200);
+    expect((await t.get("/v1/health", { "X-Vouch-Web-Key": KEY })).status).toBe(429);
+    t.stop();
+  });
+  test("API_WEB_KEY is optional, trimmed, and refused when shorter than 32 characters", () => {
+    expect(loadConfig({}).webKey).toBeUndefined();
+    expect(loadConfig({ API_WEB_KEY: ` ${KEY} ` }).webKey).toBe(KEY);
+    expect(() => loadConfig({ API_WEB_KEY: "short" })).toThrow(/at least 32/);
+  });
+});

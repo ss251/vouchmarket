@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, fixtureGet } from "./api";
 import { fxAgents, fxPortfolio, DEMO_HOLDER, DEMO_SPONSOR } from "./fixtures";
 
@@ -80,5 +80,32 @@ describe("client", () => {
     const r = await api.agents({ status: "listed" }, "http://127.0.0.1:9");
     expect(r.source).toBe("demo");
     expect(r.data.length).toBe(2);
+  });
+});
+
+describe("the server's reads carry VOUCH_API_KEY", () => {
+  const KEY = "k".repeat(40);
+  const live = () => vi.fn(async (_url: URL, _init?: RequestInit) => new Response(JSON.stringify({ data: [], asOf: { block: 1, time: "2026-12-06T13:00:00Z", stale: false } }), { status: 200 }));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the key as x-vouch-web-key when it is set", async () => {
+    vi.stubEnv("VOUCH_API_URL", "https://api.test");
+    vi.stubEnv("VOUCH_API_KEY", KEY);
+    const fetch = live();
+    vi.stubGlobal("fetch", fetch);
+    expect((await api.prices()).source).toBe("live");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-vouch-web-key")).toBe(KEY);
+  });
+
+  it("sends no key when none is set", async () => {
+    vi.stubEnv("VOUCH_API_URL", "https://api.test");
+    vi.stubEnv("VOUCH_API_KEY", "");
+    const fetch = live();
+    vi.stubGlobal("fetch", fetch);
+    expect((await api.prices()).source).toBe("live");
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).has("x-vouch-web-key")).toBe(false);
   });
 });

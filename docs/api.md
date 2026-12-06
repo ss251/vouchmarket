@@ -21,7 +21,7 @@ approvals, relays the signed approval through the governed treasury's broadcaste
 | Format | JSON, UTF-8. Requests with a body send `Content-Type: application/json`. |
 | CORS | `GET` routes and the stream allow any origin. `POST` routes allow the dashboard's origins, set in the server's environment (`API_ALLOWED_ORIGINS`). `OPTIONS` preflights are answered for every route. |
 | Auth | None. Nothing the API does needs the caller's identity: reads are public and writes are signed by the caller's wallet. The two `/v1/x402` routes take a per-call x402 payment instead (section 3.13); their free twins stay free. |
-| Rate limit | 20 requests per second per IP, burst 60. Over it: `429`. The stream counts as one request. |
+| Rate limit | 20 requests per second per IP, burst 60. Over it: `429`. The stream counts as one request. The dashboard's own server reads (page renders and the paymaster's IPO list) carry its secret in `x-vouch-web-key` (`API_WEB_KEY` here, `VOUCH_API_KEY` on Vercel) and are not limited; its `/api/v1` proxy, which passes on visitors' reads, is. |
 
 ### 1.1 Conventions
 

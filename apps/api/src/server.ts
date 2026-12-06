@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { Server } from "bun";
 import { ApiException } from "./errors.ts";
 import { intervalScheduler, systemClock } from "./clock.ts";
@@ -35,6 +36,8 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Take the client address from this header, but only for a request whose socket address is loopback. */
   clientIpHeader?: string;
+  /** Requests whose `x-vouch-web-key` header carries this secret skip the rate limiter: the dashboard's server-side reads, which leave from addresses every visitor shares. */
+  webKey?: string;
   /** Hides secrets (such as a keyed RPC URL) in what the server logs. */
   redact?: (text: string) => string;
   /** Requests per second and burst, per client address. */
@@ -68,6 +71,7 @@ export function wildcardOrigin(entry: string): RegExp {
   const escape = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${escape(head)}[a-z0-9-]+${escape(tail)}$`);
 }
+export const WEB_KEY_HEADER = "x-vouch-web-key";
 const SWEEP_INTERVAL_MS = 60_000;
 
 /** The API as a function from a request and the client address to a response. */
@@ -77,6 +81,13 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
   const deps: Deps = { store: options.store, bus: options.bus, preparer: options.preparer, chain: options.chain, permissions: options.permissions, clock, scheduler, parent: options.parent ?? DEFAULT_PARENT };
   const limiter = new RateLimiter(clock, options.rateLimit?.ratePerSecond, options.rateLimit?.burst);
   const sweeper = scheduler.every(SWEEP_INTERVAL_MS, () => limiter.sweep());
+  const webKey = options.webKey ? Buffer.from(options.webKey) : null;
+  const fromWeb = (req: Request) => {
+    const sent = req.headers.get(WEB_KEY_HEADER);
+    if (!webKey || !sent) return false;
+    const given = Buffer.from(sent);
+    return given.length === webKey.length && timingSafeEqual(given, webKey);
+  };
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
   const anyOrigin = allowed.has("*");
   const localhost = allowed.has(LOCALHOST_ORIGINS);
@@ -177,7 +188,7 @@ export function createHandler(options: ServerOptions): { handle(req: Request, cl
     const method = req.method === "HEAD" ? "GET" : req.method;
     const headers = cors(method, origin);
 
-    const taken = limiter.take(clientIp);
+    const taken = fromWeb(req) ? ({ ok: true } as const) : limiter.take(clientIp);
     if (!taken.ok) {
       const error = new ApiException("rate_limited", `Too many requests; retry in ${taken.retryAfterSeconds} second${taken.retryAfterSeconds === 1 ? "" : "s"}.`, { retryAfterSeconds: taken.retryAfterSeconds });
       return fail(error, { ...headers, "Retry-After": String(taken.retryAfterSeconds) });

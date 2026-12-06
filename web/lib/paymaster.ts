@@ -1,6 +1,7 @@
 import { createPublicClient, getAddress, http, isAddress, isHex, keccak256, parseAbi, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import deployments from "../../deployments/sepolia.json";
+import { apiHeaders } from "./api";
 import { API_BASE } from "./config";
 import { decodeAccountCalls, decodeStrict, SAFE7579_ADAPTER, SAFE7579_LAUNCHPAD, SAFE_141_SINGLETONS, type Call } from "./paymaster-decode";
 
@@ -366,7 +367,7 @@ export function createPaymaster(options: PaymasterOptions = {}) {
     let cursor: string | null = null;
     for (let page = 0; page < MAX_IPO_PAGES; page++) {
       const url = new URL(`/v1/ipos?status=${IPO_STATUSES}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, apiBase);
-      const res = await doFetch(url, { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+      const res = await doFetch(url, { cache: "no-store", headers: apiHeaders(), signal: AbortSignal.timeout(5_000) });
       if (!res.ok) throw new Error(`IPO list answered HTTP ${res.status}`);
       const body: unknown = await res.json();
       const data = isObject(body) && Array.isArray(body.data) ? body.data : null;
