@@ -34,6 +34,8 @@ export interface LiquidationRecord {
   amountIn: bigint;
   amountOut: bigint;
   block: bigint;
+  /** The guardian's sale transaction. */
+  hash: Hex;
   time: number;
 }
 

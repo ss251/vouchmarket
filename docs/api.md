@@ -554,8 +554,10 @@ A held trade or a liquidation waiting for a person.
 | `kind` | `trade` (the sponsor approves), `liquidation` (the guardian approves) |
 | `status` | `pending`, `approved`, `denied`, `expired` |
 
-`decision` is the on-chain reference of the approval or denial once sent; *nullable*. `trade` is the held
-Trade for `kind` `trade` and `null` for a `liquidation`, which is several sales.
+`decision` is the on-chain reference of the approval or denial once sent; *nullable*. For a `liquidation`
+it is the guardian's own (last) sale, never the `openRedemption` anyone may send after it, and `null` when
+there was nothing to sell. `trade` is the held Trade for `kind` `trade` and `null` for a `liquidation`,
+which is several sales.
 
 ### 2.11 Ipo
 
