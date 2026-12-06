@@ -100,9 +100,9 @@ test("claim and redeem go through the same batched path", async ({ page, request
   await request.post(`${MOCK}/__state`, { data: { claimable: true } });
   await page.goto(`/portfolio?address=${HOLDER}`);
   await page.getByRole("button", { name: "Claim" }).click();
-  await expect(page.getByText("Claimed 485.40 shares and $12.30 back.")).toBeVisible();
-  await page.getByRole("button", { name: /Redeem \$385.60/ }).click();
-  await expect(page.getByText(/Redeemed 500 shares for \$385.60/)).toBeVisible();
+  await expect(page.getByText("Claimed 485.40 shares and 12.30 USDC back.")).toBeVisible();
+  await page.getByRole("button", { name: /Redeem 385\.60 USDC/ }).click();
+  await expect(page.getByText(/Redeemed 500 shares for 385\.60 USDC/)).toBeVisible();
   const list = await calls(page);
   const batches = named(list, "wallet_sendCalls").map((c) => c.params[0] as SendCalls);
   expect(batches.map((b) => b.calls.length)).toEqual([1, 1]);
@@ -113,7 +113,7 @@ test("claim and redeem go through the same batched path", async ({ page, request
 test("two wallets announced over EIP-6963 both show in the connect sheet, and the one picked does the work", async ({ page }) => {
   await page.addInitScript(announcedWallets);
   await page.goto("/agents/momentum-v2");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Connect a wallet" });
   await expect(sheet.getByRole("button", { name: "Alpha Wallet" })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Beta Wallet" })).toBeVisible();
@@ -158,16 +158,16 @@ test("the wallet chip opens the account sheet with balances, the portfolio and a
   await expect(sheet.getByText("Test USDC", { exact: true })).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", /\/portfolio\?address=0x6F7B/);
   await sheet.getByRole("button", { name: "Disconnect" }).click();
-  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect wallet", exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect wallet", exact: true })).toBeVisible();
 });
 
 test("phone width: the connect sheet fits and lists both wallets", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(announcedWallets);
   await page.goto("/agents/ai-bull");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Connect a wallet" });
   await expect(sheet.getByRole("button", { name: "Beta Wallet" })).toBeVisible();
   const box = await sheet.boundingBox();
