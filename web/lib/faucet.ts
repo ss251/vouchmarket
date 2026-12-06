@@ -11,6 +11,14 @@ const HOUR = 3_600_000;
 /** Drips one client network gets an hour, and the whole faucet gets an hour. */
 export const PER_NETWORK = 3;
 export const PER_HOUR = 20;
+/**
+ * Requests one client network may make in ten minutes before it is turned away unread. This bounds the chain reads
+ * behind the faucet — at most ninety for a network in ten minutes — and it is deliberately far looser than the drip
+ * window: a network only reaches it after asking about thirty wallets in ten minutes, which no browser behind a NAT
+ * or a carrier does, and FIR-139's twenty-five funded-wallet requests have to leave the next real drip working.
+ */
+export const PER_ATTEMPT = 30;
+const ATTEMPT_WINDOW = 10 * 60_000;
 const DEFAULT_HOURLY_CAP = 20;
 /** Below this the faucet stops sending, so a drain cannot also take the last of its gas. */
 const ETH_FLOOR = 2_000_000_000_000_000n;
@@ -143,27 +151,34 @@ export class Faucet {
     const last = this.byAddress.get(to);
     if (last !== undefined && t - last < DAY) return { status: 429, body: { error: "This wallet already got test USDC today. Try again tomorrow." } };
     const network = networkOf(ip);
-    let allowed: boolean;
+    // One cheap counter before any chain read, so a burst from one network cannot spend the RPC key.
+    let mayAsk: boolean;
     try {
-      allowed = await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t);
+      mayAsk = await this.counters.take(`faucet:attempts:${network}`, PER_ATTEMPT, ATTEMPT_WINDOW, t);
     } catch {
       return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
     }
-    if (!allowed) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
+    if (!mayAsk) return { status: 429, body: { error: "Too many faucet requests from here; try again in ten minutes." } };
     const amount = parseUnits(DRIP, DECIMALS);
     try {
       const held = await this.chain.balanceOf(to);
       if (held >= amount) return { status: 409, body: { error: `This wallet already holds ${Number(formatUnits(held, DECIMALS)).toLocaleString("en-US")} test USDC.` } };
       const [cost, eth] = await Promise.all([this.chain.estimateCost(to, amount), this.chain.ethBalance()]);
       if (eth < cost + ETH_FLOOR) return { status: 503, body: { error: "The faucet is out of Sepolia ETH for gas. Tell the VouchMarket team." } };
-      // The hourly cap counts drips, so it is spent only once there is a drip to send: a request for a wallet that
-      // already holds test USDC, or one that arrives while the faucet is out of gas, leaves the hour alone.
+      // Both windows count drips, so each is spent only once there is a drip to send: a request for a wallet that
+      // already holds test USDC, or one that arrives while the faucet is out of gas, leaves them alone. Counting
+      // attempts here instead would let three cheap requests lock out every real visitor behind one NAT or carrier.
+      // The network window goes first and the faucet's hour only once it allowed: a network that is over its window
+      // must not spend the whole faucet's hour, since take() counts before it answers.
+      let withinNetwork: boolean;
       let withinHour: boolean;
       try {
-        withinHour = await this.counters.take("faucet:hour", this.cap, HOUR, t);
+        withinNetwork = await this.counters.take(`faucet:network:${network}`, PER_NETWORK, HOUR, t);
+        withinHour = withinNetwork ? await this.counters.take("faucet:hour", this.cap, HOUR, t) : false;
       } catch {
         return { status: 503, body: { error: "The faucet cannot check its limits right now. Try again in a minute." } };
       }
+      if (!withinNetwork) return { status: 429, body: { error: "Three wallets funded from here this hour. Try again later." } };
       if (!withinHour) return { status: 429, body: { error: "The faucet has given out its test USDC for this hour. Try again later." } };
       const hash = await this.chain.transfer(to, amount);
       this.byAddress.set(to, t);
