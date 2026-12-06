@@ -1,0 +1,202 @@
+/* The polish layer: rules that hold on every page. A page's own stylesheet loads after this one, so a rule here that
+   must win over a page's rule names the page (.vm-page) as well. */
+
+/* Type. A paragraph keeps a measure the eye can follow (52ch of this face is about 70 letters), its last line never
+   ends on one word, and a heading's lines come out even. */
+.vm-page p,
+.vm-page li,
+.vm-page dd,
+.vm-footer-note {
+  text-wrap: pretty;
+}
+.vm-page h1,
+.vm-page h2,
+.vm-page h3 {
+  text-wrap: balance;
+}
+.vm-head-desc,
+.vm-page-head .vm-head-desc {
+  max-width: 52ch;
+}
+.vm-page .vm-hero-sub {
+  max-width: 52ch;
+}
+.vm-page .vm-payout-copy {
+  max-width: 52ch;
+}
+
+/* On the narrowest phones a long rule name breaks inside its tag and stays on the page. */
+@media (max-width: 374px) {
+  .vm-page .vm-feed-rule,
+  .vm-page .vm-feed-revert .vm-feed-rule {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Between a phone and a desktop the leaderboard is wider than the page. Its panel scrolls; the page does not. */
+.vm-panel:has(> .vm-board-table) {
+  overflow-x: auto;
+}
+
+/* A route or a file name keeps its own letters. */
+.vm-section-meta.vm-meta-literal {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* The hero's dot field never runs through words. It lives to the right of the headline, the six figures stand on flat
+   ground, and a screen too narrow to give the dots a side of their own goes without them. */
+.vm-hero-wave-wrap {
+  -webkit-mask-image: linear-gradient(90deg, transparent calc(50% + 190px), #000 calc(50% + 420px));
+  mask-image: linear-gradient(90deg, transparent calc(50% + 190px), #000 calc(50% + 420px));
+}
+@media (max-width: 899px) {
+  .vm-hero-wave-wrap {
+    display: none;
+  }
+}
+.vm-market-hero .vm-stats-strip {
+  position: relative;
+  z-index: 1;
+}
+.vm-market-hero .vm-stat-cell {
+  background: var(--bg-page);
+}
+
+/* The six figures share their rows, so a label that needs two lines moves every figure beside it down with its own,
+   and the figures stay level across the strip. */
+.vm-market-hero .vm-stat-cell {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 0;
+}
+
+/* One entrance a page: its head assembles once, and everything under it is simply there. */
+.vm-anim-block:not(.vm-market-hero):not(.vm-stats-strip):not(.vm-page-head):not(.vm-agent-head) {
+  animation: none;
+}
+
+/* The raw line under a refusal is 12px like the rest of the small type. A phone keeps it at 11.5px, the size at which
+   an address still fits one line at 390px. */
+@media (max-width: 640px) {
+  .vm-page .vm-feed-revert,
+  .vm-page .vm-feed-row.vm-has-agent .vm-feed-revert,
+  .vm-page .vm-stopped-facts {
+    font-size: 11.5px;
+  }
+  /* The six figures' labels keep to one line in a two-column strip. */
+  .vm-market-hero .vm-stat-label {
+    letter-spacing: 0.03em;
+  }
+}
+
+/* The agent's name leads its page: it is set larger than the price under it. */
+.vm-agent-h1 {
+  font-size: 36px;
+  line-height: 40px;
+}
+@media (max-width: 640px) {
+  .vm-agent-h1 {
+    font-size: 30px;
+    line-height: 34px;
+  }
+}
+
+/* The header's pieces stand on the page's own left and right edges. */
+@media (min-width: 1221px) {
+  .vm-site-header {
+    padding-inline: calc((100% - 1220px) / 2 + 24px);
+  }
+}
+
+/* An agent's sphere is lit from inside. It does not glow onto the page. */
+.vm-agent-sphere,
+.vm-page .vm-agent-id .vm-agent-sphere,
+.vm-page .vm-feed-agent .vm-agent-sphere,
+.vm-page .vm-pos-row .vm-agent-sphere,
+.vm-page .vm-agent-ident .vm-agent-sphere {
+  box-shadow: none;
+}
+
+/* The live dot beats twice when it arrives, then rests. */
+.vm-live-dot,
+.vm-live-chip[data-live="stream"] .vm-live-chip-dot,
+.vm-live-chip[data-live="polling"] .vm-live-chip-dot {
+  animation: vm-pulseDot 1.6s ease-in-out 2;
+}
+
+/* A button steps up under the pointer and presses down under the finger; a linked card lifts. */
+.vm-page .vm-ipo-card {
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+@media (hover: hover) {
+  .vm-primary-btn:not(:disabled):hover,
+  .vm-secondary-btn:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+  .vm-page .vm-ipo-card:hover {
+    transform: translateY(-2px);
+  }
+}
+.vm-primary-btn:not(:disabled):active,
+.vm-secondary-btn:not(:disabled):active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* The footer's links and the links in "Who can do what" ease their colour like every other link. */
+.vm-footer-links a,
+.vm-role-link {
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+/* On a phone a thumb gets 44px on the chart's range tabs, on a transaction link, on an agent's or an address's link, on
+   the records' opener and on the footer's links. The layout stays as it was. */
+@media (max-width: 640px) {
+  .vm-range-tab,
+  .vm-feed-tx,
+  .vm-tx-link,
+  .vm-feed-agent a,
+  a.vm-agent-id,
+  a.vm-agent-ident,
+  .vm-head-ens a,
+  .vm-role-link,
+  .vm-records > summary,
+  .vm-footer-links a {
+    position: relative;
+  }
+  .vm-range-tab::before,
+  .vm-feed-tx::before,
+  .vm-tx-link::before,
+  .vm-feed-agent a::before,
+  a.vm-agent-id::before,
+  a.vm-agent-ident::before,
+  .vm-head-ens a::before,
+  .vm-role-link::before,
+  .vm-records > summary::before,
+  .vm-footer-links a::before {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
+  }
+  .vm-range-tab::before {
+    inset: -7px 0;
+  }
+  .vm-feed-tx::before {
+    inset: -12px -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-live-dot,
+  .vm-live-chip .vm-live-chip-dot {
+    animation: none;
+  }
+  .vm-primary-btn:hover,
+  .vm-secondary-btn:hover,
+  .vm-page .vm-ipo-card:hover {
+    transform: none;
+  }
+}

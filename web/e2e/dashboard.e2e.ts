@@ -245,6 +245,31 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
 });
 
+// Every long hex word (an address, a hash) that a revert string draws: the lines it takes, whether the bracket or comma
+// after it sits on its line, how wide it is drawn, and how wide its whole value would be in its own type.
+const revertWords = (page: Page) => page.evaluate(() => {
+  const pen = document.createElement("canvas").getContext("2d")!;
+  const out: { lines: number; closed: boolean; drawn: number; whole: number }[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>("span[title]")) {
+    if (!/^0x[0-9a-fA-F]{40,}$/.test(el.title) || el.textContent !== el.title) continue;
+    // The page's own data script holds the same strings; only a word that is drawn has a place on a line.
+    const boxes = [...el.getClientRects()];
+    if (!boxes.length) continue;
+    const after = el.nextSibling;
+    let closed = true;
+    if (after?.nodeType === Node.TEXT_NODE && after.textContent) {
+      const range = document.createRange();
+      range.setStart(after, 0);
+      range.setEnd(after, 1);
+      closed = Math.abs(range.getBoundingClientRect().top - boxes[boxes.length - 1].top) < 2;
+    }
+    pen.font = getComputedStyle(el).font;
+    const drawn = Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left));
+    out.push({ lines: new Set(boxes.map((box) => Math.round(box.top))).size, closed, drawn, whole: pen.measureText(el.title).width });
+  }
+  return out;
+});
+
 // The rail answers a focus on the next frame, so a check of where the page is waits for that frame to pass.
 const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
@@ -350,21 +375,93 @@ test("on a phone a revert string on the refusals page breaks after its bracket, 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/safety");
   await expect(page.locator("[data-trade-status=refused]")).toHaveCount(4);
-  const lines = await page.evaluate(() => {
-    const out: number[] = [];
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      for (const m of (node.textContent ?? "").matchAll(/0x[0-9a-fA-F]{40}\)/g)) {
-        const range = document.createRange();
-        range.setStart(node, m.index);
-        range.setEnd(node, m.index + m[0].length);
-        // The page's own data script holds the same strings; only a string that is drawn has a place on a line.
-        const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
-        if (tops.size) out.push(tops.size);
+  const words = await revertWords(page);
+  expect(words.length).toBeGreaterThanOrEqual(2);
+  for (const word of words) {
+    expect(word).toMatchObject({ lines: 1, closed: true });
+    // At this width the whole address is drawn.
+    expect(word.drawn).toBeGreaterThan(word.whole - 2);
+  }
+});
+
+test("on a phone narrower than 375 px an address in a revert string shows its two ends on one line and keeps its whole value", async ({ page }) => {
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const path of ["/safety", "/"]) {
+      await page.goto(path);
+      await expect(page.locator("[data-trade-status=refused]").first()).toBeVisible();
+      const words = await revertWords(page);
+      expect(words.length, `${path} at ${width}`).toBeGreaterThanOrEqual(2);
+      for (const word of words) {
+        expect(word, `${path} at ${width}`).toMatchObject({ lines: 1, closed: true });
+        expect(word.drawn, `${path} at ${width}`).toBeLessThan(word.whole * 0.6);
       }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
-    return out;
+  }
+});
+
+test("the site has an icon: every page names one, and /favicon.ico answers a browser that asks unprompted", async ({ page, request }) => {
+  await page.goto("/safety");
+  const named = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((link) => ({ rel: link.getAttribute("rel"), href: (link as HTMLLinkElement).href })));
+  expect(named.map((icon) => icon.rel).sort()).toEqual(["apple-touch-icon", "icon", "icon"]);
+  for (const icon of named) {
+    const got = await request.get(icon.href);
+    expect(got.status(), icon.href).toBe(200);
+    expect(got.headers()["content-type"], icon.href).toMatch(/^image\//);
+  }
+  const ico = await request.get("/favicon.ico");
+  expect(ico.status()).toBe(200);
+  expect([...(await ico.body()).subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+});
+
+test("the ENS links and an address ease their colour under the pointer, as every other link does", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  const eases = (el: Element) => { const style = getComputedStyle(el); return `${style.transitionProperty} ${style.transitionDuration}`; };
+  for (const link of [page.getByRole("link", { name: "Open in ENS" }), page.getByRole("link", { name: /8004scan/ })]) {
+    expect(await link.evaluate(eases)).toMatch(/^color\b.* 0\.14s/);
+  }
+  await page.goto("/agents");
+  expect(await page.getByRole("link", { name: "0x8004A8…94BD9e" }).evaluate(eases)).toMatch(/^color\b.* 0\.14s/);
+});
+
+test("no words on any page are set smaller than 11.5 px", async ({ page }) => {
+  for (const path of ["/", "/agents/ai-bull", "/safety", "/portfolio", "/agents"]) {
+    await page.goto(path);
+    const small = await page.evaluate(() => {
+      const found = new Set<string>();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        const words = node.textContent?.trim();
+        if (!el || !words || el.closest("script, style, noscript") || !el.getClientRects().length) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 11.5) found.add(`${size}px "${words.slice(0, 30)}"`);
+      }
+      return [...found];
+    });
+    expect(small, path).toEqual([]);
+  }
+});
+
+test("at desktop width the header's mark and its wallet button stand on the page's own edges", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const mark = await banner.getByRole("link", { name: "VouchMarket" }).boundingBox();
+  const wallet = await banner.getByRole("button", { name: /wallet/i }).boundingBox();
+  const content = await page.getByRole("main").evaluate((main) => {
+    const pad = parseFloat(getComputedStyle(main).paddingLeft);
+    const box = main.getBoundingClientRect();
+    return { left: box.left + pad, right: box.right - pad };
   });
-  expect(lines.length).toBeGreaterThanOrEqual(2);
-  expect(lines).toEqual(lines.map(() => 1));
+  expect(Math.abs(mark!.x - content.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wallet!.x + wallet!.width - content.right)).toBeLessThanOrEqual(1);
+});
+
+test("a live dot beats twice when it arrives and then rests", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  const beats = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).animationName === "vm-pulseDot").map((el) => getComputedStyle(el).animationIterationCount));
+  expect(beats.length).toBeGreaterThan(0);
+  expect([...new Set(beats)]).toEqual(["2"]);
 });
