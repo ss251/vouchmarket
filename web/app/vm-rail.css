@@ -1,0 +1,457 @@
+/* The agent page's right rail: what the delisted frame adds to vm.css, and the states the app has that neither frame draws
+   (selects, disabled and small buttons, results, granted permissions, ENS checks and records), in the same system. */
+
+/* ── FROM THE DELISTED FRAME ── */
+.vm-charter-lines li.vm-charter-fired {
+padding: 10px 12px;
+background: rgba(255, 92, 108, 0.08);
+border: 1px solid rgba(255, 92, 108, 0.42);
+border-left: 2px solid var(--red-refusal);
+color: var(--ink-primary);
+}
+
+.vm-fired-tag {
+display: inline-block;
+margin-bottom: 4px;
+font-family: var(--font-mono);
+font-size: 10px;
+letter-spacing: 0.06em;
+text-transform: uppercase;
+color: var(--red-refusal);
+}
+
+.vm-ens-removed-badge {
+display: inline-flex;
+align-items: center;
+padding: 3px 8px;
+background: var(--red-soft);
+border: 1px solid rgba(255, 92, 108, 0.35);
+font-family: var(--font-mono);
+font-size: 11px;
+color: var(--red-refusal);
+align-self: flex-start;
+}
+
+.vm-ens-name {
+font-size: 13px;
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+.vm-ens-name.vm-ens-name-removed {
+text-decoration: line-through;
+color: var(--ink-muted);
+}
+
+.vm-rail-note a {
+color: var(--ink-primary);
+text-decoration: underline;
+text-underline-offset: 3px;
+overflow-wrap: anywhere;
+}
+
+/* ── WHAT THE APP ADDS ── */
+.vm-sr-only {
+position: absolute;
+width: 1px;
+height: 1px;
+margin: -1px;
+padding: 0;
+overflow: hidden;
+clip-path: inset(50%);
+white-space: nowrap;
+border: 0;
+}
+
+.vm-rail-card {
+min-width: 0;
+}
+
+.vm-rail-card button {
+cursor: pointer;
+}
+
+.vm-rail-card button:disabled {
+cursor: not-allowed;
+}
+
+.vm-rail-card .vm-primary-btn:disabled,
+.vm-rail-card .vm-secondary-btn:disabled {
+opacity: 0.4;
+transform: none;
+}
+
+.vm-rail-card .vm-secondary-btn:disabled:hover {
+border-color: var(--border-bright);
+color: var(--ink-primary);
+}
+
+.vm-rail-card .vm-btn-small {
+width: auto;
+align-self: flex-start;
+padding: 6px 12px;
+font-size: 12px;
+}
+
+.vm-rail-card .vm-btn-small:active {
+transform: scale(0.98);
+}
+
+/* The field's lime border is its focus mark, as in the frame. */
+.vm-rail-card .vm-field-input:focus-visible,
+.vm-rail-card .vm-field-select:focus-visible {
+outline: none;
+}
+
+.vm-rail-card .vm-field-input {
+min-width: 0;
+}
+
+.vm-rail-card .vm-field-input::placeholder {
+color: var(--ink-muted);
+opacity: 1;
+}
+
+.vm-field-input-wrap.vm-field-select-wrap {
+position: relative;
+padding: 0;
+}
+
+.vm-field-select {
+appearance: none;
+width: 100%;
+min-width: 0;
+padding: 8px 34px 8px 12px;
+font-family: var(--font-mono);
+font-size: 14px;
+line-height: 21px;
+color: var(--ink-primary);
+background: transparent;
+text-overflow: ellipsis;
+cursor: pointer;
+}
+
+.vm-field-select option {
+background: var(--bg-card);
+color: var(--ink-primary);
+}
+
+.vm-field-select-wrap::after {
+content: "";
+position: absolute;
+right: 14px;
+top: 50%;
+width: 6px;
+height: 6px;
+margin-top: -5px;
+border-right: 1.5px solid var(--ink-muted);
+border-bottom: 1.5px solid var(--ink-muted);
+transform: rotate(45deg);
+pointer-events: none;
+}
+
+.vm-field-warn {
+font-size: 12px;
+line-height: 17px;
+color: var(--red-refusal);
+}
+
+.vm-trade-switch.vm-switch-3 {
+grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.vm-rail-card .vm-kv-row > span {
+min-width: 0;
+}
+
+.vm-rail-card .vm-kv-row > span:last-child {
+text-align: right;
+overflow-wrap: anywhere;
+}
+
+.vm-kv-row.vm-kv-top,
+.vm-kv-row.vm-kv-wrap {
+align-items: flex-start;
+}
+
+.vm-kv-row.vm-kv-wrap > span:first-child,
+.vm-rail-card .vm-kv-row > .vm-kv-fixed {
+flex-shrink: 0;
+white-space: nowrap;
+overflow-wrap: normal;
+}
+
+/* The frame sets this size inline on the meter's row. */
+.vm-meter-wrap .vm-kv-row {
+font-size: 11.5px;
+}
+
+.vm-meter-fill.vm-meter-load {
+transform-origin: left center;
+animation: vm-meterFill 450ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+
+@keyframes vm-meterFill {
+from { transform: scaleX(0); }
+}
+
+.vm-rail-sub {
+padding-top: 14px;
+border-top: 1px solid var(--border-inner);
+display: flex;
+flex-direction: column;
+gap: 10px;
+min-width: 0;
+}
+
+/* ── RESULTS OF A WALLET ACTION ── */
+.vm-result {
+margin-top: 12px;
+padding: 10px 12px;
+font-size: 12.5px;
+line-height: 18px;
+color: var(--ink-primary);
+overflow-wrap: anywhere;
+}
+
+.vm-rail-card .vm-result {
+margin-top: 0;
+}
+
+.vm-result.vm-result-error {
+background: rgba(255, 92, 108, 0.08);
+border: 1px solid rgba(255, 92, 108, 0.42);
+border-left: 2px solid var(--red-refusal);
+}
+
+.vm-result.vm-result-done {
+background: rgba(183, 255, 80, 0.06);
+border: 1px solid rgba(183, 255, 80, 0.35);
+border-left: 2px solid var(--lime);
+}
+
+.vm-result a {
+font-family: var(--font-mono);
+font-variant-numeric: tabular-nums;
+color: var(--lime);
+text-decoration: underline;
+text-underline-offset: 3px;
+}
+
+/* ── GRANTED PERMISSIONS ── */
+.vm-grant-list {
+display: flex;
+flex-direction: column;
+gap: 12px;
+}
+
+.vm-grant {
+display: flex;
+flex-direction: column;
+gap: 8px;
+min-width: 0;
+padding-bottom: 12px;
+border-bottom: 1px solid var(--border-inner);
+}
+
+.vm-grant:last-child {
+padding-bottom: 0;
+border-bottom: none;
+}
+
+.vm-grant-name {
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+.vm-grant-figs {
+display: flex;
+align-items: baseline;
+justify-content: space-between;
+gap: 4px 10px;
+flex-wrap: wrap;
+font-size: 11.5px;
+}
+
+.vm-grant-lines {
+display: flex;
+flex-direction: column;
+gap: 4px;
+font-size: 12px;
+line-height: 17px;
+overflow-wrap: anywhere;
+}
+
+.vm-grant-lines .vm-grant-trade {
+display: flex;
+justify-content: space-between;
+gap: 8px;
+}
+
+.vm-grant-lines a {
+flex-shrink: 0;
+color: var(--ink-muted);
+text-decoration: underline;
+text-underline-offset: 3px;
+}
+
+.vm-callout {
+display: flex;
+flex-direction: column;
+gap: 8px;
+padding: 10px 12px;
+background: var(--bg-surface);
+border: 1px solid var(--border-inner);
+border-left: 2px solid var(--amber);
+font-size: 12px;
+line-height: 17px;
+color: var(--ink-primary);
+}
+
+/* ── ENS CARD ── */
+.vm-rail-head.vm-ens-head {
+flex-wrap: wrap;
+row-gap: 6px;
+}
+
+.vm-ens-alias {
+display: inline-flex;
+align-items: center;
+gap: 6px;
+min-width: 0;
+max-width: 100%;
+font-size: 12px;
+font-weight: 400;
+color: var(--ink-muted);
+}
+
+.vm-ens-alias > span {
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+.vm-ens-avatar {
+width: 18px;
+height: 18px;
+flex-shrink: 0;
+border-radius: 50%;
+border: 1px solid var(--border-bright);
+}
+
+.vm-rail-card .vm-record-tag {
+max-width: 100%;
+overflow-wrap: anywhere;
+}
+
+.vm-rail-card .vm-role-top > span:first-child {
+min-width: 0;
+overflow-wrap: anywhere;
+}
+
+.vm-role-top.vm-role-top-start {
+align-items: flex-start;
+}
+
+.vm-rail-card .vm-role-top > .vm-role-name {
+flex-shrink: 0;
+white-space: nowrap;
+}
+
+.vm-check-mark {
+flex-shrink: 0;
+font-size: 11.5px;
+white-space: nowrap;
+}
+
+.vm-rail-card .vm-role-desc {
+overflow-wrap: anywhere;
+}
+
+.vm-role-link {
+min-width: 0;
+text-align: right;
+color: var(--ink-muted);
+text-decoration: underline;
+text-decoration-color: var(--border-bright);
+text-underline-offset: 3px;
+overflow-wrap: anywhere;
+}
+
+.vm-role-addr {
+text-align: right;
+font-size: 11px;
+color: var(--ink-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+.vm-role-link:hover {
+  color: var(--lime);
+  text-decoration-color: currentColor;
+}
+.vm-records > summary:hover {
+  color: var(--ink-primary);
+}
+}
+
+.vm-records > summary {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 8px;
+list-style: none;
+cursor: pointer;
+font-size: 12.5px;
+color: var(--ink-muted);
+}
+
+.vm-records > summary::-webkit-details-marker {
+display: none;
+}
+
+.vm-records[open] .vm-records-plus,
+.vm-records:not([open]) .vm-records-minus {
+display: none;
+}
+
+.vm-records dl {
+display: flex;
+flex-direction: column;
+gap: 8px;
+font-family: var(--font-mono);
+font-size: 11.5px;
+line-height: 17px;
+}
+
+.vm-records dt {
+color: var(--ink-muted);
+overflow-wrap: anywhere;
+}
+
+.vm-records dd {
+color: var(--ink-primary);
+overflow-wrap: anywhere;
+}
+
+.vm-records dd.vm-records-long {
+max-height: 256px;
+overflow-y: auto;
+white-space: pre-wrap;
+padding: 8px 10px;
+background: var(--bg-deep);
+border: 1px solid var(--border);
+}
+
+.vm-verify {
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+
+.vm-verify-meta {
+font-size: 11.5px;
+color: var(--ink-muted);
+}
+
+.vm-rail-card .vm-kv-row > .vm-verify-key {
+overflow-wrap: anywhere;
+}

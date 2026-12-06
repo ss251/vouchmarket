@@ -48,7 +48,7 @@ test("sell shares with a quote priced in shares", async ({ page }) => {
   const quoted = page.waitForRequest((r) => r.url().endsWith("/v1/agents/ai-bull/quote"));
   await page.getByRole("button", { name: "Get a quote" }).click();
   expect((await quoted).postDataJSON()).toMatchObject({ side: "sell", amount: "100", amountIn: "shares" });
-  await expect(page.getByText("$126.48")).toBeVisible();
+  await expect(page.getByText("126.48 USDC")).toBeVisible();
   await page.getByRole("button", { name: "Confirm in wallet" }).click();
   await expect(page.getByText("Sold 100 AI-BULL.")).toBeVisible();
 });
