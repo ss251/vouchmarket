@@ -1,6 +1,6 @@
 # Uniswap developer feedback
 
-What we hit while building VouchMarket on Uniswap. Every workstream adds the friction it meets as it goes, and the file is finished at the submission freeze. The contracts are described in the [README](README.md#contracts).
+What we hit while building VouchMarket on Uniswap, written down on 4 and 5 Dec 2026. The contracts are described in the [README](README.md#contracts).
 
 What we use: the Liquidity Launchpad on Sepolia (LiquidityLauncher, LBPStrategy v3.3.0, the Continuous Clearing Auction v2.1.0) for every agent's IPO; the v4 PoolManager, PositionManager, V4Quoter, StateView and Universal Router; Permit2; and two v4 hooks of our own, one on the share pools and one on the test-stock pools. We have a Uniswap Developer Platform key (free tier) and tried the Trading API against our pools; it does not route them, so share trades are quoted and built against v4 directly (below).
 
@@ -39,7 +39,7 @@ What we use: the Liquidity Launchpad on Sepolia (LiquidityLauncher, LBPStrategy 
 
 ## Uniswap API (Trading API) on Sepolia
 
-Before the hackathon we read that the Trading API routes a pool whose hook uses `beforeSwap` only after Uniswap Labs allowlists it by hand, so share trades were built against v4 directly from the start (next section). We tried the API anyway with our key, to check that and to see how it behaves on Sepolia. Everything below was run against `https://trade-api.gateway.uniswap.org/v1` with a free-tier key. The last run was on 4 Dec 2026 between 20:09 and 20:10 UTC, and every request sent `x-agent-info: {"decision_origin":"human_mediated",...}`.
+Share trades are quoted and built against v4 directly (next section); no commit in this repository calls the Trading API. We tried the API with our key, to see whether it could route our pools and how it behaves on Sepolia. It routes a pool whose hook uses `beforeSwap` only after Uniswap Labs allowlists it by hand (item 1 below), so it cannot route ours. Everything below was run against `https://trade-api.gateway.uniswap.org/v1` with a free-tier key. The last run was on 4 Dec 2026 between 20:09 and 20:10 UTC, and every request sent `x-agent-info: {"decision_origin":"human_mediated",...}`.
 
 ### What worked
 
