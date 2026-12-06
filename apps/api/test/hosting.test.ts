@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { basicAccountAbi } from "@bloxchain/sdk/abi";
 import { encodeAbiParameters, encodeErrorResult, encodeFunctionData, getAddress, parseAbi, toFunctionSelector, type Abi, type Address, type Hex } from "viem";
 import type { Chain } from "../src/chain.ts";
-import { loadConfig, DASHBOARD_ORIGIN, PREVIEW_ORIGINS } from "../src/config.ts";
+import { loadConfig, DASHBOARD_ORIGIN, VERCEL_ORIGIN, PREVIEW_ORIGINS } from "../src/config.ts";
 import { parseDeployments } from "../src/deployments.ts";
 import { RingEventBus } from "../src/events.ts";
 import { q96ToUsd } from "../src/format.ts";
@@ -84,12 +84,12 @@ describe("hosting settings", () => {
 describe("CORS with the default origins", () => {
   const config = loadConfig({});
   const t = startTestServer({ allowedOrigins: config.allowedOrigins, clientIpHeader: undefined });
-  const allowed = [DASHBOARD_ORIGIN, "http://localhost", "http://localhost:3000", "http://127.0.0.1:5173"];
-  const refused = ["https://evil.example", "https://vouchmarket.vercel.app.evil.example", "http://localhost.evil.example", "https://localhost:3000", "null"];
+  const allowed = ["https://vouchmarket.xyz", "https://vouchmarket.vercel.app", "http://localhost", "http://localhost:3000", "http://127.0.0.1:5173"];
+  const refused = ["https://evil.example", "https://vouchmarket.xyz.evil.example", "https://vouchmarket.vercel.app.evil.example", "https://www.vouchmarket.xyz", "http://localhost.evil.example", "https://localhost:3000", "null"];
   const quote = example("agent-ai-bull-quote.request.json");
 
   test("the dashboard and localhost are the defaults", () => {
-    expect(config.allowedOrigins).toEqual([DASHBOARD_ORIGIN, PREVIEW_ORIGINS, "localhost"]);
+    expect(config.allowedOrigins).toEqual([DASHBOARD_ORIGIN, VERCEL_ORIGIN, PREVIEW_ORIGINS, "localhost"]);
   });
   test("a GET from any of them answers with CORS headers", async () => {
     for (const origin of allowed) expect((await t.get("/v1/agents", { Origin: origin })).headers.get("access-control-allow-origin")).toBe("*");
