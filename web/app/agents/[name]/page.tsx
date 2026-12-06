@@ -10,6 +10,7 @@ import { Countdown } from "@/components/Countdown";
 import { DemandChart } from "@/components/DemandChart";
 import { Holdings, sharedCap } from "@/components/Holdings";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { StickyRail } from "@/components/StickyRail";
 import { PriceChart } from "@/components/PriceChart";
 import { RedeemButton } from "@/components/RedeemButton";
 import { TradePanel } from "@/components/TradePanel";
@@ -116,9 +117,9 @@ function Strategy({ a, delay }: { a: Agent; delay: number }) {
 // The rail's cards in the frame's order, each in its phone-order slot, arriving one after another.
 function Rail({ label, cards }: { label: string; cards: [slot: string, card: ReactNode][] }) {
   return (
-    <aside className="vm-rail-col" aria-label={label}>
+    <StickyRail label={label}>
       {cards.map(([slot, card], i) => <div key={slot} className={`vm-order-${slot} vm-anim-block vm-anim-d${i + 1}`}>{card}</div>)}
-    </aside>
+    </StickyRail>
   );
 }
 

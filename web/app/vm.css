@@ -250,7 +250,7 @@ min-width: 0;
 
 .vm-rail-col {
 position: sticky;
-top: calc(var(--header-h) + 20px);
+top: var(--vm-rail-top, calc(var(--header-h) + 20px));
 display: flex;
 flex-direction: column;
 gap: 16px;

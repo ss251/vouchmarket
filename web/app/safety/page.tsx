@@ -6,6 +6,7 @@ import { DemoNote } from "@/components/ui";
 import { api, apiBase } from "@/lib/api";
 import { fmtStamp, shortHex } from "@/lib/format";
 import "../vm-safety.css";
+import { StickyRail } from "@/components/StickyRail";
 
 export const revalidate = 5;
 export const metadata: Metadata = { title: "Refused on-chain" };
@@ -65,7 +66,7 @@ export default async function SafetyPage() {
           </section>
         </div>
 
-        <aside className="vm-rail-col" aria-label="Guardian approvals, rule tally, and charter enforcement">
+        <StickyRail label="Guardian approvals, rule tally, and charter enforcement">
           <section className="vm-rail-card vm-anim-block vm-anim-d2" aria-labelledby="guardian">
             <div className="vm-rail-head">
               <h2 id="guardian">Guardian approvals</h2>
@@ -133,7 +134,7 @@ export default async function SafetyPage() {
               <strong>What the treasury&apos;s policy does not cover.</strong> The sponsor holds no permission to withdraw the treasury. As the account&apos;s owner, it could grant itself one in a single transaction. That change is public on-chain, but it takes effect at once; nothing makes anyone wait for it.
             </p>
           </section>
-        </aside>
+        </StickyRail>
       </div>
     </>
   );
