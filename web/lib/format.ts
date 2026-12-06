@@ -69,3 +69,21 @@ export function fmtBps(bps: number): string {
 export function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC", hour12: false }) + " UTC";
 }
+
+// The redesign writes money the way the API's own sentences do: "1,000.00 USDC", never "$1,000.00".
+export function fmtUsdc(n: number, digits = 2): string {
+  return `${fmtNum(n, digits)} USDC`;
+}
+
+// A share price or NAV per share without its unit, four places under 10: "1.3369".
+export function fmtPrice(n: number): string {
+  return fmtNum(n, n < 10 ? 4 : 2);
+}
+
+// A feed row's time as the frames write it: "4 Dec 10:17 UTC".
+export function fmtStamp(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const time = d.toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
+  return `${day} ${time} UTC`;
+}

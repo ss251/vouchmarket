@@ -106,3 +106,39 @@
   line-height: 18px;
   color: var(--ink-muted);
 }
+
+/* The small chip that says the page is reading the chain live. */
+.vm-live-chip {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  background: rgba(6, 3, 6, 0.92);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+@media (min-width: 640px) {
+  .vm-live-chip {
+    display: inline-flex;
+  }
+}
+.vm-live-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.vm-live-chip[data-live="stream"] .vm-live-chip-dot,
+.vm-live-chip[data-live="polling"] .vm-live-chip-dot {
+  background: var(--lime);
+  animation: vm-pulseDot 2s ease-in-out infinite;
+}

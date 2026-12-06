@@ -109,8 +109,8 @@ export function LiveRefresh({ base, types, agent }: { base: string; types: strin
   if (!base) return null;
   const text = mode === "stream" ? "Live" : mode === "polling" ? "Live, checked every 5 s" : "Connecting";
   return (
-    <div role="status" data-live={mode} className="fixed bottom-4 right-4 z-30 hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-muted shadow-sm sm:inline-flex">
-      <span className={`h-1.5 w-1.5 rounded-full ${mode === "connecting" ? "bg-muted" : "bg-up"}`} aria-hidden />
+    <div role="status" data-live={mode} className="vm-live-chip">
+      <span className="vm-live-chip-dot" aria-hidden />
       {text}
     </div>
   );
