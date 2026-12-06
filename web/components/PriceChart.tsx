@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { History } from "@/lib/api-types";
+import { changeLabel, changeSinceStart } from "@/lib/chart-change";
 import { fmtSharePrice } from "@/lib/format";
 
 type Range = History["range"];
@@ -36,9 +37,9 @@ export function PriceChart({ histories, ipoPrice, halted }: { histories: Partial
   const i = hover ?? pts.length - 1;
   const px = geom.price[i];
   const nv = geom.nav[i];
-  const first = Number.isFinite(geom.price[0]) ? geom.price[0] : geom.nav[0];
   const shown = Number.isFinite(px) ? px : nv;
-  const ch = ((shown / first) - 1) * 100;
+  const change = changeSinceStart(geom.price, geom.nav, i);
+  const ch = change?.pct ?? 0;
   const prem = Number.isFinite(px) ? (px / nv - 1) * 100 : null;
   const up = ch >= 0;
 
@@ -48,7 +49,7 @@ export function PriceChart({ histories, ipoPrice, halted }: { histories: Partial
         <div>
           <div className="num text-[40px] font-semibold leading-none tracking-tight">{fmtSharePrice(shown)}</div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
-            <span className={`num font-medium ${up ? "text-up" : "text-down"}`}>{up ? "+" : "−"}{Math.abs(ch).toFixed(2)}% <span className="font-normal text-muted">{hover === null ? (range === "all" ? (Number.isFinite(px) ? "share price since listing" : "NAV since listing") : `past ${LABELS[range]}`) : new Date(pts[i].time).toUTCString().slice(5, 22) + " UTC"}</span></span>
+            <span className={`num font-medium ${up ? "text-up" : "text-down"}`}>{up ? "+" : "−"}{Math.abs(ch).toFixed(2)}% <span className="font-normal text-muted">{hover === null ? changeLabel(change?.basis ?? "NAV", range, LABELS[range]) : new Date(pts[i].time).toUTCString().slice(5, 22) + " UTC"}</span></span>
             <span className="text-muted">NAV <span className="num text-ink">{fmtSharePrice(nv)}</span>{prem !== null ? <> · <span className="num">{prem >= 0 ? "+" : "−"}{Math.abs(prem).toFixed(2)}%</span> {prem >= 0 ? "premium" : "discount"}</> : null}</span>
           </div>
         </div>
