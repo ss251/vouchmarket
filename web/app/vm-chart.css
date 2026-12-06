@@ -223,6 +223,13 @@ flex-wrap: wrap;
 }
 .vm-chart-panel .vm-chart-readout-state[data-off] { visibility: hidden; }
 
+/* A phone cannot hover. Where the pointer is coarse the readout names touch, which works: press, then drag sideways. */
+.vm-chart-panel .vm-hint-coarse { display: none; }
+@media (pointer: coarse) {
+.vm-chart-panel .vm-hint-fine { display: none; }
+.vm-chart-panel .vm-hint-coarse { display: inline; }
+}
+
 /* The chart is drawn twice from the same functions and one drawing is shown. The frame scaled its single drawing down
    to the phone, which left every label about four pixels tall. The narrow drawing is laid out in fewer units, so its
    text is read at its own size. The chart's own width picks, in CSS alone: nothing is measured, so nothing moves when

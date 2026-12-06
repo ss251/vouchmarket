@@ -288,7 +288,7 @@ export default async function AgentPage({ params }: Props) {
 
             <section className={`vm-stats-row vm-anim-block vm-anim-d${2 + lead} vm-order-stats`} aria-label="Key metrics">
               <Figure label="NAV" value={usdc(n(a.nav?.navUsd))} sub={shares(n(a.nav?.sharesOutstanding))} />
-              <Figure label="NAV return since listing" value={<Change value={a.returnPct} />} sub={a.spyReturnPct === null || a.spyReturnPct === undefined ? undefined : `against S&P 500's ${fmtPct(a.spyReturnPct)}`} />
+              <Figure label="NAV return" value={<Change value={a.returnPct} />} sub={a.spyReturnPct === null || a.spyReturnPct === undefined ? "since listing" : `since listing, against S&P 500's ${fmtPct(a.spyReturnPct)}`} />
               <Figure label="IPO price" value={price(n(a.ipoPriceUsd))} sub={a.listedAt ? <>listed <time dateTime={a.listedAt} title={new Date(a.listedAt).toUTCString()}>{day(a.listedAt)}</time></> : undefined} />
               <Figure label="Pool liquidity" value={a.pool ? usdc(n(a.pool.liquidityUsd)) : "—"} sub={a.pool ? (a.pool.halted ? "halted by delisting" : `Uniswap v4, ${a.pool.feeBps / 100}% fee`) : undefined} />
             </section>

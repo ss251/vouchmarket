@@ -14,6 +14,18 @@
   to { transform: translateY(0); }
 }
 
+@keyframes vm-backdropOut {
+  to { opacity: 0; }
+}
+
+@keyframes vm-sheetOut {
+  to { transform: translateX(100%); }
+}
+
+@keyframes vm-sheetDown {
+  to { transform: translateY(100%); }
+}
+
 .vm-live-backdrop {
   position: fixed;
   inset: 0;
@@ -36,6 +48,16 @@
   flex-direction: column;
   gap: 16px;
   animation: vm-sheetIn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Closing: the slide back, shorter than the way in, while the backdrop fades. Nothing under it waits for it. */
+.vm-live-backdrop.vm-is-leaving {
+  pointer-events: none;
+  animation: vm-backdropOut 170ms ease both;
+}
+
+.vm-live-backdrop.vm-is-leaving .vm-live-sheet {
+  animation: vm-sheetOut 170ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 .vm-sheet-head {
@@ -364,6 +386,9 @@
     border-left: none;
     border-top: 1px solid var(--border);
     animation-name: vm-sheetUp;
+  }
+  .vm-live-backdrop.vm-is-leaving .vm-live-sheet {
+    animation-name: vm-sheetDown;
   }
 }
 

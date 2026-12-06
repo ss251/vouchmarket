@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connect as connectWith, disconnect, getConnection, getConnectors, watchConnectors } from "@wagmi/core";
 import { type Address, erc20Abi, formatEther, formatUnits } from "viem";
 import { useBalance, useConfig, useConnection, useReadContract } from "wagmi";
@@ -37,6 +37,24 @@ export function WalletSheet() {
   const wallets = useBrowserWallets();
   const opened = useRef<"connect" | "account">("connect");
   const panel = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  const shown = useRef(false);
+
+  // The sheet leaves the way it came. Closing is immediate for everything that waits on it; only the picture stays, for
+  // the length of the slide back, and not at all under reduced motion.
+  useLayoutEffect(() => {
+    if (open) {
+      shown.current = true;
+      setLeaving(false);
+      return;
+    }
+    if (!shown.current) return;
+    shown.current = false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setLeaving(true);
+    const t = setTimeout(() => setLeaving(false), 170);
+    return () => clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     registerSheet({
@@ -94,10 +112,10 @@ export function WalletSheet() {
     }
   }
 
-  if (!open) return null;
+  if (!open && !leaving) return null;
   const account = address && opened.current === "account";
   return (
-    <div className="vm-live-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`vm-live-backdrop${open ? "" : " vm-is-leaving"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="wallet-sheet-title" className="vm-live-sheet">
         <div className="vm-sheet-head">
           <div>

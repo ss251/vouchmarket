@@ -4,6 +4,15 @@ font-family: var(--font-mono);
 font-variant-numeric: tabular-nums;
 }
 
+/* JetBrains Mono joins "://" into one glyph with a gap after the colon, which reads as a typo in a URL. */
+.vm-mono,
+.font-mono,
+code,
+pre,
+.vm-records dl {
+font-variant-ligatures: none;
+}
+
 .vm-val-lime { color: var(--lime); }
 .vm-val-red { color: var(--red-refusal); }
 .vm-val-muted { color: var(--ink-muted); }
@@ -78,6 +87,7 @@ background: var(--lime);
 }
 
 .vm-wallet-btn {
+cursor: pointer;
 display: inline-flex;
 align-items: center;
 gap: 7px;
@@ -669,6 +679,14 @@ transition: background-color 140ms ease, color 140ms ease;
 background: var(--bg-surface);
 color: var(--lime);
 border-bottom: 2px solid var(--lime);
+}
+
+/* A tab or a segment that is not the chosen one answers the pointer, as the header's links do. */
+@media (hover: hover) and (pointer: fine) {
+.vm-range-tab:not(.vm-active):hover,
+.vm-switch-btn:not(.vm-active):hover {
+  color: var(--ink-primary);
+}
 }
 
 .vm-field-group {

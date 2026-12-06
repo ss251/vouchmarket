@@ -70,6 +70,8 @@ gap: 4px 18px;
 
 /* The delisted frame's dimmed red light at the top of the page (its body background). */
 .vm-delisted-page { isolation: isolate; }
+/* The frame of a delisted agent turns the rules' lime bars a dim red. */
+.vm-delisted-page .vm-rules-list li { border-left-color: var(--red-dim); }
 .vm-delisted-page::before {
 content: "";
 position: absolute;

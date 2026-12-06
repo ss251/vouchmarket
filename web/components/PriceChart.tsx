@@ -7,11 +7,13 @@ import { changeLabel, changeSinceStart } from "@/lib/chart-change";
 import { CHART, CHART_NARROW, RANGE_LABELS, chartGeometry, defaultRange, nearestIndex, offeredRanges, seriesOf, tradedWindows, type Layout, type Range } from "@/lib/chart-window";
 import { fmtPrice, fmtStamp } from "@/lib/format";
 
-const signed = (pct: number) => `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(2)}%`;
+// A change that rounds to 0.00% is neither a gain nor a loss: no sign, no colour.
+const flat = (pct: number) => Math.abs(pct) < 0.005;
+const signed = (pct: number) => `${flat(pct) ? "" : pct > 0 ? "+" : "−"}${Math.abs(pct).toFixed(2)}%`;
 const day = (iso: string) => fmtStamp(iso).slice(0, -4);
 const clock = (iso: string) => fmtStamp(iso).split(" ")[2];
 const exact = (n: number) => n.toFixed(6).replace(/0{1,2}$/, "");
-const tone = (pct: number) => (pct >= 0 ? "vm-val-lime" : "vm-val-red");
+const tone = (pct: number) => (flat(pct) ? "vm-val-muted" : pct > 0 ? "vm-val-lime" : "vm-val-red");
 
 const TAB_KEYS: Record<string, (i: number, count: number) => number> = {
   ArrowRight: (i, count) => (i + 1) % count,
@@ -58,7 +60,8 @@ function Readout({ ref, points, idle, caption }: { ref: Ref<ReadoutHandle>; poin
   return (
     <div className="vm-chart-readout" data-testid="chart-readout">
       <div className="vm-chart-readout-state" data-off={hovered ? "" : undefined} aria-hidden={hovered || undefined}>
-        <span>{idle}</span>
+        <span className="vm-hint-fine">{idle}</span>
+        <span className="vm-hint-coarse">{idle.replace("Hover chart to inspect", "Touch the chart to inspect")}</span>
         <span>{caption}</span>
       </div>
       <div className="vm-chart-readout-state" data-testid="chart-readout-point" data-off={hovered ? undefined : ""} aria-hidden={!hovered || undefined}>
