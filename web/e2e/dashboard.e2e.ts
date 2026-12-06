@@ -244,3 +244,42 @@ test("primary names stand in for addresses in Who can do what, the portfolio and
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("principal.vouchmarket.eth");
   await expect(page.getByRole("button", { name: "Your wallet principal.vouchmarket.eth" })).toHaveAttribute("title", SPONSOR);
 });
+
+test("a stop at the top of a rail held by its bottom edge comes into the window when focus reaches it", async ({ page }) => {
+  await page.goto("/agents/ai-bull");
+  const rail = page.getByRole("complementary");
+  const first = rail.locator("button:not([disabled]), a[href], input, select").first();
+  await expect(first).toBeVisible();
+  // The fault needs a rail taller than the window and a main column that runs well past it, so the rail stays held
+  // while the page scrolls back up. The mock's main column is short, so it is stretched.
+  expect(await rail.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(900);
+  await rail.evaluate((el) => {
+    (el.previousElementSibling as HTMLElement).style.minHeight = `${el.getBoundingClientRect().height + 2500}px`;
+  });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await first.focus();
+  await expect(first).toBeInViewport();
+});
+
+test("on a phone a revert string on the refusals page breaks after its bracket, never inside an address", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/safety");
+  await expect(page.locator("[data-trade-status=refused]")).toHaveCount(4);
+  const lines = await page.evaluate(() => {
+    const out: number[] = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const m of (node.textContent ?? "").matchAll(/0x[0-9a-fA-F]{40}\)/g)) {
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        // The page's own data script holds the same strings; only a string that is drawn has a place on a line.
+        const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (tops.size) out.push(tops.size);
+      }
+    }
+    return out;
+  });
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  expect(lines).toEqual(lines.map(() => 1));
+});
